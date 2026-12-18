@@ -238,6 +238,27 @@ def test_v3_omitted_zero_fields(t):
     t.no_errors()
 
 
+def test_chain_slices_limit(t):
+    '''チェーンの分割数 sc が桁外れ（1000 を超える）・数でない時は、省いたのと同じ 1 で読む（v3・v4）。そのまま持つと 3D を作る所で画面が固まる（10 万で 6 秒・100 万で 1 分以上）。1000 までは値のまま。
+    試す値は 1001＝決まりが外れても、テストは固まらずに落ちる'''
+    chain = {"c": 0, "x": 1, "y": 2, "d": 1, "tx": 1, "ty": 0, "s": 1}
+    vals = [4, 1000, 1001, "9"]
+    want = [4, 1000, 1, 1]
+    ed = t.fresh()
+    dat = {"version": "3.3.0", "bpmEvents": [], "colorNotes": [], "bombNotes": [], "obstacles": [], "sliders": [], "basicBeatmapEvents": [],
+           "burstSliders": [dict(chain, b=4 + i * 2, tb=5 + i * 2, sc=v) for i, v in enumerate(vals)]}
+    _load(ed, _info(120, [("Hard", 5)]), {"HardStandard.dat": dat})
+    t.eq([c["sc"] for c in sorted(ed.js("window._dbgApp.notes().chains"), key=lambda c: c["b"])], want, "v3: 読んだ分割数")
+    t.eq([c["sc"] for c in _export(ed)[0]["Hard"]["burstSliders"]], want, "v3: 書き出しにも桁外れの値が出ない")
+    ed = t.fresh()
+    v4 = dict(_v4_diff([]), colorNotes=[], colorNotesData=[{"x": 1, "y": 2, "c": 0, "d": 1}],
+              chains=[{"hb": 4 + i * 2, "tb": 5 + i * 2, "i": 0, "ci": i} for i in range(len(vals))], chainsData=[{"tx": 1, "ty": 0, "c": v, "s": 1} for v in vals])
+    _load_v4(ed, _v4_info([("Hard", 0, "Hard.beatmap.dat", "Lightshow.dat")]),
+             {"AudioData.dat": _audio_data([(0, 20, 120)]), "Lightshow.dat": _lightshow(), "Hard.beatmap.dat": v4})
+    t.eq([c["sc"] for c in _export(ed)[0]["Hard"]["burstSliders"]], want, "v4")
+    t.no_errors()
+
+
 def test_other_modes_notice(t):
     '''Standard 以外のモード（OneSaber・Lawless 等）は読み込まないまま、知らせに「Standard 以外の難易度（…）は読み込んでいません」と出す'''
     ed = t.fresh()

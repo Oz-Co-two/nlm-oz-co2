@@ -29,6 +29,8 @@ The English tutorials show the English UI; the Japanese tutorials ([basic](docs/
 - **Edit only**: limit 3D editing to one note lane; notes on other lanes can't be changed by accident.
 - **Linked clips**: link clips with the same content (such as every chorus, even across difficulties) so that editing the parent updates all of them.
 - **3D placement view** and a **game-like 3D preview** with the environment and lights (ported from [ArcViewer](https://github.com/AllPoland/ArcViewer/))
+- **ChroMapper mode**: matches the keys and mouse controls to ChroMapper for people who are used to it (W/A/S/D directions, right-drag camera, and more).
+  Switch any time in Preferences ([table of controls](docs/tutorial-advanced.en.md#coming-from-chromapper-chromapper-mode)). Not affiliated with ChroMapper
 - **INFO screen**: song info, difficulties, cover image, the song select preview section and export settings are connected as nodes
 - **Map check (BeatLeader criteria)**: a port of [BS Map Check](https://github.com/KivalEvan/BeatSaber-MapCheck) by Kival Evan (BeatLeader preset).
   Click a beat in the results to jump to those notes.
@@ -51,6 +53,9 @@ The English tutorials show the English UI; the Japanese tutorials ([basic](docs/
 - **Auto lighting**: generates basic vanilla lights from your notes on a new lane, so your own lights are kept
 - **Cover image fix**: makes the cover square / at least 256×256 / png when exporting, without changing the original file
 - **song.egg export**: converts non-OGG audio with ffmpeg and writes the lead-in silence, the Music clip placement and the song volume adjustment into the audio
+- **Assets**: save patterns and lights you use often as clips and reuse them elsewhere or in other songs. The MEDIA list shows a small picture of the contents, the number of objects and the length
+- **Project backups**: kept automatically when you save and every few minutes while you edit, so you can go back to an earlier state. If the app crashes, it asks at the next start whether to restore from the backup
+- **UI language**: Japanese and English, plus other languages with language packs
 - **In-app updates** (from v1.3.0-oz)
 
 See [CHANGELOG.en.md](CHANGELOG.en.md) for the changes in each version.
@@ -63,18 +68,27 @@ See [CHANGELOG.en.md](CHANGELOG.en.md) for the changes in each version.
 2. Extract it to a place you can write to (Desktop, Documents, etc.)
 3. Run `NonLinearMapper.exe` (it needs the `_internal` folder next to it)
 
-From v2.0.0-oz the app includes the components for song analysis (tempo & structure), so the zip is about 121 MB (about 290 MB after extracting; as of v2.2.0-oz).
+From v2.0.0-oz the app includes the components for song analysis (tempo & structure), so the zip is about 122 MB (about 295 MB after extracting; as of v2.3.0-oz).
 
 The exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" on the first launch.
 In that case, click "More info" → "Run anyway".
 
-On the first launch, `config/` (preferences), `asset/` (clips you saved with "Save to assets") and `lang/` (translations)
-are created next to the exe.
+On the first launch, `config/` (preferences) and `asset/` (clips you saved with "Save to assets") are created next to the exe. `backup/` (backups of your projects) is added when you save a project.
+`lang/` is created when you install a language pack.
 
-### Switching the UI to English
+### UI language (English / language packs)
 
-**The UI starts in Japanese.** Click **環境設定** (Preferences — in the menu bar at the top left, between 審査 and ヘルプ),
-choose **環境設定…** in the menu that opens, and on the first tab change **言語 / Language** to **English**. The setting is kept for the next launch.
+**The UI language follows the Windows display language**: Japanese on Japanese Windows, otherwise English.
+To change it, click **Preferences** in the menu bar at the top left (**環境設定** in the Japanese UI, between 審査 and ヘルプ),
+choose **Preferences…** (**環境設定…**) in the menu that opens, and on the first tab change **言語 / Language**
+(Auto, 日本語, English, or an installed language pack). The setting is kept for the next launch.
+
+Other languages can be added with a language pack made by a translator (a `.json` file such as `ko.json`):
+click **Language packs…** next to **言語 / Language** → **Install language pack…**.
+**Export template** in the same window writes a file for translators (with Japanese and English samples for each text).
+Installing `en.json` or `ja.json` lets you reword the built-in texts.
+How to make a language pack: [Making a language pack](docs/language-packs.en.md). To get a translation bundled with the official app,
+see [CONTRIBUTING.md](CONTRIBUTING.md#english); the people who helped translate are listed in [TRANSLATORS.md](TRANSLATORS.md).
 
 ### ffmpeg (needed to write song.egg and to analyze some audio formats)
 
@@ -89,6 +103,18 @@ winget install Gyan.FFmpeg
 If ffmpeg is missing when you export, NLM shows how to install it.
 If you install it while NLM is running, close NLM and start it again (NLM looks for ffmpeg when it starts).
 
+### Where to save project files (.nlmf)
+
+Save `.nlmf` files **outside** the folder of the exported map (the song folder inside CustomLevels).
+Beat Saber's official editor (the level editor inside the game) seems to rebuild the map's folder when it saves a map, so files it doesn't know may disappear.
+Just exporting from NLM doesn't delete them.
+
+### Project backups
+
+NLM automatically keeps backups of your project in `backup/` next to the exe, when you save and every few minutes while you edit (every 2 minutes at first).
+Choose "Open from backup…" in the File menu to go back to one by date (the original file does not change). If the app crashes, it asks whether to restore from the backup the next time it starts.
+Backups are deleted automatically after 6 months. With "Project backups" in Preferences you can change how often backups are made while you edit (every 1, 2, 5 or 10 minutes, or off) and how long they are kept (1 month to 1 year, or never delete).
+
 ### Updating
 
 **From v1.3.0-oz on, you can update inside the app.** When a new version is available, its headlines are shown at startup;
@@ -96,7 +122,7 @@ choose "Update" and the app downloads it and restarts. You can also use "Check f
 From v2.1.1-oz on, new versions of installed plugins ("Estimate difficulty" and the map check's "AutoModder") are announced the same way
 (plugin updates are installed without restarting the app).
 
-- `config/`, `asset/`, `lang/`, `plugins/` and `replays/` (preferences, clips, translations, plugins, copies of exported maps for REPLAY) are kept; only `NonLinearMapper.exe` and `_internal/` are replaced.
+- `config/`, `asset/`, `lang/`, `plugins/`, `replays/` and `backup/` (preferences, clips, language packs, plugins, copies of exported maps for REPLAY, project backups) are kept; only `NonLinearMapper.exe` and `_internal/` are replaced.
 - The previous version is kept (one generation only) in `_previous_<version>` next to the exe. If something goes wrong with the new version,
   close the app and copy `NonLinearMapper.exe` and `_internal` from that folder back to the original place (you can delete the folder if you don't need it).
 - If you choose "Don't update", you won't be notified at startup again until an even newer version comes out. The startup check can be turned off in Preferences.
@@ -111,9 +137,10 @@ To update manually (or from v1.2.0-oz or earlier):
 4. Copy these folders from the old folder to the new one (next to `NonLinearMapper.exe`):
    - `config/` … preferences, shortcut assignments, etc.
    - `asset/` … clips saved with right-click → "Save to assets" in the NLE (not needed if you never saved any)
-   - `lang/` … only if you edited a translation file yourself
+   - `lang/` … only if you installed a language pack or edited translations yourself
    - `plugins/` … installed plugins (Estimate difficulty, AutoModder; if you don't copy it, install them again when you use them)
    - `replays/` … copies of exported maps used by REPLAY (from v2.2.0-oz; if you don't copy it, earlier replays may show "Can't play")
+   - `backup/` … backups of your projects (if you don't copy it, earlier backups are not listed in "Open from backup…")
 5. Start the new `NonLinearMapper.exe` and check that the version in the window title and at the top right of the screen is the new one
    (opening `.nlmf` files by double-click switches to the new exe automatically when it starts)
 6. If everything works, you can delete the old folder
@@ -160,9 +187,21 @@ NLM only reads your song folders and never writes to them.
 - Original author: [helba](https://helba.flashhub.net/nlm/)
 - Improvements in this fork: Oz-Co2
 
+### A request to those who distribute modified versions
+
+If you distribute a modified version of NLM, please consider giving it a name or label that sets it apart from the original NLM
+and this Oz-Co2 edition (for example, "NLM — <your name> edition"). This is only a request, so that questions and bug reports
+do not get mixed up. It adds no conditions to the GPLv3, and not following it is not a license violation.
+
+In particular, please check where automatic updates come from. At startup, this edition of NLM checks the latest release of
+this repository (`REPO` in `app_update.py`). If you distribute it unchanged, people using your modified version will see update
+notices for this edition, and updating will overwrite your version with this one. Please point it to your own repository,
+or remove the update check, before you distribute it. The help pages (`HELP_REPO` in `serve.py`) also point to this repository.
+(The original version by helba has no automatic updates, so this does not apply if you modify the original.)
+
 ## Building and running from source
 
-The development notes ([CLAUDE.md](CLAUDE.md), Japanese) describe the build steps and the internals in detail. In short:
+The development notes (Japanese) describe the build steps and the internals in detail: [CLAUDE.md](CLAUDE.md) gives the overview and the rules to follow, and [docs/開発メモ/](docs/開発メモ/) explains how each area works and why (the build steps are in [ビルドと配布.md](docs/開発メモ/ビルドと配布.md)). In short:
 
 ```bash
 # Development venv (Python 3.14; 3.15 or later is not supported yet because of pythonnet)
@@ -226,7 +265,7 @@ the server starts, so a bookmarked URL will not work after a restart. Press `Ctr
 - **MEDIA library**: folders added in the browser are not remembered, and the table only shows what is in each `Info.dat`
   (NPS, length, upload date, play data, etc. are desktop-only).
 - **Keep the terminal open.** Closing it stops the server. Opening `editor.html` directly with `file://` does not work either.
-- **Where things are saved**: preferences and clips saved with "Save to assets" go to `config/` and `asset/` in the cloned folder.
+- **Where things are saved**: preferences and clips saved with "Save to assets" go to `config/` and `asset/` in the cloned folder, and project backups go to `backup/`.
 - Only access via `127.0.0.1` / `localhost` is accepted, and everything except the editor's own files (saving, preferences,
   assets, etc.) needs the access key. If you get "403 Forbidden" or the editor says the URL has no access key,
   see Troubleshooting below.

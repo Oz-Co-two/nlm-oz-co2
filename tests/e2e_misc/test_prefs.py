@@ -46,19 +46,39 @@ def test_prefs_dialog_tabs(t):
         t.no_errors()
 
 
+# ミュージック音量の目盛り（2026-12-13 利用者の決定）: 50 以下は前と同じ (mu/100)²×0.35・50 より上は dB で直線に 100＝1.0（0dB）
+_MU50 = 0.5 ** 2 * 0.35
+
+
+def _mu_gain(mu):
+    return 0.0 if mu <= 0 else (mu / 100) ** 2 * 0.35 if mu <= 50 else _MU50 ** ((100 - mu) / 50)
+
+
+def _gains(ed):
+    v = ed.js("window._dbgApp.vol()")
+    return [v[k] for k in ("master", "music", "notes", "metro")]
+
+
 def test_prefs_volume(t):
-    '''音量: 4つのスライダーを手入力で変えると bsnm_vol に保存され config/settings.json にもミラーされる。反映は再起動後（開き直すと設定画面・右のフェーダー・実際の音量に出る）。右のマスターフェーダーは即座に効く'''
+    '''音量: 4つのスライダーを手入力で変えると bsnm_vol に保存され config/settings.json にもミラーされ、
+    動かしたらすぐ実際の音量に効く（2026-12-13 利用者の決定。前は再起動後）。開き直すと設定画面・右のフェーダー・実際の音量に出る。
+    右のマスターフェーダーも即座に効き、設定画面のマスター音量と同じ値になる'''
     with prefs_page(t) as ed:
-        t.eq(ls_json(ed, "bsnm_vol"), {"m": 50, "mu": 50, "n": 50, "mt": 50}, "初期値は全て50")
-        t.ok(_near(ed.js("window._dbg.rt.masterGain.gain.value"), 0.25), "初期のマスター音量 (50%)^2")
+        t.eq(ls_json(ed, "bsnm_vol"), {"m": 100, "mu": 100, "n": 100, "mt": 100}, "初期値は全部 100")
+        t.ok(_near(ed.js("window._dbg.rt.masterGain.gain.value"), 1.0), "初期のマスター音量 (100%)^2")
+        t.ok(_near(ed.js("window._dbgApp.vol().music"), 1.0, 1e-6), "初期のミュージック音量（100＝曲の元の大きさ）")
         open_prefs(ed)
         prefs_tab(ed, "vol")
-        for rid, n in (("volM", 30), ("volMu", 70), ("volN", 20), ("volMt", 80)):
+        t.eq(ed.js("document.querySelector('[data-i18n=\"set.applyOnRestart\"]').textContent"),
+             "※ 文字サイズとカメラ速度のスライダーは、再起動（リロード）後に反映されます", "注記は音量に触れない")
+        want = {"volM": 0.09, "volMu": _mu_gain(70), "volN": 0.04, "volMt": 0.8 ** 2 * 1.2}
+        for i, (rid, n) in enumerate((("volM", 30), ("volMu", 70), ("volN", 20), ("volMt", 80))):
             prefs_set_number(ed, rid, n)
+            t.ok(_near(_gains(ed)[i], want[rid], 1e-6), f"{rid} を {n} にするとすぐ効く: {_gains(ed)[i]}")
         t.eq(ls_json(ed, "bsnm_vol"), {"m": 30, "mu": 70, "n": 20, "mt": 80}, "保存された値")
         t.eq([ed.js(f"document.getElementById('{i}').textContent") for i in ("volMVal", "volMuVal", "volNVal", "volMtVal")],
              ["30", "70", "20", "80"], "スライダー横の数値表示")
-        t.ok(_near(ed.js("window._dbg.rt.masterGain.gain.value"), 0.25), "スライダーの変更は保存のみ（実際の音量は再起動後に反映）")
+        t.eq(int(_val(ed, "vol")), 30, "設定画面のマスター音量で右のフェーダーも動く")
         wait_mirrored(ed, "bsnm_vol")
         t.eq(json.loads(mirror_json(ed)["bsnm_vol"]), {"m": 30, "mu": 70, "n": 20, "mt": 80}, "config/settings.json にミラーされた")
         reload_keep(ed)
@@ -67,8 +87,7 @@ def test_prefs_volume(t):
         prefs_tab(ed, "vol")
         t.eq([int(_val(ed, i)) for i in ("volM", "volMu", "volN", "volMt")], [30, 70, 20, 80], "設定画面のスライダー")
         t.eq(int(_val(ed, "vol")), 30, "右のフェーダー（マスター）")
-        t.ok(_near(ed.js("window._dbg.rt.masterGain.gain.value"), 0.09), "実際のマスター音量 (30%)^2")
-        t.ok(_near(ed.js("window._dbg.rt.hitGain.gain.value"), 0.04), "ノーツ音 (20%)^2")
+        t.ok(all(_near(a, b, 1e-6) for a, b in zip(_gains(ed), want.values())), f"開き直した後の実際の音量: {_gains(ed)}")
         # 右のマスターフェーダーをキーで動かすと、すぐ実際の音量に効き、設定画面のマスター音量・保存値も同じ値になる
         ed.js("document.getElementById('vol').focus()")
         ed.key("ArrowDown")
@@ -76,6 +95,84 @@ def test_prefs_volume(t):
         t.eq(ls_json(ed, "bsnm_vol")["m"], 29, "フェーダーを動かした保存値")
         t.ok(_near(ed.js("window._dbg.rt.masterGain.gain.value"), 0.29 ** 2), "フェーダーは即座に実際の音量へ反映")
         t.eq((int(_val(ed, "volM")), ed.js("document.getElementById('volMVal').textContent")), (29, "29"), "設定画面のマスター音量も追従")
+        t.no_errors()
+
+
+def test_prefs_master_db_label(t):
+    '''右のフェーダーの上の dB の表示は、マスターを通った音の実際の大きさと合う（2026-12-17 に直した。前は 50 で -6.0 と出ていて、実際は -12.0）。
+    大きさ 1 の音をマスターに通し、出てきた大きさを測って比べる'''
+    import math
+    with prefs_page(t) as ed:
+        t.eq(ed.js("document.getElementById('vmDb').textContent"), "0.0", "初めの値（100）は 0.0")
+        for m in (100, 75, 50, 25, 10):
+            r = ed.js("""(async(m)=>{ const v=document.getElementById('vol'); v.value=m; v.dispatchEvent(new Event('input'));
+              const g=window._dbg.rt.masterGain, c=g.context; await c.resume();
+              const s=c.createConstantSource(), an=c.createAnalyser(), d=new Float32Array(an.fftSize); s.connect(g); g.connect(an); s.start();
+              const t1=c.currentTime+0.2; while(c.currentTime<t1) await new Promise(r=>setTimeout(r,30));
+              an.getFloatTimeDomainData(d); s.stop(); s.disconnect(); g.disconnect(an);
+              return {amp:Math.max(...d),shown:document.getElementById('vmDb').textContent}; })(%d)""" % m)
+            t.eq(r["shown"], f"{20 * math.log10(r['amp']):.1f}".replace("-0.0", "0.0"), f"マスター {m}: 測った大きさ {r['amp']:.4f}")
+        ed.js("(v=>{ v.value=0; v.dispatchEvent(new Event('input')); })(document.getElementById('vol'));true")
+        t.eq(ed.js("document.getElementById('vmDb').textContent"), "-∞", "0 は無音")
+        t.no_errors()
+
+
+def _reopen_with_vol(ed, vol):
+    """config/settings.json の bsnm_vol を vol（保存の文字列・None＝キー無し・"nofile"＝settings.json そのものが無い）にして開き直す（localStorage も消す＝ファイルから読む）"""
+    p = Path(ed.data_dir) / "config" / "settings.json"
+    with ed._serve._settings_lock:
+        if vol == "nofile":
+            p.unlink(missing_ok=True)
+        else:
+            o = json.loads(p.read_text(encoding="utf-8")) if p.exists() else dict(DEFAULTS, **ed.TEST_SETTINGS)
+            o.pop("bsnm_vol", None)
+            if vol is not None:
+                o["bsnm_vol"] = vol
+            ed._serve._write_text_atomic(str(p), json.dumps(o, ensure_ascii=False, indent=1))
+    ed.reload()
+    wait_until(ed, "!document.getElementById('bootCover')", label="起動中の覆いが外れる")
+
+
+def test_prefs_volume_first_values(t):
+    '''音量の初めの値（2026-12-18 利用者の決定）: 保存が無ければ全部 100（settings.json が無い時は settings.default.json・キーが無い時はアプリの値＝どちらも同じ）。
+    保存があればその値のまま（前の初めの値 50 の人は 50 のまま）。保存のキーが欠けている古い形は、前の初めの値 50 で補う＝前からの人の音が急に大きくならない'''
+    first = {"m": 100, "mu": 100, "n": 100, "mt": 100}
+    t.eq(json.loads(DEFAULTS["bsnm_vol"]), first, "settings.default.json の初めの値")
+    with prefs_page(t) as ed:
+        for vol, want, label in (
+                ("nofile", first, "settings.json が無い（初めて使う人）"),
+                (None, first, "bsnm_vol のキーが無い"),
+                ('{"m":50,"mu":50,"n":50,"mt":50}', {"m": 50, "mu": 50, "n": 50, "mt": 50}, "前の初めの値が保存されている人"),
+                ('{"m":80,"mu":40,"n":30,"mt":20}', {"m": 80, "mu": 40, "n": 30, "mt": 20}, "自分で変えた人"),
+                ('{"mu":60,"n":40}', {"m": 50, "mu": 60, "n": 40, "mt": 50}, "キーが欠けている古い形（m・mt 無し）"),
+                ('{"m":70,"mu":60,"n":40}', {"m": 70, "mu": 60, "n": 40, "mt": 50}, "キーが欠けている古い形（mt 無し）")):
+            _reopen_with_vol(ed, vol)
+            v = ed.js("window._dbgApp.vol()")
+            t.eq(v["cfg"], want, f"{label}: 値")
+            t.ok(_near(v["master"], (want["m"] / 100) ** 2, 1e-6), f"{label}: 実際のマスターの倍率 {v['master']}")
+            t.eq((int(_val(ed, "vol")), int(_val(ed, "volM")), ed.js("document.getElementById('volMVal').textContent")), (want["m"], want["m"], str(want["m"])),
+                 f"{label}: 右のフェーダー・設定画面")
+        t.no_errors()
+
+
+def test_prefs_music_volume_scale(t):
+    '''ミュージック音量の目盛り（2026-12-13 利用者の決定）: 0＝無音・25 と 50 は前と同じ (mu/100)²×0.35（50＝−21.16dB）・50 より上は dB で直線に伸ばし
+    75＝−10.58dB・100＝1.0（0dB＝曲の元の大きさ）。ノーツ音・メトロノームの目盛りは変えない。書き出しには入れない（曲の音量補正 gainDb とは別物）'''
+    import math
+    with prefs_page(t) as ed:
+        sc = ed.js("window._dbgApp.vol().musicScale")
+        t.ok(all(_near(a, b, 1e-12) for a, b in zip(sc, [0, 0.25 ** 2 * 0.35, 0.0875, 0.0875 ** 0.5, 1.0])), f"0・25・50・75・100 の倍率: {sc}")
+        t.ok(_near(20 * math.log10(sc[2]), -21.16, 0.01) and _near(20 * math.log10(sc[3]), -10.58, 0.01), "50＝−21.16dB・75＝その半分")
+        open_prefs(ed)
+        prefs_tab(ed, "vol")
+        for n in (0, 25, 50, 75, 100):
+            prefs_set_number(ed, "volMu", n)
+            t.ok(_near(ed.js("window._dbgApp.vol().music"), _mu_gain(n), 1e-6), f"スライダー {n} の実際の倍率（float32）")
+        for n, g in ((100, 1.2), (50, 0.3)):
+            prefs_set_number(ed, "volMt", n)
+            t.ok(_near(ed.js("window._dbgApp.vol().metro"), g, 1e-6), f"メトロノーム {n}＝(n/100)²×1.2 のまま")
+        prefs_set_number(ed, "volN", 100)
+        t.ok(_near(ed.js("window._dbgApp.vol().notes"), 1.0, 1e-6), "ノーツ音 100＝(n/100)² のまま")
         t.no_errors()
 
 
@@ -258,12 +355,15 @@ def test_prefs_app_sliders(t):
 
 
 def test_prefs_language(t):
-    '''言語: 日本語→English に切り替えるとメニュー・設定画面の文言が英語になり bsnm_lang='en' が保存される。開き直しても英語のまま・日本語へ戻せる'''
+    '''言語: 自動（テストは日本語）→English に切り替えるとメニュー・設定画面の文言が英語になり bsnm_lang='en' が保存される。開き直しても英語のまま・日本語へ戻せる
+    （選びの並びは 自動・日本語・English・入れた言語パック＝tests/e2e_misc/test_langpack.py）'''
     with prefs_page(t) as ed:
         t.eq(ed.js("document.getElementById('mbSettings').textContent"), "環境設定", "最初は日本語")
         open_prefs(ed)
         ed.js("document.getElementById('langSel').focus()")
-        ed.key("ArrowDown")   # 日本語→English（フォーカスした選択欄をキーで切り替える）
+        ed.key("ArrowDown")   # 自動→日本語（フォーカスした選択欄をキーで切り替える）
+        wait_until(ed, "localStorage.getItem('bsnm_lang')==='ja'", label="日本語を選ぶ")
+        ed.key("ArrowDown")   # 日本語→English
         wait_until(ed, "document.getElementById('mbSettings').textContent==='Preferences'", label="英語に切り替わる")
         t.eq(ls(ed, "bsnm_lang"), "en", "保存")
         t.eq(ed.js("document.querySelector('#settingsBox h2').textContent"), "Preferences", "設定画面の見出しも英語")
@@ -282,6 +382,22 @@ def test_prefs_language(t):
         ed.key("ArrowUp")
         wait_until(ed, "document.getElementById('mbSettings').textContent==='環境設定'", label="日本語へ戻る")
         t.eq(ls(ed, "bsnm_lang"), "ja", "日本語へ戻した値が保存される")
+        t.no_errors()
+
+
+def test_prefs_language_late_answer(t):
+    '''言語を続けて切り替えた時、先に頼んだ言語の答えが後から届いても、後から選んだ言語のまま（以前は、保存は英語なのに画面が日本語へ戻った）'''
+    with prefs_page(t) as ed:
+        open_prefs(ed)
+        ed.js("""(()=>{const of=window.fetch; window.__late=0;
+          window.fetch=async(u,o)=>{ const r=await of(u,o); if(/__lang.dict.lang=ja/.test(String(u))){ await new Promise(r=>setTimeout(r,800)); window.__late++; } return r; }; return 1;})()""")
+        ed.js("document.getElementById('langSel').focus()")
+        ed.key("ArrowDown")   # 自動→日本語（答えは 0.8 秒遅れる）
+        ed.key("ArrowDown")   # 日本語→English
+        wait_until(ed, "document.getElementById('mbSettings').textContent==='Preferences'", label="英語に切り替わる")
+        wait_until(ed, "window.__late===1", label="遅れた日本語の答えが届く")
+        ed.wait(0.3)
+        t.eq((ls(ed, "bsnm_lang"), ed.js("document.getElementById('mbSettings').textContent")), ("en", "Preferences"), "英語のまま")
         t.no_errors()
 
 
@@ -517,11 +633,14 @@ def test_prefs_reset_all(t):
         t.ok(len(dialogs) > n0 and "初回起動時の状態に戻します" in dialogs[-1], f"確認が出た: {dialogs[-1:]}")
         store = {k: ls(ed, k) for k in ("bsnm_vol", "bsnm_camspd", "bsnm_kc", "bsnm_keymap", "bsnm_invert3dscroll", "bsnm_lang", "bsnm_noteLanes")}
         t.eq(store, {"bsnm_vol": DEFAULTS["bsnm_vol"], "bsnm_camspd": None, "bsnm_kc": "1", "bsnm_keymap": None, "bsnm_invert3dscroll": None,
-                     "bsnm_lang": "ja", "bsnm_noteLanes": None}, "初回起動時の値へ戻る（初期値の無い項目は消える）")
+                     "bsnm_lang": None, "bsnm_noteLanes": None}, "初回起動時の値へ戻る（初期値の無い項目は消える・言語は自動）")
         t.eq(mirror_json(ed), DEFAULTS, "config/settings.json も初期値と同じ内容")
+        wait_until(ed, "!!document.querySelector('#dirtyDlg[data-dlg=opMode]')", label="操作のモードも、もう一度聞く")
+        ed.key("Escape")
         open_prefs(ed)
-        t.eq((int(_val(ed, "volM")), _checked(ed, "keysCommon")), (50, True), "設定画面も初期値")
+        t.eq((int(_val(ed, "volM")), _checked(ed, "keysCommon")), (100, True), "設定画面も初期値")
         t.ok(ed.js("window._dbg.rt.camRotSpeed") == 1, "カメラ速度も等倍")
+        close_prefs(ed)   # 開いている間は裏のショートカットは動かない（test_prefs_keys.py）
         hover_3d(ed)
         ed.key("h")
         wait_until(ed, "window._dbgApp.aux().show===false", label="Hが既定の割り当てへ戻っている")

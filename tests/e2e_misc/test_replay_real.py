@@ -5,7 +5,10 @@
 合成の控え（tests/_lib/replay_fixture.py・音は素材の basic.wav）と合成のリプレイを置き、REPLAY を出す → 一覧 → 自動で開く →
 BL のリプレイアプリが曲を読めた（ready）→ 位置の同期（両方向）→ ▶ でリプレイが進み NLM が付いてくる → 窓の上のホイールでズーム →
 窓の中を押した後の Tab で窓が切り替わる。BL のリプレイアプリは WebGL・A-Frame を読むので、1 本にまとめている。
+ほかに、テンポパートのある書き出し（test_replay_real_tempo_not_from_zero）と、A-Frame の点検の道具（inspector＝外の CDN のスクリプト）が
+付いていない事（test_replay_real_no_inspector・外への要求は CDP で止める＝ネットに繋がらなくても通る）。
 """
+import time
 from pathlib import Path
 
 import replay_fixture as RF
@@ -95,6 +98,84 @@ def _viewer_tab(ed):
     tab = Tab(ed, fr["targetId"], ed.pipe.attach(fr["targetId"]))
     tab.call("Runtime.enable")
     return tab
+
+
+def _open_real(t):
+    """合成の控え・リプレイで REPLAY の窓を本物どうしで開き、BL のリプレイアプリが曲を読めるまで待つ"""
+    ed = open_fixture_ready(t, "rich")
+    RF.reset(ed.data_dir, ed.replays_dir)
+    files = RF.make_map(song=SONG, mapper=MAPPER, diffs=("Expert",), bpm=120.0)
+    h = RF.keep_map(ed.data_dir, files, egg=(ROOT / "tools" / "fixtures" / "basic.wav").read_bytes())
+    RF.write_replay(ed.replays_dir, song=SONG, mapper=MAPPER, h=h, diff="Expert", notes=RF.NOTES, end=15.0)
+    to_replay(ed)
+    wait_list(ed, 1)
+    wait_state(ed, "linked", timeout=60)
+    wait_until(ed, "(r=>r.ready&&r.dur>10)(window._dbgApp.replay())", timeout=60, label="BL のリプレイアプリが曲を読めた")
+    return ed
+
+
+INSP_STATE = ("(()=>{const s=document.querySelector('a-scene');return {loaded:!!(s&&s.hasLoaded),attr:!!(s&&s.hasAttribute('inspector')),"
+              "comp:!!(s&&s.components&&s.components.inspector),injected:!!(window.AFRAME&&AFRAME.inspectorInjected),"
+              "scripts:[...document.querySelectorAll('script[data-name=\"aframe-inspector\"]')].map(x=>x.src)}})()")
+NO_INSP = {"loaded": True, "attr": False, "comp": False, "injected": False, "scripts": []}
+PROBE = "https://cdn.jsdelivr.net/npm/nlm-block-probe@0.0.0/aframe-inspector-probe.js"   # 止めた要求の確かめ用（在らない場所）
+
+
+def _block_outside(tab):
+    """この窓の外への要求を止める（ネットに繋がらなくても同じ＝取ってきたスクリプトを動かさない）。止まっている事も確かめて返す"""
+    tab.call("Network.enable")
+    tab.call("Network.setBlockedURLs", urls=["https://*", "*aframe-inspector*"])   # viewer（http://localhost）の物は通す
+    return tab.js(f"fetch({PROBE!r}).then(()=>'loaded',()=>'blocked')")
+
+
+def test_replay_real_no_inspector(t):
+    '''2026-11-28: BL のリプレイアプリの A-Frame の点検の道具（inspector＝版を固定していない cdn.jsdelivr.net の @master のスクリプトを読む）が
+    付いていない（tools/blreplay_fetch.py の PATCHES で属性を消した）＝NLM の窓への伝言 INJECT_AFRAME_INSPECTOR・別のタブで開いた viewer の
+    本物の Ctrl+Alt+I と伝言のどれでも、読み込む script を作らない。外への要求は CDP で止める（Network.setBlockedURLs）。
+    比べのため、部品をその場で付けると同じ伝言で script を作る（伝言が A-Frame に届いている＝確かめが空振りしていない）も見る'''
+    ed = _open_real(t)
+    tab = _viewer_tab(ed)
+    t.eq(_block_outside(tab), "blocked", "窓の外への要求は止めてある")
+    t.eq(tab.js(INSP_STATE), NO_INSP, "窓の a-scene に inspector の属性・部品が無い")
+    ed.js("document.getElementById('rpFrame').contentWindow.postMessage('INJECT_AFRAME_INSPECTOR','*');true")
+    ed.wait(0.8)
+    t.eq(tab.js(INSP_STATE), NO_INSP, "NLM の画面から窓へ伝言を送っても読み込まない")
+    t.eq(rp(ed)["state"], "linked", "窓はつないだまま")
+
+    # 別のタブで開いた viewer（上の階層＝bridge.js は何もしない・キーは A-Frame へそのまま届く）
+    src = rp(ed)["src"]
+    tid = ed.call("Target.createTarget", url="about:blank", background=True)["targetId"]
+    from cdp import Tab
+    top = Tab(ed, tid, ed.pipe.attach(tid))
+    try:
+        t.eq(_block_outside(top), "blocked", "別のタブの外への要求も止めてある")
+        top.call("Emulation.setFocusEmulationEnabled", enabled=True)
+        top.call("Page.navigate", url=src)
+        end = time.time() + 60
+        while time.time() < end and not top.js("location.href.startsWith(%r)&&(s=>!!(s&&s.hasLoaded))(document.querySelector('a-scene'))" % rp(ed)["origin"]):
+            time.sleep(0.2)
+        t.eq(top.js(INSP_STATE), NO_INSP, "別のタブの viewer にも inspector の部品が無い")
+        top.js("window.__kd=[];addEventListener('keydown',e=>__kd.push([e.keyCode,e.ctrlKey,e.altKey]),true);true")
+        k = dict(key="i", code="KeyI", windowsVirtualKeyCode=73, nativeVirtualKeyCode=73, modifiers=3)   # Ctrl+Alt+I
+        top.call("Input.dispatchKeyEvent", type="rawKeyDown", text="", **k)
+        top.call("Input.dispatchKeyEvent", type="keyUp", **k)
+        top.js("window.postMessage('INJECT_AFRAME_INSPECTOR','*');true")
+        time.sleep(0.8)
+        t.eq(top.js("window.__kd"), [[73, True, True]], "本物の Ctrl+Alt+I がページに届いた")
+        t.eq(top.js(INSP_STATE), NO_INSP, "Ctrl+Alt+I・伝言でも読み込まない")
+    finally:
+        top.close()
+        ed.call("Page.bringToFront")
+
+    # 比べ: その場で部品を付ける（在らない場所＝止めてある）と、同じ伝言で読み込む script を作る
+    tab.js(f"document.querySelector('a-scene').setAttribute('inspector','url: {PROBE}');true")
+    ed.js("document.getElementById('rpFrame').contentWindow.postMessage('INJECT_AFRAME_INSPECTOR','*');true")
+    end = time.time() + 5
+    while time.time() < end and not tab.js("!!(window.AFRAME&&AFRAME.inspectorInjected)"):
+        ed.wait(0.1)
+    st = tab.js(INSP_STATE)
+    t.ok(st["comp"] and st["injected"], f"付けた部品は同じ伝言で読み込みを始める（伝言は A-Frame に届いている）: {st}")
+    t.eq(st["scripts"], [PROBE], "読み込む script は止めてある在らない場所の物")
 
 
 def test_replay_real_tempo_not_from_zero(t):

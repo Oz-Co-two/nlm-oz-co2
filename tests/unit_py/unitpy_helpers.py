@@ -45,6 +45,8 @@ def server():
     os.environ["NLM_ANALYSIS_DIR"] = os.path.join(s.data_dir, "analysis")   # 曲の解析の音源の置き場（OS の一時フォルダの専用フォルダを使わない）
     os.environ["NLM_REPLAYS"] = os.path.join(s.data_dir, "bl-replays")   # REPLAY の窓のリプレイのフォルダ（利用者の本物のリプレイを読まない）
     os.environ.pop("NLM_OPEN_FILE", None)
+    os.environ["NLM_OS_LANG"] = "ja"   # 画面の言語の「自動」は日本語（Windows の表示言語で答えが変わらない・langpack.py の os_lang）
+    os.environ.pop("NLM_LANG", None)    # 確かめ用の言語の決め打ちは外す
     sys.path.insert(0, str(ROOT))
     if "serve" in sys.modules:
         del sys.modules["serve"]

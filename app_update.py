@@ -16,7 +16,7 @@
 # 安全のための約束（rating_plugin.py と同じ）:
 #  - 取得先 URL はここに固定。JS から URL・パスを受け取らない（受け取るのは言語だけ）
 #  - zip は update.json の SHA-256・サイズと照合してから展開し、フォルダ外へ出る名前を拒否する
-#  - 差し替えるのは REPLACE_ITEMS だけ。asset/・config/・lang/・plugins/（利用者のデータ）には触らない
+#  - 差し替えるのは REPLACE_ITEMS だけ。asset/・config/・lang/・plugins/・replays/・backup/（利用者のデータ）には触らない
 import hashlib, json, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.request, zipfile
 
 REPO = 'Oz-Co-two/nlm-oz-co2'
@@ -124,6 +124,12 @@ def _spawn(args, cwd):
     flags = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP（このアプリが終わっても動き続ける）
     subprocess.Popen(args, cwd=cwd, env=_env_for_child(), close_fds=True,
                      creationflags=flags if sys.platform == 'win32' else 0)
+
+
+def _ja_en(lang):
+    """画面の言語 → 日本語か英語（変更履歴のページ・差し替え役の知らせは日英だけ＝言語パックのほかの言語は英語・2026-12-09）。
+    差し替え役へ渡す --lang は版をまたぐ約束（ja|en）のまま"""
+    return 'ja' if lang in (None, '', 'ja') else 'en'
 
 
 class Updater:
@@ -238,11 +244,11 @@ class Updater:
             raise UpdateError('notReady')
         new_dir = os.path.join(self.work, 'new', ZIP_TOP)
         _spawn([os.path.join(new_dir, EXE_NAME), '--apply-update', '--target', self.exe_dir,
-                '--pid', str(os.getpid()), '--lang', 'en' if lang == 'en' else 'ja'], new_dir)
+                '--pid', str(os.getpid()), '--lang', _ja_en(lang)], new_dir)
         return {'ok': True}
 
     def open_notes(self, lang, version=''):
-        url = NOTES_URL['en' if lang == 'en' else 'ja']
+        url = NOTES_URL[_ja_en(lang)]
         if vtuple(version):
             url += '#' + version.replace('.', '').lower()   # GitHub の見出しのアンカー（## v1.3.0-oz → #v130-oz）
         return _open_url(url)

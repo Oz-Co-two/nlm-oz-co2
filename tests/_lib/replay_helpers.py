@@ -349,8 +349,7 @@ def wait_nlm_sec(ed, sec, tol=0.05, label=None):
 
 
 def click_row(ed, rid):
-    r = ed.js(f"""(()=>{{const e=document.querySelector('#rpList .rpRow[data-id="{rid}"]'); if(!e||!e.checkVisibility()) return null;
-        e.scrollIntoView({{block:'nearest'}}); const r=e.getBoundingClientRect(); return {{x:r.left+r.width/2,y:r.top+r.height/2}}}})()""")
+    r = ed.still(f"""(e=>{{if(!e||!e.checkVisibility()) return null; e.scrollIntoView({{block:'nearest'}}); return e;}})(document.querySelector('#rpList .rpRow[data-id="{rid}"]'))""")
     if not r:
         raise AssertionError(f"一覧の行が見えていません: {rid}")
     ed.click(r["x"], r["y"])
@@ -358,8 +357,7 @@ def click_row(ed, rid):
 
 
 def click_id(ed, sel):
-    r = ed.js(f"""(()=>{{const e=document.querySelector({json.dumps(sel)}); if(!e||!e.checkVisibility()) return null;
-        const r=e.getBoundingClientRect(); return {{x:r.left+r.width/2,y:r.top+r.height/2}}}})()""")
+    r = ed.still(f"(e=>e&&e.checkVisibility()?e:null)(document.querySelector({json.dumps(sel)}))")
     if not r:
         raise AssertionError(f"見えていません: {sel}")
     ed.click(r["x"], r["y"])

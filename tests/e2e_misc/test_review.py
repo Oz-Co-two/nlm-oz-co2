@@ -186,7 +186,7 @@ def test_review_done_reply_save_reopen_undo(t):
     install_fake_fs(ed)
     queue_open(ed, "r.nlmf", text)
     file_menu(ed, "open")
-    wait_until(ed, "(d=>!!d&&d.items.length===2)(window._dbgApp.review())", label="開き直すと指摘が戻る")
+    wait_until(ed, "(d=>!!d&&d.items.length===2)(window._dbgApp.review())&&window._dbgApp.backup().name==='r.nlmf'&&window._dbgApp.dirty().same", label="開き直すと指摘が戻る（開き終わるまで＝最後に保存済みの印が付く）")
     d = rv(ed)
     t.eq(sorted((x["text"], x["done"], x["reply"], x["difficulty"]) for x in d["items"]), [("first", True, "", "Expert"), ("second", False, "moved it", "Expert")], "開き直した指摘")
     t.ok(not _lamp(ed), "開いた直後は未保存ではない")

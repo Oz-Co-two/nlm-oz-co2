@@ -6,7 +6,7 @@
 スナップの既定は1/2拍。ブラシの既定は赤の↓。"""
 import math
 
-from e2e_helpers import counts, state, wait_until, cell, place_at, dirty
+from e2e_helpers import counts, state, wait_until, cell, place_at, dirty, switch_diff
 from edit_helpers import (open_ed, mv, edit, undo, redo, wheel, pie_pick, hover_off_grid, to_edit_cam, to_light_mode,
                           light_lane, place_light, click_obj, hover_obj, objs_on_screen, frames)
 from edit_details_helpers import (place_wall, wall, handle_press_drag, hex01, light_row, click_el, set_setting_checkbox,
@@ -50,6 +50,27 @@ def _select_light(ed, li, beat):
 
 def _swing(ed):
     return ed.js("window._dbgApp.swing()")
+
+
+def _swing_clean(ed):
+    '''見本（basic）には最初から同じ向きの続き（赤 拍1↓→拍3↓・青 拍2↓→拍3↓）があり、開いた時に調べると赤枠が付く（2026-12-18 から）。
+    拍1の赤と拍2の青を↑に回して、何も警告の無い状態から始める（拍3の赤↓は前の赤のまま＝ほかのテストの前提）'''
+    t0 = _swing(ed)['warned']
+    for beat, x, y in ((1, 1, 0), (2, 2, 0)):
+        click_obj(ed, beat=beat, x=x, y=y)
+        wait_until(ed, "window._dbgApp.state().sel===1", label=f'拍{beat}を選ぶ')
+        o = hover_obj(ed, beat=beat, x=x, y=y)
+        for d in ROT_NODOT[1:5]:
+            wheel(ed, o['sx'], o['sy'], 100, alt=True)
+            wait_until(ed, f"window._dbgApp.notes().notes.some(n=>n.beat==={beat}&&n.x==={x}&&n.y==={y}&&n.d==={d})", label=f'拍{beat}を向き {d} へ')
+        hover_off_grid(ed)
+        ed.key('a')
+    wait_until(ed, "window._dbgApp.swing().warned.length===0&&!window._dbgApp.swing().lamp", label='見本の同じ向きを直すと警告が消える')
+    click_obj(ed, beat=3, x=1, y=0)   # クリックで選ぶとブラシに色と向きが写る＝赤↓のノーツを選んで、ブラシを初めの赤↓へ戻す
+    wait_until(ed, "window._dbgApp.state().brush.c===0&&window._dbgApp.state().brush.d===1", label='ブラシを赤↓へ')
+    hover_off_grid(ed)
+    ed.key('a')
+    return t0
 
 
 def _place(ed, x, y, kind='notes'):
@@ -320,7 +341,8 @@ def _aux_prev(t, ed):
 def test_swing_warn_prev_lamp(t):
     '''同じ向きの警告: 前の同じ色と同じ向き（↓）で置くと置いたノーツに赤枠とランプ→Undoで消える／もう一度置く→ランプのクリックでその拍へ→向きを↑に回すと消える'''
     ed = open_ed(t)
-    t.eq({k: _swing(ed)[k] for k in ('on', 'warned', 'lamp')}, {'on': True, 'warned': [], 'lamp': False}, '既定はON・読み込んだだけでは警告しない')
+    t.eq(len(_swing_clean(ed)), 6, '開いた時に、見本にある同じ向きの続き（拍3の 6 個）を調べて赤枠')
+    t.eq({k: _swing(ed)[k] for k in ('on', 'warned', 'lamp')}, {'on': True, 'warned': [], 'lamp': False}, '既定はON・直すと消える')
     hover_off_grid(ed)
     _step(ed, 'ArrowRight', 10)
     _cur_is(ed, 5)
@@ -355,6 +377,7 @@ def test_swing_warn_prev_lamp(t):
 def test_swing_warn_next_and_exempt(t):
     '''同じ向きの警告: 後ろの同じ向きの前に置くと後ろのノーツに赤枠（置いた方ではない）・1/5拍未満（スライダー）／直前がドット／間にボムがある時は警告しない'''
     ed = open_ed(t)
+    _swing_clean(ed)
     p = hover_off_grid(ed)
     for _ in range(4):   # 空き地のAlt+ホイール＝ブラシの向きだけ回る（↓→↙→←→↖→↑）
         wheel(ed, p['x'], p['y'], 100, alt=True)
@@ -374,7 +397,7 @@ def test_swing_warn_next_and_exempt(t):
     undo(ed)
     wait_until(ed, "window._dbgApp.state().counts.notes===9&&!window._dbgApp.swing().lamp", label='Undoで赤枠が消える')
     # スライダー: 1/8拍後に同じ向き（間隔が1/5拍未満＝同じ振り）
-    pie_pick(ed, ',', 216)   # スナップパイ: 1/1(上)→1/2→1/4→1/8(216°)→1/16
+    pie_pick(ed, ',', 5 * 360 / 7)   # スナップパイ（7つ・時計回り）: 1/1(上)→1/2→1/3→1/4→1/6→1/8(257°)→1/16
     wait_until(ed, "window._dbgApp.nle().snap===0.125", label='スナップ1/8')
     hover_off_grid(ed)
     _step(ed, 'ArrowRight', 9)   # 5 → 6.125
@@ -416,6 +439,32 @@ def test_swing_warn_next_and_exempt(t):
     t.no_errors()
 
 
+def test_swing_warn_on_open(t):
+    '''開いた時・難易度を切り替えた時・Undo で戻した時も、全部のノーツを調べて赤枠とランプを出す（音・知らせは出さない・2026-12-18 利用者の決定）。
+    前は置いた時だけ調べていて、開き直すと赤枠が消えた'''
+    ed = open_ed(t)
+    _swing_clean(ed)
+    hover_off_grid(ed)
+    _step(ed, 'ArrowRight', 10)
+    _cur_is(ed, 5)
+    place_at(ed, 0, 0)   # 赤↓（前の赤は拍3の↓）
+    wait_until(ed, "window._dbgApp.swing().lamp", label='置いた時の警告')
+    bad = {'beat': 5, 'x': 0, 'y': 0, 'c': 0, 'd': 1}
+    pj = ed.js("window._dbg.rt.buildProjectText()")
+    ed.js("window.__beeps=0; (a=>{ const f=a.createOscillator.bind(a); a.createOscillator=()=>{ window.__beeps++; return f(); }; })(window._dbg.rt.actx); true")
+    ed.js("document.getElementById('stat').textContent=''; window._dbg.rt.applyProject(JSON.parse(%s)).then(()=>true)" % __import__('json').dumps(pj))
+    wait_until(ed, "window._dbgApp.swing().lamp&&window._dbgApp.swing().frames===1", label='開き直しても赤枠とランプ')
+    t.eq(_swing(ed)['warned'], [bad], '開いた時に調べた赤枠')
+    t.eq((ed.js("window.__beeps"), '同じ向き' in ed.js("document.getElementById('stat').textContent")), (0, False), '開いた時は音と知らせを出さない')
+    switch_diff(ed, 'Expert')
+    wait_until(ed, "window._dbgApp.swing().warned.every(w=>w.beat!==5)", label='別の難易度ではその難易度の分だけ')
+    switch_diff(ed, 'Hard')
+    wait_until(ed, "window._dbgApp.swing().warned.length===1", label='戻すとまた出る')
+    t.eq(_swing(ed)['warned'], [bad], '難易度を戻した時')
+    t.eq(ed.js("window.__beeps"), 0, '難易度を替えた時も音は出さない')
+    t.no_errors()
+
+
 def test_swing_warn_setting_off(t):
     '''環境設定で「同じ向きの連続の警告」をOFFにすると出ていた赤枠とランプが消え（ランプ自体も隠れる）、同じ向きで置いても警告しない・ONに戻すとまた警告する'''
     ed = open_ed(t)
@@ -426,6 +475,7 @@ def test_swing_warn_setting_off(t):
 
 
 def _swing_setting_off(t, ed):
+    _swing_clean(ed)
     hover_off_grid(ed)
     _step(ed, 'ArrowRight', 10)
     _cur_is(ed, 5)
@@ -444,13 +494,14 @@ def _swing_setting_off(t, ed):
     ed.wait(0.2)
     t.eq(_swing(ed)['warned'], [], 'OFFの間は同じ向きで置いても警告しない')
     set_setting_checkbox(ed, 'swingWarnOn', True)
-    t.eq(ed.js("document.getElementById('swingLamp').style.display"), '', 'ONに戻すとランプが見える（消灯）')
+    t.eq(ed.js("document.getElementById('swingLamp').style.display"), '', 'ONに戻すとランプが見える')
+    t.eq(sorted(w['beat'] for w in _swing(ed)['warned']), [5, 5.5], 'ONに戻すと、OFFの間に置いた物も含めて今ある同じ向きを調べる（2026-12-18）')
     hover_off_grid(ed)
     ed.key('ArrowRight')
     _cur_is(ed, 6)
     place_at(ed, 0, 1)   # 赤↓（前は拍5.5の↓）
-    wait_until(ed, "window._dbgApp.swing().lamp", label='ONに戻すとまた警告する')
-    t.eq(_swing(ed)['warned'], [{'beat': 6, 'x': 0, 'y': 1, 'c': 0, 'd': 1}], '置いたノーツに赤枠')
+    wait_until(ed, "window._dbgApp.swing().warned.length===3", label='ONに戻すとまた警告する')
+    t.ok({'beat': 6, 'x': 0, 'y': 1, 'c': 0, 'd': 1} in _swing(ed)['warned'], '置いたノーツに赤枠')
     t.no_errors()
 
 

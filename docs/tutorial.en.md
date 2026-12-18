@@ -5,8 +5,8 @@
 This tutorial walks you step by step through loading a song, placing notes, exporting the map so it can be played in Beat Saber, and saving your project.
 
 > **Switching the UI to English**
-> NLM starts in Japanese. Click **環境設定** (Preferences — in the menu bar at the top left, between 審査 and ヘルプ),
-> choose **環境設定…** in the menu that opens, and set **言語 / Language** to **English** on the first tab. The screenshots in this tutorial show the English UI (v2.2.0-oz).
+> NLM starts in the Windows display language (Japanese on Japanese Windows, otherwise English). To switch, click **環境設定** (Preferences — in the menu bar at the top left, between 審査 and ヘルプ),
+> choose **環境設定…** in the menu that opens, and set **言語 / Language** to **English** on the first tab. The screenshots in this tutorial show the English UI (v2.3.0-oz).
 
 This tutorial covers only the basic flow. For the details of each panel, see the original
 [reference manual](https://helba.flashhub.net/nlm/manual/) (Japanese).
@@ -54,7 +54,7 @@ The menu bar at the very top is arranged in the order you work.
 
 | Menu | What is in it |
 |---|---|
-| **File** | New, open and save projects, add a folder to MEDIA |
+| **File** | New, open and save projects, open from a backup, add a folder to MEDIA |
 | **Mapping** | Load a music file, analyze the song (tempo & structure), auto lighting, export the custom song |
 | **Check** | Map check (same as BS Map Check, NLM BL criteria list, AutoModder), estimate difficulty |
 | **Review** | Load, list and export ranking review notes |
@@ -64,6 +64,10 @@ The menu bar at the very top is arranged in the order you work.
 The small floating windows listing shortcuts can be closed with the ✕ at their top right (you can show them again from Preferences).
 Press — to fold one into a single line showing only its title (Standard, NOTES, and so on); press it again to unfold it.
 They are closed in the rest of the images to keep them easy to read.
+
+The first time you start NLM, it asks "**Which controls do you want to use?**" This tutorial uses the controls of **NLM original mode**.
+If you are used to ChroMapper, you can choose **ChroMapper mode** instead (see the table in
+[Coming from ChroMapper](tutorial-advanced.en.md#coming-from-chromapper-chromapper-mode) in the advanced tutorial). You can change it any time under "Control mode" in Preferences.
 
 ---
 
@@ -138,14 +142,17 @@ Once the tempo is found, the following confirmation appears, but only if the ana
 
 | No. | Name | Description |
 |---|---|---|
-| ① | Suggested | The BPM and lead-in found by the analysis. Below it you see the current settings and how reliable the suggestion is |
+| ① | Suggested | The BPM and lead-in found by the analysis. Below it you see the current settings |
 | ② | Apply suggestion | Sets the BPM and lead-in to the values in ① |
 | ③ | Apply B (half-beat shift) | Sets the lead-in to the value in ① shifted by half a beat. This can fit better in songs whose strong sounds fall on the off-beat (half a beat off) |
+| ④ | Lead-in silence, step by step | The lead-in is made in two steps. "① Align to the beat" lines up the start of the song with the beat lines and is always included. Check "② Add more silence" to add enough for the first sound to come after at least the number of seconds you choose. The **Total** at the bottom is the value that is actually set |
+
+Use "② Add more silence" when you want more room before the first note (map reviewers point out first notes that come too soon).
 
 - **Nothing changes automatically.** The BPM and lead-in change only when you press ② or ③. Press **Don't apply** (or Esc) to keep the current settings
 - You can undo the change with **Ctrl + Z**. The notes and lights you have placed stay on their beats (their timing against the song changes)
 - As above, turn on the metronome and play to check by ear. If you can't decide between the suggestion and B, try both and pick the one that fits
-- If the analyzed values are the same as the current settings, this confirmation does not appear
+- If the analyzed values put the beats in the same place as the current settings, this confirmation does not appear
 
 Next, the structure of the song (larger parts such as the intro and the chorus, and finer segments) is analyzed.
 While the analysis runs, the current stage (estimating the tempo, analyzing the structure) and a progress bar are shown above the spectrogram. Press **Stop** to cancel it.
@@ -207,13 +214,17 @@ Use them to check that the next swing flows naturally from the previous note (to
 
 1. Move to the beat where you want to place a note with **→ / ←** (or the wheel)
 2. Choose the color with **F** (as in Beat Saber, red = left hand, blue = right hand)
-3. Choose the cut direction with **▾** on the note button in the toolbar (you can also rotate it with **Alt + wheel**)
+3. Choose the cut direction with **▾** on the note button in the toolbar (you can also rotate it by 45° with **Alt + wheel** or by 90° with the **V / B keys**)
 4. When you point at a cell, a semi-transparent note with a white frame (where it will be placed) appears. **Left-click** to place it
 
 ![Choosing the cut direction](images/tutorial-en/06-direction.png)
 
+- After you place a note, **the next direction for that color automatically becomes the opposite** (cut down, then up). To use another direction, rotate it from there.
+  If you don't want this, turn it off with the **G key** (or "Flip after placing" at the bottom of the ▾ list)
 - **Right-click** to delete a note you placed by mistake. **Ctrl + Z** undoes (**Shift + Ctrl + Z** redoes)
-- Placing on the same cell at the same beat overwrites the color and direction
+- To change a note you have placed, **change the color, direction or type (note ⇄ bomb) first, then left-click that note**. It is replaced with the new one (overwritten).
+  When you point at it, the result is shown semi-transparently
+- If you left-click a placed note without changing the color, direction or type, the note is selected (arrows for moving it appear; press **A** to deselect). The automatic flip does not count as a change
 - You can also place notes while playing (Space)
 
 As you place notes, colored bands (clips) called "Sheet" are created automatically, one bar at a time, in the **Notes 1** row of the NLE.
@@ -331,7 +342,7 @@ This is where you set the song name and the export folder.
 | No. | Place | What to set |
 |---|---|---|
 | ① | Song info | Enter the song name, subtitle, artist and mapper (your name) |
-| ② | Settings | **Check at least one** difficulty (Hard in this example). You cannot export with no checks.<br>What is actually exported is **every difficulty that has notes, lights, etc.**, regardless of the checks |
+| ② | Settings | Under "Exported difficulties", **the difficulties that have notes or lights are lit automatically** (Hard in this example). There is nothing to choose.<br>A difficulty with only one of the two is exported too, and is marked "notes only" or "lights only" |
 | ③ | Cover image | The cover shown on the song select screen (you can export without one) |
 | ④ | Export | Use **Select output folder** to choose Beat Saber's **CustomLevels folder** |
 | ⑤ | Output folder name | The name of the folder created inside CustomLevels (letters and numbers only) |
@@ -345,6 +356,7 @@ The lines between the nodes show which settings are used for the export. Everyth
 ### Export
 
 When every "Required" item in the export node's checklist has a ✓, you are ready.
+You can export without the items marked "Optional".
 Press **▶ Export custom song** (or choose **Mapping → Export custom song…** from the menu; it does the same).
 
 ![The export node. The required items have a ✓](images/tutorial-en/14-export.png)
@@ -369,6 +381,12 @@ The exported files are for Beat Saber, so to continue editing later, save a **pr
 
 Save with **Ctrl + S** (or File → Save). The first time, you are asked for the location and file name.
 
+> **Save the `.nlmf` outside the folder of the exported map.**
+> Beat Saber's official editor (the level editor inside the game) seems to rebuild the map's folder when you open a map and save it there,
+> so files it doesn't know, such as `.nlmf`, may disappear (just exporting from NLM doesn't delete them).
+> To be safe, make a folder for your projects, for example in Documents, and keep them there.
+> When NLM can tell that the place you picked is inside an exported map folder, it lets you know so that you can pick another place.
+
 When there are unsaved changes, **UNSAVED** at the top right of the NLE lights up in red (just moving the playhead or zooming the NLE does not light it).
 
 ![The UNSAVED lamp (lit)](images/tutorial-en/15-dirty-lamp.png)
@@ -384,6 +402,23 @@ The song, the output folder and the cover image are loaded automatically from th
 The playhead position and the zoom and scroll position of the NLE also return to where they were when you saved.
 If you moved the files, select them again with "Reconnect output folder / cover image" on the export node of INFO.
 
+### Going back to an earlier state (backups)
+
+NLM automatically keeps **backups** of your project when you save and every few minutes while you edit (every 2 minutes at first).
+If you deleted or overwrote a `.nlmf`, or want to go back to before you saved, open **File → Open from backup…** and choose the project and the date.
+Opening a backup does not change the original file. To keep working on it, save it with **Ctrl + S** and choose where to save it.
+
+If NLM crashes or your PC loses power, NLM asks "**Restore from the backup?**" the next time it starts.
+Press [Restore from backup] to continue from the last backup before the crash (if you don't, the backup is kept and you can open it later with "Open from backup…").
+If NLM knows which file you had open, the dialog says "Saving will overwrite the original file "…"", and **Ctrl + S** after restoring overwrites that file without asking where to save.
+If the original file has since been changed elsewhere or cannot be found, or the project has never been saved, you choose where to save (the dialog says so too).
+If the original file is changed elsewhere after you restore but before you save, NLM asks whether to overwrite it or save somewhere else.
+
+You can change how often backups are made while you edit with "Automatic backup" under "Project backups" in **Preferences** (every 1, 2, 5 or 10 minutes, or off).
+If you turn it off, after a crash you can only go back to your last save (backups made when you save are still kept).
+Backups are deleted automatically after 6 months. You can change the period in the same place (1 month to 1 year, or never delete).
+They are in the `backup` folder inside the app folder ([Open folder] in the same place opens it).
+
 ---
 
 ## 10. Where to go next
@@ -397,7 +432,7 @@ Once you are used to the basics, try these features too. They are explained in t
   (see [Linked clips](tutorial-advanced.en.md#linked-clips) in chapter 3 of the advanced tutorial)
 - **Edit only**: lets you edit just one note lane. Turn it on with the "Edit only" switch at the left of the lane (or point at the lane in the NLE and press **E**);
   notes you place in the 3D view then go only into that lane, and notes in other lanes cannot be selected or deleted (see [Edit only](tutorial-advanced.en.md#edit-only) in chapter 3 of the advanced tutorial)
-- **Assets**: right-click a clip with a pattern you use often → "Save to assets", then drag it from MEDIA to another place or another song
+- **Assets**: right-click a clip with a pattern you use often → "Save to assets", then drag it from "Assets" in MEDIA to another place or another song (a small picture, the number of objects and the length help you tell them apart)
 - **Copying between difficulties**: click the selected difficulty again to open a menu that sends notes or lights to another difficulty.
   "Send notes" copies only the notes and "Send lighting" only the lights ("Send everything" copies both). Every transfer can be undone with a single **Ctrl + Z**.
   By default, the copied clips are linked to the clips they were copied from ("Link to the parent difficulty"; see chapter 4 of the advanced tutorial, [Making several difficulties efficiently](tutorial-advanced.en.md#4-making-several-difficulties-efficiently))

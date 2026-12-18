@@ -122,6 +122,7 @@ def main():
         write(target / "config" / "settings.json", "{\"mine\":1}")
         write(target / "asset" / "clip.nlmclip", "mine")
         write(target / "plugins" / "rating" / "current.json", "mine")
+        write(target / "lang" / "ko.json", "mine")   # 利用者の言語パック（exe の隣の lang/・langpack.py）
         (target / "_previous_v0.9.0-oz").mkdir()   # 古い退避（1 世代だけ残すので消える）
         up = au.Updater(str(target / "_internal"), str(target), frozen=True)
 
@@ -213,7 +214,8 @@ def main():
               "元の版に無かったライセンスのファイルも入る")
         check((target / "config" / "settings.json").read_text() == "{\"mine\":1}"
               and (target / "asset" / "clip.nlmclip").read_text() == "mine"
-              and (target / "plugins" / "rating" / "current.json").read_text() == "mine", "利用者のデータはそのまま")
+              and (target / "plugins" / "rating" / "current.json").read_text() == "mine"
+              and (target / "lang" / "ko.json").read_text() == "mine", "利用者のデータ（言語パックも）はそのまま")
         bk = target / "_previous_v1.3.0-oz"
         check(au.read_app_version(str(bk / "_internal")) == "v1.3.0-oz" and (bk / au.EXE_NAME).is_file(), "前の版を _previous_v1.3.0-oz に退避")
         check(not (target / "_previous_v0.9.0-oz").exists(), "退避は 1 世代だけ")

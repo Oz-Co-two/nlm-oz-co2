@@ -1,7 +1,7 @@
 // MEDIA ライブラリの「記録したフォルダ」（2026-10-12）: serve.py の /__lib/*（media_library.py）との通信・疑似ハンドル・走査の進め方・
 // カバーの読み込みの順番待ち。
 //
-// 以前の MEDIA は File System Access API でフォルダを走査していたが、ハンドルはセッション限定で保存もできない（CLAUDE.md「WebView2 /
+// 以前の MEDIA は File System Access API でフォルダを走査していたが、ハンドルはセッション限定で保存もできない（docs/開発メモ/exe版とサーバーの守り.md「WebView2 /
 // File System Access API の重大な制約」）。記録したフォルダは Python 側がネイティブのパスで走査・読み出しし、ここから渡すのは
 // 記録の id・相対パス・ファイル名だけ（絶対パス・URL は渡さない・受け取らない＝取り決め「守ること」）。
 // 曲の項目は疑似ハンドル（getFileHandle/getFile だけの FileSystemHandle 互換）で包むので、今の MEDIA のコード（ドラッグ・曲データを読み込む・
@@ -40,7 +40,7 @@ export async function libReadFile(id, rel, name) {
 }
 
 /** 記録したライブラリの中のファイルの実際のパス（Windows の形・区切りは '\'）。音源の songNode.nativePath 用＝開き直した時に exe 版が
- * ダイアログ無しで読む（CLAUDE.md「WebView2…の制約」4番の仕組み）。ライブラリの場所（/__lib/list の path）がドライブ名から始まる時だけ作る
+ * ダイアログ無しで読む（docs/開発メモ/exe版とサーバーの守り.md「WebView2…の制約」4番の仕組み）。ライブラリの場所（/__lib/list の path）がドライブ名から始まる時だけ作る
  * （ネットワーク上のパス（UNC）は app.py の許可（may_touch）で読めないため）。rel＝ライブラリの根からの相対パス（区切り '/'）、file＝その中の
  * ファイル名（無ければ rel がファイルまでのパス）。作れなければ '' */
 export function nativeFilePath(libPath, rel, file) {

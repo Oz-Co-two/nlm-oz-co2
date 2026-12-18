@@ -22,9 +22,14 @@
 // この起動で解析を使えないと分かった（no-api・unavailable）・解析中・この曲の結果がある（目盛りが今と同じ）なら聞かない。他の画面（未保存の確認など）が
 // 出ていれば閉じるのを待って出す。急に出る画面なので Enter では押さない（テンポの確認と同じ）。Esc＝今はしない。
 
+import { LEAD_MIN_SEC, LEAD_REC_SEC } from '../mapcheck/blcriteria.js';   // BeatLeader の「最初の当たる物まで」の最低と推奨（R1.D.1 の判定と同じ値）
+import { padLead, parseLeadSec, LEAD_OWN_MAX } from './lead-in.js';
+
 export const ANA_SUB = 4;          // at（拍→元の音源の秒）の細かさ（1拍を4つ）
 const POLL_MS = 500;               // 進み具合を聞く間隔
 const ASK_KEY = 'bsnm_anaAsk';     // 曲を取り込んだ時に解析するか聞く（'0'＝聞かない。キーが無い＝聞く）
+const LEAD_SEL_KEY = 'bsnm_leadSel', LEAD_OWN_KEY = 'bsnm_leadOwn';   // 「② さらに無音を足す」で選んだ長さ（min・rec・own。キーが無い＝rec）と、自分で決めた秒数（無い＝3）
+const LEAD_OWN_DEF = 3;
 const ASK_POLL_MS = 400, ASK_WAIT_MAX = 10 * 60 * 1000;   // 他の画面が閉じるのを待つ間隔・最長（それを過ぎたら聞かない）
 // 「曲を解析しますか？」の本文の箇条（解析すると何ができるか）
 const ASK_POINTS = [
@@ -272,50 +277,118 @@ export function installSongAnalysis(D) {
   // ---- テンポの結果: 今の値と比べる・確認の画面 ----
   function compare(tp) {
     const cur = D.grid();
-    const sameBpm = Math.abs(tp.bpm - cur.bpm) < 0.005;
-    const a = Math.round(tp.lead_ms), b = num(tp.alt_lead_ms) ? Math.round(tp.alt_lead_ms) : null;
+    const sameBpm = Math.abs(tp.bpm - cur.bpm) < 0.005, chart = D.hasChart(), beat = 60000 / (Math.round(tp.bpm * 100) / 100);   // 1拍の ms（BPM は 0.01 に丸めて入る）
+    // 無音追加は、拍の長さの整数倍だけ違っても拍の位置は同じ＝「今と同じ」と数える（音が始まるまでの無音を確保した後に解析し直しても聞き直さない）。
+    // 譜面がある時は、同じ拍の位置の値のうち今の値に一番近い物を提案する（1 拍未満の値を適用すると、譜面と曲が拍の整数倍ずれるため）
+    const cand = ms => { const k = Math.max(0, Math.round((cur.leadMs - ms) / beat)); return { k, base: chart ? ms + k * beat : ms, same: sameBpm && Math.abs(cur.leadMs - Math.round(ms + k * beat)) <= 1 }; };
+    const A = cand(tp.lead_ms), B = num(tp.alt_lead_ms) ? cand(tp.alt_lead_ms) : null;
+    const a = Math.round(A.base), b = B ? Math.round(B.base) : null;
     const isA = sameBpm && Math.abs(cur.leadMs - a) <= 1, isB = sameBpm && b != null && Math.abs(cur.leadMs - b) <= 1;
     // 同じ拍の流れ: BPM が同じ・2倍・半分で、無音追加の差が短い方の拍の長さの整数倍
     const ratio = cur.bpm / tp.bpm, oct = [1, 2, 0.5].some(k => Math.abs(ratio - k) < 0.005 * k);
     const per = 60000 / Math.max(cur.bpm, tp.bpm), d = ((cur.leadMs - tp.lead_ms) % per + per) % per;
     const flow = oct && Math.min(d, per - d) <= 2;
-    return { cur, a, b, isA, isB, flow };
+    return { cur, a, b, isA, isB, flow, A, B, sameBpm, chart, beat };
   }
   async function decideTempo(run, tp) {
     if (!tp || tp.error) { D.stat(t('ana.tempoFew', '強い打点が少なすぎるため、テンポを推定できませんでした。今の BPM・無音追加のまま構成を解析します')); return; }
     const c = compare(tp);
-    if (c.isA || c.isB) { D.stat(t('ana.tempoSame', 'テンポの推定: 今の BPM・無音追加と同じです')); return; }
+    if (c.A.same || (c.B && c.B.same)) {
+      D.stat((c.A.same ? c.A : c.B).k ? t('ana.tempoSameBeats', 'テンポの推定: 今の BPM・無音追加で拍が合っています（無音追加は、推定より拍の整数倍だけ長い値です）')
+        : t('ana.tempoSame', 'テンポの推定: 今の BPM・無音追加と同じです'));
+      return;
+    }
     const ch = await showTempo(tp, 'ask', run);
     if (run.cancelled) return;
-    if (ch === 'a' || ch === 'b') applyTempo(tp, ch);
+    if (ch.v !== 'none') applyTempo(tp, ch.lead);
   }
-  function applyTempo(tp, ch) {
-    const lead = ch === 'b' ? Math.round(tp.alt_lead_ms) : Math.round(tp.lead_ms);
+  function applyTempo(tp, lead) {
     D.applyTempo(tp.bpm, lead);
     const cur = D.grid();
     D.showOk(tf('ana.applied', 'BPM {bpm}・無音追加 {lead} ms にしました（Ctrl+Z で戻せます）', { bpm: fmtN(cur.bpm, 3), lead: cur.leadMs }));
   }
-  // テンポの結果の画面。mode='ask'＝解析の途中（適用しない＝今のまま構成へ）/ 'view'＝メニューから見返す
+  /** 無音追加の内わけ（テンポの確認の画面の表・2026-12-17）: ① 拍に合わせる分（必ず入る）＋ ② さらに足す無音（選んだ時だけ）＝合計。
+   *  ②のチェックは毎回オフから始める（選んだ長さだけ覚える）。hasB＝候補Bの列も出す・near＝①を今の値に近い拍の位置にした時の説明（無ければ ''）・onChange は選びを変えるたびに呼ぶ。
+   *  → {el, need()＝②で確保する秒（オフ＝0・欄の値がおかしい＝null）, sync(plan, bad, chart)} */
+  function leadBox(hasB, near, onChange) {
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const cols = hasB ? ['a', 'b'] : ['a'], box = el('div', 'atLead'), tb = el('table'), cells = {};
+    const row = (key, head) => { const tr = el('tr', 'at' + key), th = el('th'); th.scope = 'row'; th.append(...head); tr.appendChild(th); cells[key] = {};
+      for (const k of cols) { const td = cells[key][k] = el('td'); td.dataset.c = k; tr.appendChild(td); } tb.appendChild(tr); return tr; };
+    const wide = (cls, ...kids) => { const tr = el('tr', cls), td = el('td'); td.colSpan = cols.length + 1; td.append(...kids); tr.appendChild(td); tb.appendChild(tr); return tr; };
+    const hd = el('tr', 'atHd'), ht = el('th', '', t('ana.t.bdTitle', '無音追加の内わけ')); ht.scope = 'col'; hd.appendChild(ht);
+    for (const k of cols) { const th = el('th', '', k === 'a' ? t('ana.t.colA', '提案') : t('ana.t.colB', '候補B')); th.scope = 'col'; hd.appendChild(th); }
+    tb.appendChild(hd);
+    // ① 拍に合わせる（自動）
+    row('S1', [el('span', 'atNo', '①'), el('span', '', t('ana.t.s1', '拍に合わせる')), el('span', 'atTag', t('ana.t.s1Auto', '自動'))]);
+    if (near) wide('atNear', el('div', '', near));
+    // ② さらに無音を足す（選んだ時だけ）
+    const lab = el('label', 'atLeadChk'), chk = el('input'); chk.type = 'checkbox'; chk.id = 'anaLeadOn';
+    lab.append(el('span', 'atNo', '②'), chk, el('span', '', t('ana.t.s2', 'さらに無音を足す')));
+    row('S2', [lab]);
+    const opts = el('div', 'atLeadOpts'), list = el('div', 'atLeadList'), sel0 = lsGet(LEAD_SEL_KEY), radios = {};
+    const own = el('input', 'atLeadSec'); own.type = 'text'; own.inputMode = 'decimal'; own.maxLength = 6; own.id = 'anaLeadOwn';
+    own.setAttribute('aria-label', t('ana.t.leadOwn', '自分で決める'));
+    own.value = String(parseLeadSec(lsGet(LEAD_OWN_KEY)) || LEAD_OWN_DEF);
+    for (const [v, text] of [['min', tf('ana.t.leadMin', '{s} 秒以上（BeatLeader の最低）', { s: LEAD_MIN_SEC })], ['rec', tf('ana.t.leadRec', '{s} 秒以上（BeatLeader の推奨）', { s: LEAD_REC_SEC })],
+      ['own', t('ana.t.leadOwn', '自分で決める')]]) {
+      const l = el('label', 'atLeadOpt'), r = radios[v] = el('input'), ln = el('div', 'atLeadLn'); r.type = 'radio'; r.name = 'anaLeadSel'; r.value = v;
+      l.append(r, el('span', '', text)); ln.appendChild(l);
+      if (v === 'own') ln.append(own, el('span', '', t('ana.t.leadSec', '秒以上')));
+      list.appendChild(ln);
+      r.addEventListener('change', () => { lsSet(LEAD_SEL_KEY, v); onChange(); });
+    }
+    radios[radios[sel0] ? sel0 : 'rec'].checked = true;
+    const note = el('div', 'atLeadNote'), warn = el('div', 'atWarn');
+    opts.append(el('div', 'atLeadCap', t('ana.t.leadCap', '音が始まるまで')), list);
+    wide('atOpts', opts, note, warn);
+    // 合計
+    row('Sum', [el('span', '', t('ana.t.sum', '合計の無音追加'))]);
+    row('Snd', [el('span', '', t('ana.t.snd', '最初の音が鳴るまで'))]);
+    box.appendChild(tb);
+    const sel = () => Object.keys(radios).find(k => radios[k].checked);
+    own.addEventListener('focus', () => { if (sel() !== 'own') { radios.own.checked = true; lsSet(LEAD_SEL_KEY, 'own'); onChange(); } });
+    own.addEventListener('input', () => { const v = parseLeadSec(own.value); if (v != null) lsSet(LEAD_OWN_KEY, String(v)); onChange(); });
+    chk.addEventListener('change', onChange);
+    return { el: box, need: () => !chk.checked ? 0 : sel() === 'min' ? LEAD_MIN_SEC : sel() === 'rec' ? LEAD_REC_SEC : parseLeadSec(own.value),
+      /** plan={a,b}（それぞれ {base:①の ms, n:足す拍数, ms:合計, sec:最初の音までの秒}）。bad＝秒数の欄がおかしい・chart＝譜面がある */
+      sync(plan, bad, chart) {
+        const on = chk.checked, ms = x => tf('ana.t.ms', '{n} ms', { n: x });
+        box.classList.toggle('on', on);
+        for (const k in radios) radios[k].disabled = !on;
+        own.disabled = !on; own.classList.toggle('bad', bad);
+        for (const k of cols) { const q = plan[k];
+          cells.S1[k].textContent = ms(q.base);
+          cells.S2[k].textContent = bad ? '—' : '+' + ms(q.ms - q.base);   // 合計から引く＝①＋②がいつも合計とぴったり合う
+          cells.Sum[k].textContent = bad ? '—' : ms(q.ms);
+          cells.Snd[k].textContent = bad || q.sec == null ? '—' : tf('ana.t.about', '約 {sec} 秒', { sec: q.sec.toFixed(2) }); }
+        const any = cols.some(k => plan[k].n > 0);
+        const beats = cols.map(k => tf('ana.t.beats', '{name} {n} 拍分', { name: !hasB ? '' : k === 'a' ? t('ana.t.colA', '提案') : t('ana.t.colB', '候補B'), n: plan[k].n }).trim()).join(t('ana.t.beatsSep', '・'));
+        note.textContent = !on || bad ? t('ana.t.whole', '拍がずれないよう、1 拍単位で足します')
+          : any ? tf('ana.t.wholeN', '拍がずれないよう、1 拍単位で足します（{list}）', { list: beats }) : t('ana.t.leadEnough', 'もう足りているので、足しません');
+        warn.textContent = bad ? tf('ana.t.leadBad', '0 より大きく {max} 以下の秒数を入れてください', { max: LEAD_OWN_MAX })
+          : on && chart && any ? '⚠ ' + t('ana.t.leadChart', '譜面がもうあります。②を足すと、足した拍の分だけ、置いてあるノーツ・ライトと曲がずれます') : '';   // ノーツは拍の位置のまま動かない
+        warn.style.display = warn.textContent ? '' : 'none';
+      } };
+  }
+  // テンポの結果の画面。mode='ask'＝解析の途中（適用しない＝今のまま構成へ）/ 'view'＝メニューから見返す。→ {v:'a'|'b'|'none', lead:適用する無音追加 ms}
   function showTempo(tp, mode, run) {
     if (S.dlg) S.dlg.close('none');
     return new Promise(res => {
       const c = compare(tp);
       const bg = document.createElement('div'); bg.id = 'dirtyDlgBg';
       const dlg = document.createElement('div'); dlg.id = 'dirtyDlg'; dlg.className = 'anaTempo'; bg.appendChild(dlg);
+      let propEl = null, pickEl = null, flowEl = null, lead = null, plan = null;   // ②の選びで変わる行・ボタン（refresh が書き直す）
       const line = (txt, cls) => { const e = document.createElement('div'); e.className = 'atLine' + (cls ? ' ' + cls : ''); e.textContent = txt; dlg.appendChild(e); return e; };
       line(t('ana.t.title', 'テンポの推定'), 'atHead');
       if (tp.error) line('⚠ ' + tf('ana.t.few', '強い打点が少なすぎるため、テンポを推定できませんでした（BPM {bpm} は目安です）', { bpm: fmtN(tp.bpm) }), 'atWarn');
       else {
-        line(tf('ana.t.prop', '提案: BPM {bpm} ／ 無音追加 {lead} ms', { bpm: fmtN(tp.bpm), lead: c.a }), 'atProp');
+        propEl = line('', 'atProp');
         line(tf('ana.t.cur', '今の設定: BPM {bpm} ／ 無音追加 {lead} ms', { bpm: fmtN(c.cur.bpm), lead: c.cur.leadMs }));
-        line(tf('ana.t.oct', '2倍の {x2}・半分の {half} も同じ拍の流れです（譜面の細かさで選んでかまいません）', { x2: fmtN(tp.bpm * 2), half: fmtN(tp.bpm / 2) }), 'atNote');
-        if (num(tp.raw_bpm) && tp.raw_bpm !== tp.bpm)
-          line(tf('ana.t.int', '当てはめの値は {raw}。整数の {bpm} でも曲全体でずれが溜まらないので整数にしました', { raw: fmtN(tp.raw_bpm), bpm: fmtN(tp.bpm) }), 'atNote');
-        if (num(tp.block_mad_ms))
-          line(tf('ana.t.mad', '8秒ごとの、目盛りとのずれの中央値のばらつき {mad} ms（20ms 前後までなら耳では区別できません）・使った拍 {n}',
-            { mad: Math.round(tp.block_mad_ms), n: num(tp.n_beats) ? tp.n_beats : '—' }), 'atNote');
-        if (tp.alt) line(tf('ana.t.alt', '2番目の候補: BPM {bpm}（強さ {pct}%）', { bpm: fmtN(tp.alt.bpm), pct: Math.round(tp.alt.ratio * 100) })
-          + (tp.alt.ratio >= 0.85 ? t('ana.t.altUnsure', '（迷いあり。こちらも聞いて確かめてください）') : ''), 'atNote');
+        // 最初の音の位置が分からない時（音源が無い・全部無音）は、内わけの表ごと出さない
+        const near = c.chart && c.A.k ? tf('ana.t.near', '推定は {raw} ms。置いてあるノーツ・ライトと曲がずれないよう、今の無音追加に一番近い、同じ拍の位置にしています', { raw: Math.round(tp.lead_ms) }) : '';
+        if (D.firstSound(tp.bpm, c.a) != null) { lead = leadBox(c.b != null, near, () => refresh()); dlg.appendChild(lead.el); } else if (near) line(near, 'atNote');
+        // 注意（⚠）→ 適用の説明 → 細かい情報 の順
         for (const s of tp.steps)
           line('⚠ ' + tf('ana.t.step', '{time} あたりから、打点が目盛りより {ms} ms ずれます（それまでとそれ以降はそれぞれ平ら）。拍の長さの違う所があるか、曲がそこで少しずれています。耳で確かめ、必要ならテンポパートで直してください',
             { time: mmss(s.sec), ms: (s.ms > 0 ? '+' : '') + Math.round(s.ms) }), 'atWarn');
@@ -329,30 +402,52 @@ export function installSongAnalysis(D) {
           if (offR) s += tf('ana.t.offRatio', '6秒区間の {pct}% で、強い打点が半拍ずれた位置にあります（裏拍の疑い）。', { pct: Math.round(tp.offbeat_ratio * 100) });
           if (tp.low_offbeat) s += t('ana.t.offLow', '低い音（キック・ベース）は、半拍ずれた位置の方に強く出ています（裏拍の疑い）。');
           line('⚠ ' + s, 'atWarn');
-          if (c.b != null) line(tf('ana.t.offPick', 'どちらが拍の頭かは自動では決められないので、両方を聞いて合う方を選んでください（候補A {a} ms ／ 候補B {b} ms）', { a: c.a, b: c.b }), 'atNote');
+          if (c.b != null) pickEl = line('', 'atNote');
         }
-        if (c.flow && !c.isA && !c.isB) line(t('ana.t.flow', '今の設定は提案と同じ拍の流れです（BPM が2倍・半分か、無音追加が拍の長さの整数倍だけ違う）。適用しなくても構いません'), 'atNote');
+        if (c.flow && !c.isA && !c.isB) flowEl = line(t('ana.t.flow', '今の設定は提案と同じ拍の流れです（BPM が2倍・半分か、無音追加が拍の長さの整数倍だけ違う）。適用しなくても構いません'), 'atNote');
         if (D.tempoParts() > 0) line(t('ana.t.tp', 'テンポパートがあります。適用で変わるのは曲頭の BPM と無音追加だけです'), 'atNote');
         if (D.hasChart()) line(t('ana.t.chart', '置いてあるノーツ・ライトは拍の位置のまま動きません（曲との合い方が変わります）。適用は Ctrl+Z で戻せます'), 'atNote');
         if (mode === 'ask') line(t('ana.t.askNote', '適用しなくても、今の BPM・無音追加のまま構成を解析します'), 'atNote');
+        line(tf('ana.t.oct', '2倍の {x2}・半分の {half} も同じ拍の流れです（譜面の細かさで選んでかまいません）', { x2: fmtN(tp.bpm * 2), half: fmtN(tp.bpm / 2) }), 'atNote');
+        if (num(tp.raw_bpm) && tp.raw_bpm !== tp.bpm)
+          line(tf('ana.t.int', '当てはめの値は {raw}。整数の {bpm} でも曲全体でずれが溜まらないので整数にしました', { raw: fmtN(tp.raw_bpm), bpm: fmtN(tp.bpm) }), 'atNote');
+        if (num(tp.block_mad_ms))
+          line(tf('ana.t.mad', '8秒ごとの、目盛りとのずれの中央値のばらつき {mad} ms（20ms 前後までなら耳では区別できません）・使った拍 {n}',
+            { mad: Math.round(tp.block_mad_ms), n: num(tp.n_beats) ? tp.n_beats : '—' }), 'atNote');
+        if (tp.alt) line(tf('ana.t.alt', '2番目の候補: BPM {bpm}（強さ {pct}%）', { bpm: fmtN(tp.alt.bpm), pct: Math.round(tp.alt.ratio * 100) })
+          + (tp.alt.ratio >= 0.85 ? t('ana.t.altUnsure', '（迷いあり。こちらも聞いて確かめてください）') : ''), 'atNote');
       }
       const row = document.createElement('div'); row.className = 'ddBtns'; dlg.appendChild(row);
-      const done = v => { if (S.dlg !== ctl) return; S.dlg = null; removeEventListener('keydown', onKey, true); bg.remove(); res(v); };
-      const mk = (label, cls, v, dis) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.dataset.v = v;
-        if (dis) b.disabled = true; b.addEventListener('click', () => done(v)); row.appendChild(b); return b; };
-      if (!tp.error) {
-        mk(t('ana.t.applyA', '提案を適用') + (c.isA ? t('ana.t.isCur', '（今の設定）') : ''), c.flow || c.isA ? '' : 'pri', 'a', c.isA);
-        if (c.b != null) mk(t('ana.t.applyB', '候補B（半拍ずらし）を適用') + (c.isB ? t('ana.t.isCur', '（今の設定）') : ''), '', 'b', c.isB);
+      const done = v => { if (S.dlg !== ctl) return; S.dlg = null; removeEventListener('keydown', onKey, true); bg.remove();
+        res({ v, lead: v === 'a' ? plan.a.ms : v === 'b' ? plan.b.ms : null }); };
+      const mk = (label, cls, v) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.dataset.v = v;
+        b.addEventListener('click', () => done(v)); row.appendChild(b); return b; };
+      const btnA = tp.error ? null : mk('', '', 'a'), btnB = tp.error || c.b == null ? null : mk('', '', 'b');
+      /** ②の選びから、適用する値（合計）・文・ボタンを書き直す（選び直すたび） */
+      function refresh() {
+        if (tp.error) return;
+        const need = lead ? lead.need() : 0, bad = need == null, at = ms => D.firstSound(tp.bpm, ms), mkPlan = base => ({ base: Math.round(base), ...padLead(base, c.beat, need || 0, at) });
+        plan = { a: mkPlan(c.A.base), b: c.B ? mkPlan(c.B.base) : null };   // base＝①の ms・ms＝合計
+        propEl.textContent = tf('ana.t.prop', '提案: BPM {bpm} ／ 無音追加 {lead} ms', { bpm: fmtN(tp.bpm), lead: bad ? '—' : plan.a.ms });   // 内わけの合計と同じ数字
+        if (pickEl) pickEl.textContent = tf('ana.t.pickAB', 'どちらが拍の頭かは自動では決められないので、両方を聞いて合う方を選んでください（提案 {a} ms ／ 候補B {b} ms）', { a: bad ? '—' : plan.a.ms, b: bad ? '—' : plan.b.ms });
+        if (flowEl) flowEl.style.display = plan.a.n ? 'none' : '';
+        const isCur = p => c.sameBpm && Math.abs(c.cur.leadMs - p.ms) <= 1, set = (b, label, p) => { b.textContent = label + (isCur(p) ? t('ana.t.isCur', '（今の設定）') : ''); b.disabled = bad || isCur(p); };
+        set(btnA, t('ana.t.applyA', '提案を適用'), plan.a);
+        btnA.className = isCur(plan.a) || (c.flow && !plan.a.n) ? '' : 'pri';
+        if (btnB) set(btnB, t('ana.t.applyB', '候補B（半拍ずらし）を適用'), plan.b);
+        if (lead) lead.sync(plan, bad, c.chart);
       }
+      refresh();
       mk(mode === 'ask' ? t('ana.t.skip', '適用しない') : t('ui.close', '閉じる'), '', 'none');
       // 解析の途中に急に出るので、Enter では何も押さない（編集中の Enter で適用しないように）。Esc＝適用しない
-      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('none'); } else { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); e.stopPropagation(); } };
+      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('none'); } 
+        else { if (e.key === 'Enter' || (e.key === ' ' && !(lead && lead.el.contains(e.target)))) e.preventDefault(); e.stopPropagation(); } };   // Space は②のチェック・選びだけ
       addEventListener('keydown', onKey, true);
       const ctl = S.dlg = { run, close: v => done(v) };
       document.body.appendChild(bg);
-    }).then(v => {
-      if (mode === 'view' && (v === 'a' || v === 'b')) applyTempo(tp, v);
-      return v;
+    }).then(r => {
+      if (mode === 'view' && r.v !== 'none') applyTempo(tp, r.lead);
+      return r;
     });
   }
 
@@ -496,6 +591,8 @@ export function installSongAnalysis(D) {
     dlg.appendChild(el('div', 'agHead', t('ana.guide.title', '曲の解析が終わりました ― 次にやること')));
     const ol = el('ol', 'agList'); dlg.appendChild(ol);
     for (const [k, ja] of GUIDE_STEPS) ol.appendChild(el('li', '', tf('ana.guide.' + k, ja, { btn: clipsLabel() })));
+    // 1 番（耳で確かめる）の下に、違っていた時の直し方への一言（帯の区切りそのものは動かせない＝マーカーで直す）
+    ol.firstChild.appendChild(el('div', 'agFix', t('ana.guide.fix', '区切りは目安で、少し早めに出ることがあります。ずれていたら、帯を右クリック →「セクションの頭にマーカーを書き出す」で、マーカーを動かして直せます（手順はヘルプの上級編チュートリアル「区切りがずれていた時の直し方」）。')));
     // ボタンの場所の画像（言語ごと。訳の値は guide/ の .png の名前だけを受け付ける）。読めなければ図ごと外す＝文だけで分かる
     const src = String(t('ana.guide.img', 'guide/ana-clips-btn-ja.png'));
     if (/^guide\/[\w.-]{1,80}\.png$/.test(src)) {

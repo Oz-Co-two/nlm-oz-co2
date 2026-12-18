@@ -45,7 +45,16 @@
 
   .libCat .libCatName{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
-  #libMain{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;}
+  #libMain{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative;}
+
+  /* カタログの「アセット」に1つも出ない時の案内（0個＝入れ方と使い方・条件で隠れている＝解除の仕方。editor-app.js の updateLibEmpty）。一覧の上に重ねる */
+  #libEmpty{position:absolute;inset:44px 14px auto;z-index:3;text-align:center;font-size:12px;line-height:1.65;color:#a9a9b2;}
+
+  #libEmpty .leHead{font-size:13px;font-weight:700;color:#d6d6de;margin-bottom:8px;}
+
+  #libEmpty .leLine{margin:0 auto 8px;max-width:420px;text-align:left;}
+
+  #libEmpty .leBtn{margin-top:4px;padding:5px 14px;border-radius:6px;}
 
   #libGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding:8px;overflow-y:auto;align-content:start;flex:1;}
 
@@ -84,6 +93,18 @@
 
    /* LIGHTクリップ=黄枠 */
   .libThumb.libClip svg{width:80%;height:80%;pointer-events:none;}
+
+  /* アセットの中身の小さな絵（js/media/asset-view.js）。実際の大きさで描くので、伸び縮みは大きさを変えた直後だけ */
+  .libClipCv{width:100%;height:100%;display:block;pointer-events:none;}
+
+  /* アセットのカード: 名前は2行まで・その下に個数と長さ（全部はツールチップ）。種別の印は小さな絵を隠さない大きさに */
+  .libItem.clip .libName{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25;overflow-wrap:anywhere;}
+
+  .libItem.clip .libMark{left:2px;bottom:2px;}
+
+  .libItem.clip .libMarkSeg{width:7px;height:7px;border-radius:2px;box-shadow:0 0 0 1px #16161a;}
+
+  .libMeta{display:flex;flex-wrap:wrap;justify-content:center;column-gap:5px;margin-top:2px;font-size:9.5px;line-height:1.25;color:#8a8a94;font-variant-numeric:tabular-nums;}
 
   .libMark{position:absolute;left:3px;bottom:4px;display:flex;gap:2px;}
 
@@ -277,6 +298,21 @@
   #libTable .ltMode{margin-left:4px;color:#b7b7c0;font-size:calc(var(--lt-fs) - 1px);}
 
   /* NLM推定の★: 公式の★と見間違えないよう、譜面チェックの BL 評価リスト（#mcPanel.blMode）と同じ青緑で言葉を付ける */
+  /* アセットの行: 種類（紫＝ノーツ・黄＝ライト）・個数・長さ。名前の方を…で省略して、こちらは切らない */
+  #libTable .ltC.ltClip{display:flex;align-items:center;padding-right:14px;}   /* 右は、既定の MEDIA の幅で表の右端（8px はみ出す）に隠れない余白 */
+
+  #libTable .ltC.ltClip .ltName{overflow:hidden;text-overflow:ellipsis;min-width:0;}
+
+  #libTable .ltC.ltClip .ltKind{flex:0 0 auto;font-variant-numeric:tabular-nums;}
+
+  #libTable .ltKind.ltKindN{color:#c9b8ff;border-color:#5a4a8a;}
+
+  #libTable .ltKind.ltKindL{color:#f0d56a;border-color:#6f6230;}
+
+  #libTable .ltC.ltCov .libClipCv{width:calc(var(--lt-rh) - 4px);height:calc(var(--lt-rh) - 4px);border-radius:3px;box-sizing:border-box;border:1px solid var(--accent);}
+
+  #libTable .ltC.ltCov .libClipCv.libClipL{border-color:#ffd82d;}
+
   #libTable .ltC.ltEst{color:#5fe0cf;}
 
   /* 列の表示・非表示（見出しの右クリック） */

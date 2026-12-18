@@ -194,6 +194,43 @@ def test_trim_left_edge(t):
     t.no_errors()
 
 
+def test_trim_shared_edge(t):
+    '''隣り合う2つのクリップの境目は、マウスのある側のクリップの端を掴む: 左側から左へ引くと左のクリップの右端だけ・右側からは右のクリップの左端だけが動く。
+    境目を左へ動かすのは「左を縮める→右を伸ばす」の2手。クリップを作った順（後の物が左）には関係ない'''
+    ed = open_nle(t, "rich")
+    c0 = clips(ed, "n")[0]
+    s = scr(ed, 8)
+    ed.click(s["x"], (s["ruler"] + s["tempo"]) / 2)   # 再生位置を拍8へ → C でカット
+    wait_until(ed, "window._dbgApp.state().cur===8", label="拍8へ")
+    select(ed, c0)
+    ed.key("c")
+    wait_until(ed, "window._dbgApp.nle().clips.filter(c=>c.lk==='n').length===2", label="拍8で分割")
+    y = lane_y(ed, "n", c0["track"])
+    span = lambda: [(c["beat"], c["len"]) for c in clips(ed, "n")]
+    n0 = ed.js("window._dbgApp.state().undo")
+    ed.drag(scr(ed, 8)["x"] - 2, y, scr(ed, 6)["x"], y, steps=12)   # 境目の左側 → 左のクリップの右端
+    wait_until(ed, "window._dbgApp.nle().clips.some(c=>c.lk==='n'&&c.len===6)", label="左のクリップの右端のトリム")
+    t.eq(span(), [(0, 6), (8, 8)], "左のクリップだけが縮む")
+    ed.drag(scr(ed, 8)["x"] + 2, y, scr(ed, 6)["x"], y, steps=12)   # 空いた所へ、右のクリップの左端を伸ばす
+    wait_until(ed, "window._dbgApp.nle().clips.some(c=>c.lk==='n'&&c.beat===6)", label="右のクリップの左端")
+    t.eq(span(), [(0, 6), (6, 10)], "境目が拍8から拍6へ（2手）")
+    ed.drag(scr(ed, 6)["x"] + 2, y, scr(ed, 10)["x"], y, steps=12)   # 境目の右側 → 右のクリップの左端
+    wait_until(ed, "window._dbgApp.nle().clips.some(c=>c.lk==='n'&&c.beat===10)", label="右のクリップの左端のトリム")
+    t.eq(span(), [(0, 6), (10, 6)], "右のクリップだけが縮む")
+    t.eq(ed.js("window._dbgApp.state().undo") - n0, 3, "1手ごとに Undo 1回")
+    # 左のクリップを後から作った時も同じ（以前は後から作った方の端をいつも掴んだ）
+    y2 = lane_y(ed, "n", 1)
+    for b, n in ((20, 1), (4, 2)):
+        menu(ed, scr(ed, b)["x"], y2, "空のクリップを作成")
+        wait_until(ed, f"window._dbgApp.nle().clips.filter(c=>c.lk==='n'&&c.track===1).length==={n}", label=f"拍{b}に空のクリップ")
+    span2 = lambda: [(c["beat"], c["len"]) for c in clips(ed, "n") if c["track"] == 1]
+    t.eq(span2(), [(4, 16), (20, 16)], "拍20で隣り合う（左を後から作った）")
+    ed.drag(scr(ed, 20)["x"] + 2, y2, scr(ed, 24)["x"], y2, steps=12)
+    wait_until(ed, "window._dbgApp.nle().clips.some(c=>c.track===1&&c.beat===24)", label="右側から＝右のクリップの左端")
+    t.eq(span2(), [(4, 16), (24, 12)], "左のクリップは変わらない")
+    t.no_errors()
+
+
 def test_create_empty_clip(t):
     '''空いている所を右クリック「空のクリップを作成」→その拍・レーンに16拍の空クリップ→Undo。重なる所では作らない'''
     ed = open_nle(t, "rich")

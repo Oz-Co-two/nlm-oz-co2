@@ -65,11 +65,13 @@ def test_settings_save_bad_json(t):
 
 
 def _lang_seed(name="ja.json"):
-    return json.loads((H.ROOT / "lang" / name).read_text(encoding="utf-8"))
+    """同梱の訳（空の値＝訳していない・予約のキー lang.name 等 は除く＝langpack.parse と同じ）"""
+    return {k: v for k, v in json.loads((H.ROOT / "lang" / name).read_text(encoding="utf-8")).items()
+            if v != "" and k not in ("lang.name", "lang.author", "lang.for")}
 
 
 def test_lang_merge_overrides_by_key(t):
-    '''/lang/*.json は同梱版を土台に、データフォルダ側の版をキー単位で上書きして返す'''
+    '''/lang/*.json は同梱版を土台に、データフォルダ側の版（利用者の言語パック）をキー単位で上書きして返す'''
     s = H.server()
     seed = _lang_seed()
     keys = list(seed)
@@ -91,7 +93,7 @@ def test_lang_stale_seed_text_replaced(t):
     以前は、同じキーのまま直した文が、初回の起動で写した古い訳に上書きされて今の利用者に届かなかった。利用者が書き換えた文・他のキーの古い文・
     同梱に無いキーは今までどおり exe の隣の文'''
     s = H.server()
-    seed, old = _lang_seed(), s.serve._lang_old()["ja.json"]
+    seed, old = _lang_seed(), s.serve.LANGS.released()["ja.json"]
     k_old = "rt.foot"   # v2.1.1-oz で直した注記（リウェイト）。v2.1.0-oz までの文は表にある
     stale = next(iter(old[k_old]))
     k2, k3 = [k for k in seed if k not in old][:2]
@@ -106,19 +108,6 @@ def test_lang_stale_seed_text_replaced(t):
         t.eq((got[k2], got[k3], got["user.only"]), ("利用者が書き換えた訳", stale, "独自のキー"), "書き換えた文・他のキーの古い文・独自のキーは exe の隣の文")
     finally:
         (d / "ja.json").unlink(missing_ok=True)
-
-
-def test_lang_history_covers_released(t):
-    '''lang/history/released.json は、公開した全部の版（git のタグ v*-oz と原作 0.8 beta）の訳のうち今の同梱と違う文を全部含む
-    （足りなければ python tools/lang_history.py で作り直す。make_release もビルド結果で同じことを確かめる）'''
-    import shutil
-    if not shutil.which("git") or not (H.ROOT / ".git").exists():
-        t.skip("git の履歴が無い")
-        return
-    sys.path.insert(0, str(H.ROOT / "tools"))
-    import lang_history
-    t.eq(lang_history.missing(), [], "表に無い、公開した版の文")
-    t.ok(len(lang_history.released_refs()) >= 13, "原作と公開した版のタグ（v1.0.0-oz〜）を見ている")
 
 
 def test_lang_only_seed_and_only_user(t):
@@ -161,10 +150,11 @@ def test_asset_save_rename_delete(t):
     s = H.server()
     ad = Path(s.data_dir) / "asset"
     st, obj = H.post_json("/__asset/save", {"name": "テスト", "data": {"name": "テスト", "v": 1}})
-    t.eq((st, obj), (200, {"ok": True, "name": "テスト.nlmclip"}), "保存")
+    t.eq((st, obj), (200, {"ok": True, "name": "テスト.nlmclip", "label": "テスト"}), "保存")
     t.ok((ad / "テスト.nlmclip").is_file(), "ファイルが出来る")
     st, obj = H.post_json("/__asset/save", {"name": "テスト", "data": {"v": 2}})
-    t.eq(obj["name"], "テスト (2).nlmclip", "同名は連番（黙って上書きしない）")
+    t.eq((obj["name"], obj["label"]), ("テスト (2).nlmclip", "テスト (2)"), "同名は連番（黙って上書きしない）")
+    t.eq(json.loads((ad / "テスト (2).nlmclip").read_text(encoding="utf-8")), {"v": 2, "name": "テスト (2)"}, "中の名前（MEDIA に出る名前）にも同じ番号が付き、中身はそのまま")
     t.eq(json.loads((ad / "テスト.nlmclip").read_text(encoding="utf-8"))["v"], 1, "元は無事")
     st, obj = H.post_json("/__asset/rename", {"from": "テスト (2).nlmclip", "to": "改名後"})
     t.eq(obj, {"ok": True, "name": "改名後.nlmclip"}, "改名")
@@ -200,13 +190,120 @@ def test_asset_name_sanitized(t):
     t.ok(victim.exists(), "asset/の外のファイルは消せない")
 
 
+def test_asset_long_name_and_parallel(t):
+    '''長い名前（300文字）でも保存・改名できる（ファイル名だけ切り、中の名前はそのまま）。同じ名前を同時に保存しても上書きせず、全部が別の番号のファイルになる'''
+    from concurrent.futures import ThreadPoolExecutor
+    s = H.server()
+    ad = Path(s.data_dir) / "asset"
+    try:
+        long = "長い" * 150
+        st, obj = H.post_json("/__asset/save", {"name": long, "data": {"name": long}})
+        t.eq((st, obj["ok"], obj["label"]), (200, True, long), "長い名前の保存")
+        t.ok(len(obj["name"]) <= 110, f"ファイル名は切る: {len(obj['name'])}文字")
+        t.eq(json.loads((ad / obj["name"]).read_text(encoding="utf-8")), {"name": long}, "中の名前は切らない")
+        long2 = "別の" * 150
+        st, obj = H.post_json("/__asset/rename", {"from": obj["name"], "to": long2 + ".nlmclip"})
+        t.eq((st, obj["ok"], json.loads((ad / obj["name"]).read_text(encoding="utf-8"))), (200, True, {"name": long2}), "長い名前への改名")
+        H.post_json("/__asset/delete", {"name": obj["name"]})
+        with ThreadPoolExecutor(8) as ex:
+            names = [o["name"] for _, o in ex.map(lambda i: H.post_json("/__asset/save", {"name": "同時", "data": {"name": "同時", "v": i}}), range(16))]
+        t.eq(len(set(names)), 16, "別々の名前になる")
+        t.eq(sorted(json.loads((ad / n).read_text(encoding="utf-8"))["v"] for n in names), list(range(16)), "16個とも中身が残る")
+        t.eq([p.name for p in ad.glob("*.tmp")], [], "書きかけのファイルを残さない")
+    finally:
+        for p in list(ad.glob("*")):
+            p.unlink()
+
+
+def test_asset_subfolder_rename_delete(t):
+    '''サブフォルダの中のアセットの改名・削除は、その1つだけを変える（以前はファイル名だけを見て、直下の同じ名前の別のアセットを消した）。
+    大文字・小文字だけの改名もできる。無い物・asset/ の外・.nlmclip でない物は notFound で、何も変えない'''
+    import shutil
+    s = H.server()
+    ad = Path(s.data_dir) / "asset"
+    sub = ad / "部品" / "サビ"
+    sub.mkdir(parents=True)
+    tree = lambda: {p.relative_to(ad).as_posix(): p.read_text(encoding="utf-8") for p in ad.rglob("*") if p.is_file()}
+    try:
+        for d, v in ((ad, "直下"), (sub, "中")):
+            for nm in ("同じ.nlmclip", "abc.nlmclip"):
+                (d / nm).write_text(json.dumps({"name": nm[:-8], "v": v}, ensure_ascii=False), encoding="utf-8")
+        (ad / "メモ.txt").write_text("x", encoding="utf-8")
+        before = tree()
+        st, obj = H.post_json("/__asset/rename", {"from": "部品/サビ/同じ.nlmclip", "to": "変えた"})
+        t.eq((st, obj), (200, {"ok": True, "name": "変えた.nlmclip"}), "サブフォルダの中の改名")
+        now = tree()
+        t.eq(json.loads(now.pop("部品/サビ/変えた.nlmclip")), {"name": "変えた", "v": "中"}, "同じフォルダの中で名前が変わり、中身は残る")
+        t.eq(now, {k: v for k, v in before.items() if k != "部品/サビ/同じ.nlmclip"}, "ほかのファイルはそのまま")
+        t.eq(H.post_json("/__asset/rename", {"from": "部品/サビ/変えた.nlmclip", "to": "ABC"})[1], {"ok": False, "error": "exists"},
+             "同じフォルダに同じ名前（大文字・小文字の違いだけ）の別のクリップがあれば断る")
+        t.eq(H.post_json("/__asset/rename", {"from": "部品/サビ/abc.nlmclip", "to": "ABC"})[1], {"ok": True, "name": "ABC.nlmclip"}, "自分の名前の大文字・小文字だけを変える")
+        t.eq(sorted(os.listdir(sub)), ["ABC.nlmclip", "変えた.nlmclip"], "ファイルの名前も変わる")
+        t.eq(json.loads((sub / "ABC.nlmclip").read_text(encoding="utf-8")), {"name": "ABC", "v": "中"}, "中の名前も変わる")
+        t.eq(H.post_json("/__asset/delete", {"name": "部品/サビ/変えた.nlmclip"})[1], {"ok": True}, "サブフォルダの中の削除")
+        t.eq(sorted(tree()), sorted(["同じ.nlmclip", "abc.nlmclip", "メモ.txt", "部品/サビ/ABC.nlmclip"]), "その1つだけが消える")
+        now = tree()
+        for bad in ("無い.nlmclip", "部品/サビ/無い.nlmclip", "メモ.txt", "../config/settings.json", "部品/../../victim.nlmclip", "部品\\..\\..\\x.nlmclip",
+                    "C:/x.nlmclip", "/x.nlmclip", "", "部品//ABC.nlmclip", None):
+            t.eq(H.post_json("/__asset/rename", {"from": bad, "to": "新しい名前"})[1], {"ok": False, "error": "notFound"}, f"改名できない: {bad}")
+            if bad not in ("無い.nlmclip", "部品/サビ/無い.nlmclip"):   # もう無い物の削除は成功のまま
+                t.eq(H.post_json("/__asset/delete", {"name": bad})[1], {"ok": False, "error": "notFound"}, f"消せない: {bad}")
+        t.eq(tree(), now, "何も変わらない")
+    finally:
+        shutil.rmtree(ad / "部品")
+        for p in list(ad.glob("*")):
+            p.unlink()
+
+
+def test_asset_list_and_open(t):
+    '''/__asset/list は asset/ の中のファイルを相対パスと「大きさと更新時刻」で返す（サブフォルダの中も・中身が変わると印が変わる・輪のリンクで止まらない）。
+    /__asset/open は asset/ か、名前を送った物のあるフォルダだけを開く。asset/ の外・無い物・.nlmclip でない物の名前は断る'''
+    import shutil
+    import subprocess
+    s = H.server()
+    ad = Path(s.data_dir) / "asset"
+    sub = ad / "部品 #1" / "サビ"
+    sub.mkdir(parents=True)
+    ls = lambda: H.post_json("/__asset/list", {})[1]
+    loop = ad / "輪"
+    try:
+        for p in (ad / "b.nlmclip", ad / "A.nlmclip", sub / "中.nlmclip", ad / "メモ.txt"):
+            p.write_text("{}", encoding="utf-8")
+        a = ls()
+        t.eq((a["ok"], [f["rel"] for f in a["files"]]), (True, ["A.nlmclip", "b.nlmclip", "メモ.txt", "部品 #1/サビ/中.nlmclip"]), "名前の順（大文字・小文字は同じ）・サブフォルダの中も")
+        t.eq(ls(), a, "何も変えなければ同じ印")
+        (ad / "b.nlmclip").write_text('{"x":1}', encoding="utf-8")
+        b = ls()
+        t.eq([x["rel"] for x, y in zip(a["files"], b["files"]) if x["sig"] != y["sig"]], ["b.nlmclip"], "変えた物だけ印が変わる")
+        if subprocess.run(["cmd", "/c", "mklink", "/J", str(loop), str(ad)], capture_output=True).returncode == 0:   # asset/ の中に asset/ 自身へのリンク
+            t.eq([f["rel"] for f in ls()["files"]], [f["rel"] for f in b["files"]], "輪になったリンクの中を何度も並べない")
+            os.rmdir(str(loop))
+        op = lambda body: H.post_json("/__asset/open", body)
+        same = lambda got, want: os.path.normcase(os.path.realpath(got)) == os.path.normcase(os.path.realpath(want))
+        st, o = op({})
+        t.ok(st == 200 and o["ok"] and same(o["opened"], ad), f"名前が無ければ asset/: {o}")
+        st, o = op({"name": "部品 #1/サビ/中.nlmclip"})
+        t.ok(o["ok"] and same(o["opened"], sub), f"その物のあるフォルダ: {o}")
+        for bad in ("..", "../config/settings.json", "../x.nlmclip", "部品 #1", "部品 #1/../../x.nlmclip", "C:/x.nlmclip", "C:\\x.nlmclip", "//host/x.nlmclip", "メモ.txt",
+                    "無い.nlmclip", "", ["A.nlmclip"], 5):
+            t.eq(op({"name": bad}), (200, {"ok": False, "error": "notFound"}), f"断る: {bad}")
+        t.eq(H.req("POST", "/__asset/open", body=b"{}")[0], 403, "ヘッダー無しは断る")
+    finally:
+        if loop.exists():
+            os.rmdir(str(loop))
+        shutil.rmtree(ad / "部品 #1")
+        for p in list(ad.glob("*")):
+            p.unlink()
+
+
 def test_openarg(t):
-    '''__openarg: NLM_OPEN_FILE が無ければ ok:false、あれば中身を返す。保存は.bak付きで書き戻す'''
+    '''__openarg: NLM_OPEN_FILE が無ければ ok:false、あれば中身と保存先の id（場所は返さない）を返す。保存は /__project/save へ id で＝同じファイルへ書き戻す
+    （上書きする前の控えは test_project_backup.py・保存先の表は test_project_files.py）'''
     s = H.server()
     st, _, body = H.req("GET", "/__openarg")
     t.eq(json.loads(body), {"ok": False}, "未指定")
-    st, obj = H.post_json("/__openarg/save", {"text": "x"})
-    t.eq(st, 400, "未指定の保存は400")
+    st, obj = H.post_json("/__project/save", {"text": "x"})
+    t.eq(st, 400, "保存先の無い保存は400")
     p = Path(s.data_dir) / "open.nlmf"
     p.write_text('{"v":1}', encoding="utf-8")
     old = s.serve.OPEN_FILE
@@ -214,11 +311,11 @@ def test_openarg(t):
     try:
         st, _, body = H.req("GET", "/__openarg")
         o = json.loads(body)
-        t.eq((o["ok"], o["text"], o["name"]), (True, '{"v":1}', "open.nlmf"), "読み込み")
-        st, obj = H.post_json("/__openarg/save", {"text": '{"v":2}'})
-        t.eq(obj, {"ok": True, "name": "open.nlmf"}, "保存")
+        t.eq((o["ok"], o["text"], o["name"], o["folder"], o["mapDir"], sorted(o)), (True, '{"v":1}', "open.nlmf", p.parent.name, False,
+              ["folder", "mapDir", "name", "ok", "target", "text"]), "読み込み（場所は返さない）")
+        st, obj = H.post_json("/__project/save", {"target": o["target"], "text": '{"v":2}'})
+        t.eq(obj, {"ok": True, "name": "open.nlmf", "mapDir": False}, "保存")
         t.eq(p.read_text(encoding="utf-8"), '{"v":2}', "書き戻し")
-        t.eq(Path(str(p) + ".bak").read_text(encoding="utf-8"), '{"v":1}', "1世代バックアップ")
     finally:
         s.serve.OPEN_FILE = old
 
@@ -243,6 +340,27 @@ def test_rating_and_update_endpoints_guarded(t):
     st, obj = H.post_json("/__update/status", {})
     t.eq(st, 200, "update status")
     t.ok(isinstance(obj, dict), "辞書")
+
+
+def test_first_run(t):
+    '''初めて起動した人かの見分け（操作のモードを聞く画面の文）: config/ が無い・空・同梱の初期値だけ＝初めて。設定や記録のファイルが 1 つでもあれば前からの人。/__update/status の firstRun'''
+    import tempfile
+    s = H.server().serve
+    old = s.CONFIG_DIR
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            s.CONFIG_DIR = os.path.join(d, "config")
+            t.eq(s._first_run(), True, "config/ が無い")
+            os.makedirs(s.CONFIG_DIR)
+            t.eq(s._first_run(), True, "空")
+            open(os.path.join(s.CONFIG_DIR, "settings.default.json"), "w").close()
+            t.eq(s._first_run(), True, "同梱の初期値だけ（python serve.py）")
+            open(os.path.join(s.CONFIG_DIR, "window.json"), "w").close()
+            t.eq(s._first_run(), False, "記録がある")
+    finally:
+        s.CONFIG_DIR = old
+    st, obj = H.post_json("/__update/status", {})
+    t.eq((st, obj.get("firstRun")), (200, s.FIRST_RUN), "起動した時に決めた値を返す")
 
 
 def test_update_cancel_and_open_releases(t):
@@ -341,7 +459,7 @@ def test_post_broken_content_length(t):
 
 def test_help_open_fixed_names_only(t):
     '''/__help/*（ヘルプのメニュー・「NLM について」・2026-10-28）: 決まった名前だけを受け、URL・ファイルの場所はサーバーに固定
-    （JS から URL・パスを渡せない）。言語は en 以外は日本語。文書は データフォルダ（exe の隣）→本体のフォルダの順に探す。ヘッダー無しは 403'''
+    （JS から URL・パスを渡せない）。言語は ja（と無し）は日本語・ほかは英語のページ。文書は データフォルダ（exe の隣）→本体のフォルダの順に探す。ヘッダー無しは 403'''
     s = H.server()
     sv = s.serve
     opened = []
@@ -350,8 +468,10 @@ def test_help_open_fixed_names_only(t):
     try:
         st, obj = H.post_json("/__help/open", {"doc": "tutorial", "lang": "en"})
         t.eq((st, obj, opened[-1]), (200, {"ok": True, "opened": sv.HELP_DOCS["tutorial"]["en"]}, ("url", sv.HELP_DOCS["tutorial"]["en"])), "英語のチュートリアル")
-        st, obj = H.post_json("/__help/open", {"doc": "advanced", "lang": "xx"})
-        t.eq(obj["opened"], "https://github.com/Oz-Co-two/nlm-oz-co2/blob/master/docs/tutorial-advanced.md", "知らない言語は日本語")
+        st, obj = H.post_json("/__help/open", {"doc": "advanced", "lang": "ko"})
+        t.eq(obj["opened"], "https://github.com/Oz-Co-two/nlm-oz-co2/blob/master/docs/tutorial-advanced.en.md", "言語パックの言語（ページの無い言語）は英語のページ（2026-12-09）")
+        st, obj = H.post_json("/__help/open", {"doc": "advanced"})
+        t.eq(obj["opened"], "https://github.com/Oz-Co-two/nlm-oz-co2/blob/master/docs/tutorial-advanced.md", "言語が無ければ日本語")
         n = len(opened)
         for body in ({"doc": "https://example.com/"}, {"doc": ["tutorial"]}, {"doc": "__proto__"}, {}, {"url": "https://example.com/"}):
             st, obj = H.post_json("/__help/open", body)

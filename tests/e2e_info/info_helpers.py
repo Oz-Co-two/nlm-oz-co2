@@ -26,7 +26,8 @@ def center(ed, selector):
 
 def click_sel(ed, selector, label=None):
     """要素が表示されるまで待って、本物のマウスで中央をクリック"""
-    p = wait_until(ed, _CENTER_JS.format(sel=json.dumps(selector)), label=label or f"{selector} が表示される")
+    wait_until(ed, _CENTER_JS.format(sel=json.dumps(selector)), label=label or f"{selector} が表示される")
+    p = ed.still(f"document.querySelector({json.dumps(selector)})")
     ed.click(p["x"], p["y"])
     return p
 

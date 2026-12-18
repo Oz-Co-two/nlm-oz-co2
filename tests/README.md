@@ -2,7 +2,7 @@
 
 機能を足したり直したりした後に、**基本の機能が壊れていないか**を自動で確かめるためのもの。
 追加ライブラリは不要（Python 3.14 の標準ライブラリ＋手元の Microsoft Edge をヘッドレスで使う）。
-ただし曲の解析のテスト（`unit_py/test_serve_analysis.py`）は、exe に同梱する librosa・scipy・scikit-learn が `.venv-build` に要る（CLAUDE.md「ビルド・実行」）。
+ただし曲の解析のテスト（`unit_py/test_serve_analysis.py`）は、exe に同梱する librosa・scipy・scikit-learn が `.venv-build` に要る（docs/開発メモ/ビルドと配布.md「ビルド・実行」）。
 
 ```
 .venv-build/Scripts/python.exe tools/run_tests.py              全部（グループごとに並列）
@@ -28,10 +28,10 @@
 
 | フォルダ | 中身 | ブラウザ |
 |---|---|---|
-| `unit_py/` | Python側（serve.py のアクセス制御・ファイル読み書きの許可範囲・自動更新・曲の解析の API 等） | 使わない |
+| `unit_py/` | Python側（serve.py のアクセス制御・ファイル読み書きの許可範囲・自動更新・曲の解析の API・訳の PR の確かめ・公開のコミットの道具 等。git を使う物は一時のリポジトリで） | 使わない |
 | `unit_js/` | JSの計算部分（譜面チェック・自動ライティング・カバー補正 等）をページ内で直接呼ぶ | 使う |
 | `e2e/` | エディタを実際に操作して結果を数値で確かめる（配置・Undo・保存→開き直し・書き出しの照合・曲データの読込 等） | 使う |
-| `e2e_project/` | 保存・開く・新規・未保存時の3択・バックアップ、難易度の転送/受信/全消去 | 使う |
+| `e2e_project/` | 保存・開く・新規・未保存時の3択・プロジェクトの控え（自動・「バックアップから開く…」・落ちた後の問い合わせ）・置き場所の注意、難易度の転送/受信/全消去 | 使う |
 | `e2e_edit/` | 3Dビューの編集（選択・コピー/貼り付け・回転・壁・アーク/チェーン・つまみ）とライティングの編集 | 使う |
 | `e2e_nle/` | NLEのクリップ操作（分割・結合・移動・長さ・レーン・L/S/M・マーカー・Music）、MEDIAとアセットクリップ | 使う |
 | `e2e_info/` | 自動ライティング・カバー補正の適用、INFOのノード操作（追加・削除・複製・配線・書き出しノード・試聴） | 使う |
@@ -44,9 +44,15 @@
 ここでの初期値は `config/settings.default.json` に `cdp.Editor.TEST_SETTINGS` を重ねた物（`bsnm_anaAsk='0'`＝曲を読み込んでも
 「曲を解析しますか？」を出さない。多くのテストが曲を読み込むため）。その画面を確かめるテストは localStorage の `bsnm_anaAsk` を消して出す
 （`tests/e2e_nle/test_analysis_ask.py`）。同じく `bsnm_anaGuide='0'`＝解析が終わっても「次にやること」の案内を出さない（確かめるテストは
-`bsnm_anaGuide` を消す・`analysis_helpers.guide_on`・`tests/e2e_nle/test_analysis_guide.py`）。
+`bsnm_anaGuide` を消す・`analysis_helpers.guide_on`・`tests/e2e_nle/test_analysis_guide.py`）。`bsnm_autoFlip='0'`＝「置いたら向きを反転」をオフ
+（2026-12-13 から既定はオン。ノーツを置いて向きを確かめるテストが前の動きのまま。既定を確かめるのは `tests/e2e_edit/test_auto_flip.py`）。
+`bsnm_opMode='nlm'`＝起動の時の「どちらで操作しますか」を出さない（操作は NLM オリジナルモード。ChroMapper モードで動かす時は `_lib/cm_helpers.py` の `open_cm`・`set_mode`。
+全部の設定を消す・「初期設定に戻す」テストは、開き直すとこの画面が出る＝Esc で閉じてから続ける）。
+画面の言語: 初期値の `bsnm_lang` は無い＝「自動」（Windows の表示言語）だが、テストのサーバーは自動を日本語に固定する（`tools/cdp.py`・`unit_py` が
+`NLM_OS_LANG=ja`・確かめ用の `NLM_LANG` は外す＝PC の言語で答えが変わらない）。英語を確かめる時は今までどおり `bsnm_lang='en'`
+（`english_ui_helpers.start_english`）。言語パックのテストは `e2e_misc/test_langpack.py`・`unit_py/test_langpack.py`（docs/開発メモ/メニューと表示言語.md「言語パック」）。
 
-全部で約1分半（同時に10プロセス）。速くするために次の3つをしている（2026-10-11。以前は約8分でCPUが張り付いていた）:
+全部で約1分半（同時に10プロセス）。速くするために次の3つをしている（2026-10-11。以前は約8分でCPUが張り付いていた。普段の作業で全部を回さない決まりは 2026-10-04 の取り決め＝当時は約6〜7分・CLAUDE.md「テスト」）:
 
 - **GPUで描画**（`tools/cdp.py` の `_gl_args`）: テストのEdgeは画面を出さずにGPUで描く。以前はソフトウェア描画を指定していて、
   エディタが毎フレーム描き直すため Edge 1つで何もしていない時でも約14コア分のCPUを使っていた。GPUが無いPCでは自動でソフトウェア描画になる。
@@ -105,9 +111,11 @@ CLAUDE.md の「〜を足したら〜も足す」のうち機械で数えられ�
 | serve.py の API | `act == '…'`（窓口の頭＋act）と `self.path == '…'` | テストに名前が書いてあるか、表の `tests` に確かめるテストがある |
 | exe の同梱 | app.py から import でたどれるリポジトリの .py | `nlm.spec` の datas と hiddenimports の両方にある |
 | メニューバー | editor.html の `data-act` | `runMenuAct` と1対1 |
-| 訳のキー | JS の `t('…')`・`tf('…')`・HTML の `data-i18n*`（文字で書いたキー） | `ja.json` と `en.json` の両方にあり、2つのキーがそろう |
+| 訳のキー | JS の `t('…')`・`tf('…')`・HTML の `data-i18n*`（文字で書いたキー） | `ja.json` と `en.json` の両方にある |
+| 同梱の訳 | `lang/ja.json`・`lang/en.json`・英語を確かめた時の日本語の控え `lang/checked/en.json` | `tools/i18n/langcheck.py` の落とす物が無い（アプリが 1 つも捨てない・2つのキーがそろう・穴・英語の見直し・公開した版の表。直し方は docs/開発メモ/メニューと表示言語.md「訳の確かめの道具」） |
 | 委譲の一覧 | `editor-runtime.js`・`save-system.js` の `methodNames` | 本体の `rt` にある |
 | 選び方の表 | git の全部のファイル | `select_map.json` のどれかの決まりに当たる・決まりが今のファイル・テスト・関数を指している |
+| 公開の検査 | 作業中のファイル（管理している物と、まだ足していない .gitignore に無い物） | PC の中の場所・ユーザー名・サーバーの場所・鍵など止める当たりが無い（`tools/public_check.py --worktree` と同じ・直し方は tools/README.md「公開の検査」。git が使えない置き場では「飛ばし」） |
 
 - 表に書いた物が無くなった（関数の名前・id を変えた、API を消した）時も落ちる＝表が古くならない。
 - 理由があって確かめない物は、表の行に `todo`（後回し＝テストを足すとよい）・`manual`（自動では確かめられない＝手で確かめる）・`noNeed`（要らない）で理由を書く。
@@ -249,7 +257,20 @@ def test_place_undo(t):
 `test-out/history/<日時>/` の記録と見比べて、下の「残っている候補」を絞り込み、結果をここに書き足す。
 切り分けの実験は `tools/test_diag.py`（`reload` / `files` / `burst`）でやり直せる。
 
-### e2e_nle「『曲を解析』で構成の解析が終わって帯が出た時…案内が出る」で「案内が閉じる」が時間切れ（2026-11-22・未解決）
+**2026-12-17 にまとめて調べて直した**（いくつかの枝を 1 本にまとめた時。CPU を別の処理で埋めて同じテストをくり返すと、ほとんどが数分で再現する。直しの中身は下の各節）:
+
+| 形 | 原因 | 直した所 |
+|---|---|---|
+| 起動の時間切れ・`ERR_CONNECTION_REFUSED` | serve.py の受付待ちの列が 5 本（本体の問題） | `serve.py`（128 本） |
+| `ERR_NO_BUFFER_SPACE`・`Failed to fetch` | 1 要求ごとの接続が溜まり、Windows の番号（16384 個）を使い切る | `tools/cdp.py`（テストの間だけ GET の接続をつなぎっぱなし・読めなかった JS は 1 回だけ開き直す） |
+| 押したのに何も起きない（「一覧へ」「案内が閉じる」「見えていません」など） | 画面を切り替えた直後に測った位置を押していた（次の描画・画像の読み込みで部品が動く） | `cdp.Editor.still`（続けて 2 回の描画で同じ位置になってから押す） |
+| 受けた順・受けた時刻で比べていた物 | 答え・伝言が入れ替わる、まとまって届く | 頼んだ順・送った時刻で比べる |
+| 言語を続けて切り替えると前の言語に戻る | 答えの順番の確かめが無い（本体の問題） | `loadLang` |
+
+**テストに要素を押す部品を足す時は `ed.still(要素を返す JS の式)` で位置を測る**（`getBoundingClientRect` を 1 回読んだだけの位置を押さない）。
+起動の JS を読めずに開き直した時は、結果の補足（`test-out/last.txt` の ※）に「起動の JS を読み込めず、開き直した」と出る＝混んでいた印で、失敗ではない。
+
+### e2e_nle「『曲を解析』で構成の解析が終わって帯が出た時…案内が出る」で「案内が閉じる」が時間切れ（2026-11-22・2026-12-17 に解決）
 
 - **起きたこと**: REPLAY の窓を入れた後の全テスト（937件）で1回、`test_analysis_guide.py::test_guide_after_analysis` の案内を閉じる所（Esc か［OK］の後に
   `#dirtyDlgBg` の案内が消えるのを待つ）で 15 秒の待ちを使い切った（記録は `test-out/history/` の 2026-11-22 15 時台の回）。
@@ -257,6 +278,18 @@ def test_place_undo(t):
 - **分かっていること**: この回で変えたのは左上の窓の見出し・REPLAY の点数の色で、案内（song-analysis.js の `showGuide`）・閉じる処理には触っていない。
 - **残っている候補**: 負荷の高い時に Esc・クリックが案内の出る前（他の画面が閉じるのを待っている間）に届いて空振りする。また出たら、押した時に案内が出ていたか
   （`#dirtyDlg[data-dlg]` の値）を記録に足して絞り込む。
+- **原因**（2026-12-17）: 案内の中の画像が読めると高さが変わり、［わかった］の位置が動く。画像の前に測った位置を押していた。画像を待ち（`wait_guide`）、止まってから押す（`still`）。
+
+### e2e_misc「一覧: 今の曲…のリプレイを新しい順に」で「一覧へ」が時間切れ（2026-12-17・解決済み）
+
+- **起きたこと**: タイムラインの直しの git worktree で、`test_replay.py::test_replay_list_rows` が、［≡ 一覧］（`#rpBack`）を押した後に一覧へ戻るのを待つ所で 15 秒の待ちを使い切った
+  （数回に 1 回）。同じ PC で別の作業フォルダのテストも流れていた（TIME_WAIT 約 6800）。同じ日に、すぐ上の案内の「案内が閉じる」の時間切れも
+  `test_guide_waits_for_other_dialog` で出た。
+- **分かっていること**: 変える前のコード（cc5ef6a を別のフォルダへ書き出した物）と交互に 4 回ずつ流すと、どちらの時間切れも両方で 1 回ずつ出た＝直しのせいではない。
+  最後に `--changed` で全部（566件）を流した時は、どちらも通った。
+- **残っている候補**: 押したはずのクリック・Esc が届く前に画面が作り直される、など。また出たら、押した時の要素の位置と `_dbgApp.replay()` の `view`・`state` を記録に足して絞り込む。
+- **原因**: 一覧から再生の画面へ替わった次の描画で、見出しの行の先頭の空き（`fitGap`）が入り、［≡ 一覧］が右へ動く。その前に測った位置を押して外していた
+  （`test_replay_folder_exe` の「見えていません: #rpPick」も同じ）。CPU を埋めて 8 回回すと、合わせて 4 回出た。止まってから押すようにして（`still`）、同じ条件の 8 回で 0 回。
 
 ### e2e_misc「Musicを拍2（1秒）から始めると…」で「INFOへの切替」が時間切れ（2026-10-28・未解決）
 
@@ -270,7 +303,7 @@ def test_place_undo(t):
 - **2026-11-15 にもう1回**（v2.1.2-oz の準備の全テスト・同じ PC でチュートリアルと X の告知の撮影の Edge も動いていた・`test-out/history/20261115_200251/`）: 同じ「INFOへの切替」の時間切れ（所要 33.6 秒）。
   ファイル単独（4件）で回し直すと通った。今回も失敗した時の画面は記録していない。
 
-### 全テストの開始直後に「エディタの起動が 30.0 秒以内に終わりませんでした」（2026-10-11・未解決）
+### 全テストの開始直後に「エディタの起動が 30.0 秒以内に終わりませんでした」（2026-10-11・2026-12-17 に原因が分かった）
 
 - **起きたこと**: v1.4.3-oz の準備の全テストで1回、`e2e_edit` を2つに分けた片方の最初のテスト（`test_wall_size_height`）がエラー。
   テストの中身に入る前の、そのプロセスで最初に Edge を起動して起動完了を待つ所（`nlmtest.Ctx.ed` → `cdp.Editor.start` → `wait_ready`）で時間切れ。
@@ -297,8 +330,10 @@ def test_place_undo(t):
   - 対処の候補: 起動待ちが時間切れになった時、Log 領域に読み込みの失敗（`net::ERR_…`）があれば、ページを読み込み直して1回だけやり直す
     （今は未対応）。1回目（2026-10-11）も同じ原因だったかは、当時は Log 領域を記録していなかったので分からない。
   - 同じ日に別の作業（MEDIA ライブラリ）でも同じ形が何度も出ていて、続きは下の「ページの読み込み・素材の取得が通信の段階で失敗する」で追っている。
+- **2026-12-17**: 通信のエラー（`net::ERR_…`）が付いている物は、下の「通信の段階で失敗する」の 2 つの原因（直した）。付いていない物（`booted: false`・`ready: interactive`）は、
+  CPU が張り付いていて JS の読み込みが 30 秒で終わらないだけ（ウイルス対策ソフトが 1 つずつ調べる。CPU を埋めると必ず起きる）＝待ちを 60 秒にした。
 
-### ページの読み込み・素材の取得が通信の段階で失敗する（2026-10-12・未解決）
+### ページの読み込み・素材の取得が通信の段階で失敗する（2026-10-12・2026-12-17 に原因が分かって直した）
 
 - **起きたこと**: MEDIA ライブラリのテストを足した日に、e2e_nle を同時10で回した中で3回（どれも別のテスト・1回きり）。
   - 起動待ちの時間切れ（`test-out/history/20261012_115031/`）: ページの状態は `ready:complete`・`dbgApp:false`・`bootCover:true`＝モジュールの読み込みで止まった。
@@ -345,8 +380,51 @@ def test_place_undo(t):
   `e2e_edit/test_arc_chain.py::test_arc_create_ctrl_r` と `visual/test_visual.py::test_layout_boot` の起動待ちの時間切れ（`net::ERR_CONNECTION_REFUSED`・
   `js/constants.js`・`js/mapcheck/env-tables.js` など起動時に読むモジュール）、`visual/test_visual.py::test_image_review_menu` の比べる画像の読み込みで
   `TypeError: Failed to fetch`＝どれも上と同じ形。`e2e_edit/test_arc_chain.py` と `visual --accept` で回し直すと全部通った（撮影はまだ流れていた）。
+- **2026-12-05**（CLAUDE.md を開発メモへ分ける作業・変えたのは注釈と文書の字だけ。`run_tests.py --changed`・411件・9グループを同時に・`test-out/history/20261205_133055/`）:
+  `e2e_misc/test_menus.py::test_menu_bar_layout_and_open_close`（分けた片方の最初のテスト）の起動待ちの時間切れ（`net::ERR_CONNECTION_REFUSED`・
+  `js/three/chamfer-box.js`・`js/media/cover-parse.js`）＝上と同じ形。`e2e_misc/test_menus.py` だけで回し直すと 5 件とも通った。
+- **2026-12-09**（言語パックの git worktree。起動の頭に訳の同期の XHR を 1 本足した。同じ PC の TIME_WAIT は約 460）: `e2e_misc/test_langpack.py` の最初の起動・
+  `--changed master`（461件）の `e2e_misc/test_native.py::test_native_pick_out_folder`・`e2e_misc/test_automodder.py` だけの回の `test_am_failures` の起動待ちの時間切れ
+  （`net::ERR_NO_BUFFER_SPACE`・`js/media/lib-filter.js`・`js/automodder/automodder-client.js`・`js/analysis/ana-clips.js`）、全テスト（976件・`test-out/history/20261209_153140/`）の
+  `e2e_misc/test_automodder.py::test_am_tab_not_installed`（`net::ERR_CONNECTION_REFUSED`・`js/vendor/three/addons/postprocessing/EffectComposer.js` など）＝どれも上と同じ形
+  （読めなかったのは静的なモジュールで、訳の XHR ではない）。どれも回し直すと通った。
+- **2026-12-09 にもう1回**（言語パックの git worktree の `--changed master`・461件・`test-out/history/20261209_154140/`）: `e2e/test_place.py::test_place_undo_redo` と
+  `e2e_nle/test_clip_link_cancel.py::test_delete_parent_cancel_restores_all_diffs` の起動待ちの時間切れ（`net::ERR_CONNECTION_REFUSED`・
+  `js/vendor/three/addons/postprocessing/EffectComposer.js` など）＝上と同じ形。2 つだけ回し直すと通った。
+- **2026-12-09 の 3 回目・違う所で**（段 2 の後の `--changed master`・500件・`test-out/history/20261209_162855/`）: `visual/test_visual.py::test_layout_analysis_band` が
+  画面の比べの途中の `JS例外: TypeError: Failed to fetch`（`V.compare` の `load`＝基準の画像を読む fetch）で落ちた＝アプリの起動ではなく比べる側の通信が
+  同じ形で断られた。`visual -k analysis_band` で回し直すと 7 件とも通った。
+- **2026-12-13**（PREVIEW の色と色の選択画面の直し・master。`run_tests.py e2e_misc/test_preview_colors.py e2e_misc/test_preview_tempo.py`＝11件を3〜7に分けて同時に、を続けて7回）:
+  3回で、分けた片方の最初のテスト（`test_preview_colors.py` の `test_preview_colors_after_media` が2回・`test_preview_follows_direct_colors` が1回）の起動待ちの時間切れ
+  （`net::ERR_CONNECTION_REFUSED`・`js/core/history.js`・`js/three/editor-scene.js`・`js/preview/pv4-bridge.js` など起動時に読むモジュール・
+  `test-out/history/20261213_110216/`・`110249/`・`110407/`）＝上と同じ形。テストの中身に入る前で、ほかの4回は11件とも通った。短い間を空けずに何度も回すと出やすい。
+- **2026-12-13 にもう1回**（3連符の分割・置いたら向きを反転・知らない最上位の項目の書き戻し。`run_tests.py --changed`・425件・同じ PC で別の worktree の作業も動いていた・
+  `test-out/history/20261213_133849/`）: `e2e_nle/test_clip_edit.py::test_copy_paste` の起動待ちの時間切れ（`net::ERR_CONNECTION_REFUSED`・`js/replay/replay-keep.js`・
+  `js/mapcheck/*.js` など起動時に読むモジュール）＝上と同じ形。`e2e_nle/test_clip_edit.py` だけで回し直すと 10 件とも通った。
+- **2026-12-13 の 3 回目**（Python 3.14.10 → 3.14.11 の全テスト・1124件・同じ PC で別の worktree のテストも動いていた・`test-out/history/20261213_192247/`）:
+  `e2e_misc/test_menus.py::test_menu_bar_layout_and_open_close`（分けた片方の最初のテスト）の起動待ちの時間切れ（`net::ERR_CONNECTION_REFUSED`・
+  `js/notes/chain-bezier.js` など起動時に読むモジュール）と、`e2e_nle/test_media_library.py::test_v4_song_and_music_lane` の素材の読み込みの
+  `TypeError: Failed to fetch`（Kaspersky の `fetchCallImpl`）＝どちらも上と同じ形。2 つのファイルだけで回し直すと 25 件とも通った。
+  続けて解析の部品（librosa 1.0.1 等）を上げた後の全テスト（1135件・ほかの作業は動いていない・`test-out/history/20261213_194739/`）でも、
+  `e2e_nle/test_analysis_clips.py::test_clips_sections_link_edit_only_and_undo` の起動待ちの時間切れ（`net::ERR_CONNECTION_REFUSED`・
+  `js/vendor/three/addons/postprocessing/EffectComposer.js` など）＝上と同じ形。そのファイルだけで回し直すと 7 件とも通った。
+- **2026-12-17**（プロジェクトの控えの作業。同じ PC で別の worktree 3 つと別のアプリのテストが流れていて CPU が張り付いていた・`test-out/history/20261217_083755/`・`093919/`）:
+  `e2e_misc/test_prefs.py` の 4 件・`e2e_misc/test_replay.py` の 2 件（どれも分けた片方の最初のテスト）の起動待ちの時間切れ（`net::ERR_CONNECTION_REFUSED`）＝上と同じ形。回し直すと通った。
+- **2026-12-17**（アセットの見直し。数件だけの回を短い間に何度も・同じ PC で別の worktree のテストも動いていた）: `e2e_nle/test_media.py::test_drag_song_to_light_lane_expert` の
+  起動待ちの時間切れが 2 回（`net::ERR_CONNECTION_REFUSED`・`js/replay/replay-pane.js`・`js/vendor/three/addons/postprocessing/EffectComposer.js` など）＝上と同じ形。回し直すと通った。
+  `e2e_nle unit_py rules` を同時に回した時（`test-out/history/20261217_094357/`・`094832/`）にも `test_analysis_real.py::test_analysis_real_backend`・`test_media_library_ui.py::test_head_row_english` が
+  同じ形で、`test_diff_copy_kinds.py::test_lights_send_with_analysis_clips` が下の「解析のメニューが出ない」と同じ形で、`test_media_library_ui.py::test_measure_4000_rows_all_columns` が 59.6ms（決まりは 50ms 以内・
+  全体が重い）で 1 回ずつ落ち、回し直すとどれも通った。
+  わざと壊して落ちるかを見る時は、この形の失敗を「気付いた」と数えないこと（1 回数え間違えた）。
+- **原因が分かった**（2026-12-17・空いた PC で、Edge 10 個が同時に JS を全部読み直すのを 8 回ずつくり返して測った）。2 つある:
+  - `ERR_CONNECTION_REFUSED`: serve.py の受付待ちの列が既定の 5 本で、受付が少し遅れるとあふれて断られる（待ち受けるだけで受け付けないサーバーへ 30 本つなぐと、5 本しか残らない）。
+    列が 5 本の時は、2 回とも最初の起動が 1 つ失敗した（128 本では 0）。**配る物でも起き得る**ので、serve.py を 128 本にした（`test_accept_backlog`）。ウイルス対策ソフトの中継が一度受けてから切るので、つながったように見えてから断られる。
+  - `ERR_NO_BUFFER_SPACE`・`Failed to fetch`: 閉じた後の接続（TIME_WAIT）が 1 万 8 千を超え、Windows が使い回す番号（49152〜65535 の 16384 個）を使い切っていた。テストの間だけ GET をつなぎっぱなしに
+    すると 2 千以下になる（`cdp.py` の `_allow_static_cache`。配る物は 1 人で使うので今のまま＝起動 1 回で 150 本ほど）。
+  - 直した後は 640 回の読み直しで、起動できなかったのは 0 回・1 つだけ読めなかったのが 1 回（`ERR_NO_BUFFER_SPACE`。CPU を埋めた時にも 1 回）。残りはウイルス対策ソフトの中継の中と見られるので、
+    起動に要る JS が通信で読めなかった時だけ、テストの側で 1 回開き直す（`wait_ready`）。
 
-### e2e_nle「帯のセクションの右クリック『クリップを作る…』…」で解析のメニューが出ない（2026-10-20・未解決）
+### e2e_nle「帯のセクションの右クリック『クリップを作る…』…」で解析のメニューが出ない（2026-10-20・直したつもり・様子を見る）
 
 - **起きたこと**: 解析中の知らせを帯の左寄せにした git worktree で `run_tests.py e2e_nle -k analysis -j 3`（`-k` なので分けずに1つの Edge で39件を順に）を
   回した時に1回、`test_analysis_clips.py::test_clips_sections_link_edit_only_and_undo` が「待ち合わせが 15.0 秒で終わりません: 解析のメニュー（最後の値 False）」
@@ -355,6 +433,7 @@ def test_place_undo(t):
 - **分かっていること**: 解析中の知らせ（`#anaMsg`）は左寄せになって拍10の辺りに重なるが、待ち合わせ（`wait_band`）は知らせが隠れる（`msg===''`）まで待つ。
   解析の結果が入るのと解析中を外すのは同じ同期の処理の中なので、隠れた後にまた出ることは無い。下の知らせ（`#errToast`）は画面の下で帯には重ならない。原因は調べ切れていない。
 - **次に出たら見る所**: `last.txt` で、右クリックの直前の `window._dbgApp.analysis()`（`msg`・`running`）と、`document.elementFromPoint` で右クリックの位置にあった要素。
+- **2026-12-17**: 再現はできていない。帯が出た直後に測った位置を右クリックしているので、押したのに外れる形（上の表）と同じと見て、続けて 2 回同じ位置になってから押すようにした（`band_point`・`menu_press`）。
 
 ### e2e_nle「カタログの右クリック『読み直す』…『−』で記録から外す」でページ内エラー（2026-10-20・未解決）
 
@@ -375,7 +454,7 @@ def test_place_undo(t):
 - **2026-11-15**（v2.1.2-oz の準備の全テスト・同じ PC で撮影の Edge も動いていた・`test-out/history/20261115_200251/`）: 「並べ替えた時の測り直し: 一番短い 52.3ms」で失敗。
   ファイル単独で回し直すと通った（混雑のせい）。
 
-### 画面テスト「曲の解析: 解析の帯」で未保存のランプが点いている（2026-10-27・未解決）
+### 画面テスト「曲の解析: 解析の帯」で未保存のランプが点いている（2026-10-27・2026-12-17 にテストを直した）
 
 - **起きたこと**: 3つのブランチ（判定・読み込みと画面・審査の .txt の部品）を master にまとめた直後の `run_tests.py unit_js e2e e2e_nle e2e_project e2e_info e2e_edit e2e_misc visual`
   で、`test_image_analysis_band` が「要確認」（変化 2328px・1か所）。差分は右上の「未保存有り」のランプが点いていたことだけ（基準では消えている）。帯そのものは同じ。
@@ -387,10 +466,60 @@ def test_place_undo(t):
 - **e2e でも同じ形**（2026-10-27・上の「ページの読み込み…」の 2026-10-27 と同じ混んだ回）: `e2e_nle/test_clip_link_cancel.py` の
   `test_esc_cancel_menu_delete_and_enter_decides`・`test_unlink_parent_cancel` が「dirty: 実際 {…"lamp": true, "same": false} / 期待 {…"lamp": false…}」。
   操作の前と後の `_dbgApp.dirty()` を丸ごと比べていて、ランプ（`lamp`）だけが違った（`same` は同じ）＝判定の時刻の前後の違いと見られる。1件ずつ回し直すと通った。
+  → 2026-12-17 に直した（CPU を埋めると 9 回に 2 回出た）: ランプは見ず、保存した時と同じか（`same`）だけを比べる。
 - **関係していた見込みの不具合を直した**（2026-10-27・a317296 で取り込み）: 保存した後に難易度を切り替えただけで未保存になる誤検知（`projSig` がノーツ・ライトの配線＝
-  今の難易度で決まる派生値・まだ無い難易度の空の退避・物の並びまで比べていた。CLAUDE.md「未保存検知」）。直した後の `visual` では解析の帯の基準の画像が
+  今の難易度で決まる派生値・まだ無い難易度の空の退避・物の並びまで比べていた。docs/開発メモ/プロジェクトと保存.md「未保存検知」）。直した後の `visual` では解析の帯の基準の画像が
   「点いている」から「消えている」に変わった＝**いつの間にか点いた状態が基準として受け入れられていた**（`--accept` は要確認を全部受け入れるため）。
   以後も出るかは様子を見る。出なければ解決済みに移す。
+- **2026-12-09 にもう1回**（言語パックの段 2 の git worktree の `--changed master`・500件・6 グループを同時に・`test-out/history/20261209_162136/`）: 同じ差分
+  （右上の「未保存有り」のランプだけ・変化 2328px・1か所）。`visual -k analysis_band` で回し直すと通った（差分の画像は回し直しで消えて写せなかった）。
+- **原因が分かった**（2026-12-13・PREVIEW の色の直しの後の `visual` 全体で続けて出た時に調べた）: 時刻の競争で、アプリの不具合ではない。
+  - 帯が出た時の未保存の判定を時刻ごとに記録すると（`_dbgApp.dirty()` と `sigPair()` の項目ごとの差）、帯が出た後の `projSig` の違いは `ana`（解析の結果）だけ。
+    解析の結果はプロジェクトに保存する中身なので、未保存は本当（ランプが点くのが正しい状態）。
+  - ただし解析が終わるのは非同期（応答の待ち）で、終わった時に判定を呼ばない。［適用しない］の押した後の判定（0.5 秒後）の時はまだ結果が無く、
+    ランプが点くのは次の 4 秒ごとの判定（`setInterval`・ページを開いた時から数える）。記録では［適用しない］から 3.4〜5.4 秒の間（ページの時刻 8 秒の判定）に点いた。
+  - 撮るのは帯が出た直後（0.2 秒＋落ち着き 0.3 秒の後に 2 枚撮って比べる）。ページを開いてから撮るまでの秒（素材の読込・前の 2 画面の撮影）がちょうど 4 秒ごとの判定の前後に来るので、
+    PC の混み具合・速さで「点く前に撮る（基準と同じ）」「撮る途中で点いて撮り直す（点いた絵＝要確認）」が入れ替わる。`-k analysis_band` だけだと前の 2 画面の撮影が早く終わり、点く前に撮りやすい。
+  - 色の直しの前のコード（654a5e0 の worktree・基準の画像は写した）でも `visual` 全体を 2 回回して 1 回出た（同じ差分 2328px）。直しの後は 2 回とも出た。
+  - 利用者の操作でも同じ: 解析が終わってから最大 4 秒ほどランプが遅れて点く（4 秒ごとの判定は非同期の変化の拾い漏れ対策として作ってある）。
+  - 対処の候補（どれも未対処・決めるのは利用者）: ①画面テストの `analysis_band` の手順に「ランプが点くまで待つ」を足す（基準の画像を点いた絵に取り直す）、
+    ②この画面だけ `#dirtyLamp` を比較から除く（mask。基準はそのまま）、③アプリで解析が終わった時に判定を呼ぶ（`checkDirtySoon`。ランプがすぐ点くようになる・基準は取り直し）。
+  - **①を入れた**（2026-12-17・枝をまとめた時の全テストでも、この 1 枚だけが要確認になった。この時の基準は点いた絵だった）。③（アプリの側）は入れていない＝利用者の操作では、今も最大 4 秒ほど遅れて点く。
+
+### e2e_misc「同期（NLM → リプレイ）…0.12 秒に1回まで」の「送る間隔は 0.12 秒ほど以上」（2026-12-09・2026-12-17 に解決）
+
+- **起きたこと**: 言語パックの git worktree の全テスト（976件・`test-out/history/20261209_153140/`）で、送った seek の間隔に 71ms・89ms が混ざった。
+  `e2e_misc/test_automodder.py e2e_misc/test_replay.py` を同時に回した時も 88ms で落ちた（`20261209_153223/`）。
+- **分かっていること**: 言語パックとは関係ない。master の中身（`git archive master` を一時の場所へ出した物）で同じ組み合わせを 2 回回すと 2 回とも同じ形で落ちた
+  （84ms・99ms。2 回目は同じファイルの `test_replay_unlink` も落ちた）。このテストだけを回すと master もこのブランチも通る（ブランチで 3 回）。
+  PC が混んでいる時に、間隔を空けて送った伝言が受ける側でまとまって届く（受けた時刻で測っている）と見られる。
+- **2026-12-17 にも 1 回**（書き出しの条件の直しの全テスト・1056件・同じ PC でほかの worktree のテストが 3 つ動いていて CPU は 100%・`test-out/history/20261217_085432/`）:
+  95ms が混ざった。このテストだけで 3 回回すと 3 回とも通った＝上と同じ形。
+- **次に出たら見る所**: 間隔を送る側の時刻で測る・下限を少し緩める、が対処の候補（まだ試していない）。
+- **直した**（2026-12-17）: 受けた時刻でなく、送った時刻（`_dbgApp.replay().sentAt`）で間隔を見る。
+
+### e2e_misc「言語: 自動→English に切り替える…」で「設定画面の見出しも英語」が日本語のまま（2026-12-17・解決済み）
+
+- **起きたこと**: 音量の直しの作業で、同じ PC でほかの worktree のテストが 4 つ動いている時に 1 回（`test_prefs.py::test_prefs_language`・`test-out/history/20261217_080423/`）。回し直すと通った。
+- **原因**: 言語の読み込み（editor-app.js の `loadLang`）に順番の確かめが無い。テストは 日本語 → English と続けて選ぶので、先に頼んだ日本語の辞書の答えが後から届くと、
+  English の画面を日本語で上書きする（保存の `bsnm_lang` は en のまま・開き直せば英語）。日本語の答えだけを 0.8 秒遅らせると必ず再現する。利用者の操作でも、続けて切り替えれば起き得る。
+- **直した**: `loadLang` に番号を持たせ、後から頼んだ物があれば前の答えを捨てる（`_langSeq`）。確かめは `test_prefs_language_late_answer`（日本語の答えだけを遅らせる）。
+
+### e2e_misc の審査の指摘「一覧の文字の大きさ」「済みの印・返事」（2026-12-17・2 つは解決済み・1 つは未解決）
+
+- 控えの作業の `--changed` の回で 1 回ずつ（`test_review.py`）。6 回流し直しても再現しなかった物。
+- **`test_review_font_size` の「開き直しても 20px: 実際 14」**（解決済み）: 開き直す時に `localStorage` を消した後、前のページの設定の保存（0.4 秒後）が走って空の設定が書かれ、初期値で始まる。
+  `cdp.Editor.reload` が、消す前に前のページの通信を止めるようになって直った（上の「G でオン」と同じ原因）。
+- **`test_review_done_reply_save_reopen_undo` の「開いた直後は未保存ではない」**（解決済み・CPU を埋めて 1 回出た）: 指摘が戻った所で見ていたが、保存済みの印は開き終わってから付く。開き終わるまで待つ形にした。
+- **同じテストの「保存」の時間切れ**（未解決）: 2 回目の保存の後、未保存のランプが 15 秒消えなかった。CPU を埋めて 17 回回しても再現しない。メニューの項目を押す所も止まってから押すようになった（`still`）ので、
+  押し外していたのなら直っている。また出たら、`__fake.writes` の数（書き込みまで行ったか）と、開いている画面（`#dirtyDlg[data-dlg]`・置き場所の注意など）を見る。
+
+### e2e_misc「ヘルプ: チュートリアル・上級編は…」「NLM について…」で、開いた物の並びが違う（2026-12-17・解決済み）
+
+- **起きたこと**: 上と同じ混んでいる時に 1 回ずつ（`test_menus.py::test_menu_help_pages_and_keys`・`test_menu_about`・`test-out/history/20261217_080731/`）。送った物の中身は合っていて、
+  並びだけが入れ替わっていた。ファイルだけで回し直すと 5 件とも通った。
+- **原因**: 通信の記録（`_SPY_JS`）が、サーバーの答えが届いた後に控えへ足す作り＝続けて頼んだ要求の答えが入れ替わって届くと、並びも入れ替わる。アプリの動きは正しい。
+- **直した**: 頼んだ時に控えの場所を取っておき、答えは後から入れる（頼んだ順に並ぶ）。
 
 ### 画面テスト「曲データを読み込む: BPM変化の取り込みの確認」のエラー（2026-10-04・未解決）
 
@@ -425,12 +554,35 @@ def test_place_undo(t):
 - **修正**: `tools/cdp.py` の `Editor.start` で `Emulation.setEmulatedMedia` を「減らさない」（`REDUCED_MOTION_OFF`）に固定した。減らす時を確かめるテストは
   終わったら同じ値へ戻す（`[]` で戻すと PC の設定に戻る）。
 
+### 公開前の全テストでだけ落ちた 3 件（2026-12-17・解決済み）
+- `test_cm_time_keys`「. の後の拍: 実際 0.125 / 期待 1」: 前のテストの設定（ChroMapper モードの分割 1/8）が次へ漏れた。ページの側で通信を止める直前に送った `__settings/save` が、初期値を書いた後に届く。
+  → `tools/cdp.py` で、開き直す前のページ（Referer の `n`）からの保存を捨てる。
+- `test_cm_alt_focus`「実際 [[], 2]」: `setTimeout` で書く記録を、書かれる前に読んでいた → 記録が 2 つになるまで待つ。
+- `test_rescan_and_remove`「読み直しても同じ曲: 実際 ""」（単独でも 3 回に 1 回）: 読み直しが始まる前の「6 件・走査していない」を終わったと見間違えていた → 前のカードに印を付け、無くなるまで待つ。
+
+### e2e_edit「手で変えた向き（Alt+ホイール・D・±90°）は…」の「G でオン」が時間切れ（2026-12-17・解決済み）
+
+- **原因**: 前のテストが環境設定を変えてから 0.4 秒たつ頃に次のテストが始まると、`reload` が localStorage を消した後に前のページの設定の保存（0.4 秒後にまとめて保存）が走り、
+  空の設定が `settings.json` に書かれた。次のページはテスト用の設定（`TEST_SETTINGS`）無しで始まる＝「置いたら向きを反転」が既定のオンで始まり、G でオフになった
+  （設定を変えてから 0.36〜0.40 秒で開き直すと再現）。
+- **直し**: `tools/cdp.py` の `reload` が、消す前に前のページの通信（`fetch`）を止める。
+
 ### e2e_nle「記録したフォルダが無い時は薄く表示し…」の「まだ無い: 実際 0 / 期待 1」（2026-10-20・解決済み）
 
 - **起きたこと**: e2e_nle 全部（同時10）と同時に unit_js・check_js も回していた時に1回（`test_media_library.py::test_missing_library`）。1件だけやり直すと通った。
 - **原因**: 無いフォルダのクリックは、走査を始める前（`/__lib/rescan` の応答）で「読み込めませんでした」を出す＝`scanning` は最初から false のまま。
   テストは `!scanning` を待ってから 0.3 秒だけ待っていたので、PC が混んで応答が 0.3 秒より遅いと知らせの前に数えていた。
 - **修正**: 知らせが届くまで（最大約5秒）待ってから数える。
+- **2026-12-17 に別の所で 1 回**（解決済み）: 同じテストの後半、フォルダを戻してクリックした後の「見つかれば読み込む: 実際 ["ok", 0] / 期待 ["ok", 1]」。走査を待つ部品（`wait_scanned`）は
+  「見つからない」の間は待たないので、クリックの答えが届く前に通り、曲が入る前に読んでいた。曲が 1 つになるまで待つ形にした。
+
+### e2e_nle「大きさのスライダーは兼用…」の「グリッドではサムネイルの大きさ」が詳細表示の値（2026-12-17・ほぼ解決）
+
+- **起きたこと**: 画面テストと一緒に流した時に 1 回（`test_media_library_ui.py::test_font_size_slider_and_wheel`）。MEDIA が詳細表示のまま始まっていた。単独で 3 回流すと通った。
+- **原因**: 前のテストが設定（グリッド／詳細など）を変えた直後に終わると、設定の写し（変えた 0.4 秒後に保存）が、`t.fresh()` が書き直した初期値の上に書かれる。
+  変えてから 0.36〜0.44 秒後に `t.fresh()` を 40 回呼ぶと 5 回起きた。
+- **直し**: `t.fresh()` が、初期値を書く前に前のページの通信を止める（同じ測り方で 2 回に減った）。残りは、止める前に送り出された保存が後から届いた分（数 ms の間だけ）。また出たら、
+  設定を変えて終わるテストの最後に 0.5 秒待つ。
 
 ### e2e_nle「クリップの色…保存して開き直しても残る」が単独で回すと失敗（2026-10-11・解決済み）
 

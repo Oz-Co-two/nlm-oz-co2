@@ -11,6 +11,8 @@ BL のリプレイアプリは BeatSaver に無い譜面を開けない（譜面
 index.html・build/・vendor/）をそのまま写し、素材（assets/）は GitHub の一覧（決めた版のコミット）の物を公開ページから取る（無ければ
 GitHub の同じ版から）。アイコンの字（Font Awesome Free 6.4.0・ページは CDN から読む）も写して、開く時にネットへ出ないようにする
 （出るのは BL の公開プロフィールの問い合わせだけ）。写した物に当てる直しは PATCHES だけ（当たらなければ止まる）。
+A-Frame の点検の道具（inspector＝版を固定していない CDN から読むスクリプト）は付けない（PATCHES の 4 つ目・no_inspector が写すたびと
+--check で確かめる。ANP と同じ・2026-11-28）。
 
 使い方: .venv-build/Scripts/python.exe -I tools/blreplay_fetch.py [--commit <sha>] [--dry]   … 写す（前の物は丸ごと置き換える。SOURCE.md は残す）
         .venv-build/Scripts/python.exe -I tools/blreplay_fetch.py --check                     … 写した物が MANIFEST.json の指紋どおりか
@@ -19,6 +21,7 @@ GitHub の同じ版から）。アイコンの字（Font Awesome Free 6.4.0・�
 """
 import argparse
 import hashlib
+import html.parser
 import json
 import re
 import shutil
@@ -48,7 +51,16 @@ PATCHES = [
     ('build/*.js', '"/assets/sounds/silence.mp3"', '"assets/sounds/silence.mp3"'),
     # アイコンの字は写した物を読む（CDN へ出ない）
     ('index.html', 'https://use.fontawesome.com/releases/v6.4.0/css/all.css', 'fontawesome/css/all.css'),
+    # A-Frame の点検の道具（inspector）を外の CDN から読ませない（2026-11-28・ANP と同じ直し）: a-scene にこの属性があると、Ctrl+Alt+I か、
+    # どのページからでも届く伝言 'INJECT_AFRAME_INSPECTOR'（A-Frame は送り元を確かめない）で、版を固定していない cdn.jsdelivr.net の
+    # …@master のスクリプトを読んで動かした（NLM の窓への伝言・別のページが開いた viewer のキーと伝言で、見えない Edge で確かめた。
+    # NLM の窓の中の Ctrl+Alt+I は bridge.js が NLM へ渡すので届かなかった）。この BL 版の A-Frame は a-scene に inspector を既定で付けない
+    # （vendor/aframe-master.min.js の既定の部品の行は書き消してある）＝属性を外せば部品が無く、キーも伝言も聞かない
+    # （付く形が残っていないかは no_inspector が確かめる）。リプレイアプリの画面のメニューの「Show inspector」も元から書き消してある
+    ('index.html', 'inspector="url: https://cdn.jsdelivr.net/gh/aframevr/aframe-inspector@master/dist/aframe-inspector.min.js"', ''),
 ]
+# A-Frame が場面（a-scene）に点検の道具を付ける形（書き消した行 // … は除く）
+INSPECTOR_ON = re.compile(r'''setAttribute\(\s*['"]inspector['"]''')
 UA = 'NLM-blreplay-fetch'
 _CTX = ssl.create_default_context()
 
@@ -134,6 +146,36 @@ def patch(files):
                 hit += n
         if hit != 1:
             raise SystemExit(f'直しが {hit} 回当たった（1 回のはず）: {pat} {old!r}（写す元が変わった＝PATCHES を見直す）')
+    no_inspector(files)
+
+
+class _AttrNames(html.parser.HTMLParser):
+    """HTML の開始タグの属性の名前を全部集める（書き消した <!-- … --> の中・<script> の中の文字は数えない）"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.names = set()
+
+    def handle_starttag(self, tag, attrs):
+        self.names.update(k for k, _ in attrs)
+
+    handle_startendtag = handle_starttag
+
+
+def no_inspector(files):
+    """A-Frame の点検の道具（inspector・外の CDN からスクリプトを読む）が付く形が残っていないか: index.html のどのタグにも inspector の
+    属性が無い（値の無い inspector＝unpkg の版を決めきらない場所も含む）・A-Frame と本体（vendor/・build/ の .js）が場面に付けない
+    （書き消した行だけ）。残っていれば止める（写す元が変わった＝PATCHES を見直す）。files＝{場所: バイト列}（ANP の同じ名前の物と同じ確かめ）"""
+    ap = _AttrNames()
+    ap.feed(files['index.html'].decode('utf-8'))
+    ap.close()
+    if 'inspector' in ap.names:
+        raise SystemExit('index.html に A-Frame の点検の道具（inspector）の属性が残っている（写す元が変わった＝PATCHES を見直す）')
+    for p, b in files.items():
+        if p.startswith(('vendor/', 'build/')) and p.endswith('.js'):
+            for line in b.decode('utf-8', 'replace').splitlines():
+                if INSPECTOR_ON.search(line) and not line.lstrip().startswith('//'):
+                    raise SystemExit(f'{p} が A-Frame の点検の道具（inspector）を場面に付ける（写す元が変わった＝外す直しを足す）')
 
 
 def sha(b):
@@ -173,7 +215,8 @@ def write(files, info):
 
 
 def check(dest=None):
-    """写した物が MANIFEST.json の指紋どおりか（違う物・無い物・一覧に無い物を数える）→ 0＝同じ・1＝違う"""
+    """写した物が MANIFEST.json の指紋どおりか（違う物・無い物・一覧に無い物を数える）と、A-Frame の点検の道具が付く形が無いか
+    （no_inspector）→ 0＝同じ・1＝違う"""
     dest = Path(dest) if dest else DEST
     man = json.loads((dest / 'MANIFEST.json').read_text(encoding='utf-8'))
     bad = [p for p, h in man['files'].items() if not (dest / p).is_file() or sha((dest / p).read_bytes()) != h]
@@ -182,7 +225,14 @@ def check(dest=None):
                    and p.relative_to(dest).as_posix() not in known)
     print(f'{len(man["files"])} ファイル・違う物 {len(bad)}' + (': ' + ', '.join(bad[:10]) if bad else '')
           + (f'・一覧に無い物 {len(extra)}: ' + ', '.join(extra[:10]) if extra else ''))
-    return 1 if bad or extra else 0
+    if bad or extra:
+        return 1
+    try:
+        no_inspector({p: (dest / p).read_bytes() for p in man['files'] if p == 'index.html' or p.endswith('.js')})
+    except SystemExit as e:
+        print(e)
+        return 1
+    return 0
 
 
 def main(argv=None):

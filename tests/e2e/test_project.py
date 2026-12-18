@@ -39,6 +39,27 @@ def test_roundtrip_rich(t):
     t.no_errors()
 
 
+def test_open_chain_slices_limit(t):
+    '''桁外れ（1000 を超える）・数でないチェーンの分割数の入った .nlmf を開く: その値だけを「省いた」のと同じに扱う（既定の分割数で出る）＝3D を作る所で固まらない。
+    ふつうの値（1000 まで）・ほかの項目はそのまま。今の形（配列）・古い形（項目の名前つき）とも'''
+    for old in (False, True):
+        name = '古い形' if old else '今の形'
+        ed = open_fixture(t, 'basic')
+        pj = project(ed)
+        d = next(v for v in pj['difficulties'].values() if v['name'] == pj['current'])
+        sec = next(s for s in d['sections'] if s.get('lk') != 'l')
+        F = ('b', 'c', 'x', 'y', 'd', 'tb', 'tx', 'ty', 'sc', 's')
+        rows = [[8 + i, 0, 1, 2, 1, 8.5 + i, 1, 0, v, 1] for i, v in enumerate((6, 1000, 1001, '9'))]
+        rows = [dict(zip(F, r), kind='chain', raw=None) if old else r + [0] for r in rows]
+        sec['content']['chains'], d['chains'], sec['len'] = rows, rows, max(sec['len'], 16)
+        ed.js(f"(async()=>{{ await window._dbg.rt.applyProject({json.dumps(pj)}); return true; }})()")
+        got = sorted((c['b'], c.get('sc')) for c in ed.js("window._dbgApp.notes().chains"))
+        t.eq(got, [(8, 6), (9, 1000), (10, None), (11, None)], f'{name}: 開いた分割数')
+        dat = next(x['json'] for x in ed.js("window._dbgApp.mapCheckInput()")['diffs'] if x['json']['burstSliders'])
+        t.eq([(c['b'], c['sc'], c['tb'], c['s']) for c in dat['burstSliders']], [(8, 6, 8.5, 1), (9, 1000, 9.5, 1), (10, 4, 10.5, 1), (11, 4, 11.5, 1)], f'{name}: 書き出し（既定の 4）')
+        t.no_errors()
+
+
 def test_dirty_lamp_edit_undo(t):
     '''未保存判定: 開いた直後は未保存でない→編集すると未保存→Undoで元に戻ると未保存でなくなる→Redoでまた未保存'''
     ed = open_fixture(t, 'basic')

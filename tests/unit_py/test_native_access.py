@@ -340,15 +340,38 @@ def test_api_dialog_picks_are_allowed(t):
         t.eq(len(g.touched), n, "選んでいない物には触れない")
 
 
+def test_sample_clips_copied_once(t):
+    '''exe 版: 見本のクリップを exe の隣の asset/ へ写すのは最初の起動だけ。利用者が消した見本は、次の起動で戻ってこない'''
+    app = _app()
+    root = Path(tempfile.mkdtemp(prefix="nlm_unitpy_seed_"))
+    internal, ad = root / "_internal", root / "asset"
+    (internal / "asset").mkdir(parents=True)
+    (internal / "asset" / "見本.nlmclip").write_text("{}", encoding="utf-8")
+    saved = (getattr(sys, "frozen", None), sys.executable)
+    sys.frozen, sys.executable = True, str(root / "NonLinearMapper.exe")
+    try:
+        app._data_root(str(internal))
+        t.eq(os.listdir(ad), ["見本.nlmclip"], "最初の起動で写す")
+        (ad / "見本.nlmclip").unlink()
+        app._data_root(str(internal))
+        t.eq(os.listdir(ad), [], "消した見本は戻らない")
+    finally:
+        if saved[0] is None:
+            del sys.frozen
+        else:
+            sys.frozen = saved[0]
+        sys.executable = saved[1]
+
+
 def test_data_root_dev(t):
-    '''_data_root（開発時）は渡したフォルダ直下に config/asset/lang を作る。見本は空の時だけコピー'''
+    '''_data_root（開発時）は渡したフォルダ直下に config/asset を作る（lang/ は作らない＝言語パックの置き場は要る時に作る）。見本は自分自身へは写さない'''
     app = _app()
     base = Path(tempfile.mkdtemp(prefix="nlm_unitpy_dr_"))
     root = base / "app"
     (root / "asset").mkdir(parents=True)
     d = app._data_root(str(root))
     t.eq(os.path.normcase(d), os.path.normcase(str(root)), "データフォルダ=app_root")
-    for n in ("config", "asset", "lang"):
+    for n in ("config", "asset"):
         t.ok((root / n).is_dir(), n)
     # 見本がデータフォルダと同じ場合はコピーしない（自分自身への複製をしない）
     t.eq(sorted(os.listdir(root / "asset")), [], "asset は空のまま")
@@ -382,18 +405,43 @@ def test_open_file_arg(t):
 
 
 def test_ui_lang_from_settings(t):
-    '''exe版の表示言語（ファイル選択ダイアログの種類名・エクスプローラーの種類名に使う）は config/settings.json の bsnm_lang。
-    無い・壊れている・en以外なら日本語'''
+    '''exe版の表示言語（ファイル選択ダイアログの種類名・エクスプローラーの種類名に使う）は config/settings.json の bsnm_lang を画面と同じ決め方
+    （langpack.py: NLM_LANG → bsnm_lang → OS の表示言語）で解いた物。日本語なら日本語・ほかの言語（言語パック）は英語。
+    無い・壊れている・auto は OS の表示言語（ここでは NLM_OS_LANG で日本語・英語に差し替える）'''
     app = _app()
     base = Path(tempfile.mkdtemp(prefix="nlm_unitpy_lang_"))
-    t.eq(app._ui_lang(str(base)), "ja", "settings.json が無ければ日本語")
-    (base / "config").mkdir()
-    cfg = base / "config" / "settings.json"
-    cfg.write_text(json.dumps({"bsnm_lang": "en"}), encoding="utf-8")
-    t.eq(app._ui_lang(str(base)), "en", "English を選んでいれば英語")
-    cfg.write_text(json.dumps({"bsnm_lang": "ja"}), encoding="utf-8")
-    t.eq(app._ui_lang(str(base)), "ja", "日本語")
-    cfg.write_text("{壊れたjson", encoding="utf-8")
-    t.eq(app._ui_lang(str(base)), "ja", "壊れていたら日本語")
+    saved = {k: os.environ.get(k) for k in ("NLM_OS_LANG", "NLM_LANG")}
+    os.environ.pop("NLM_LANG", None)
+    try:
+        for osl in ("ja", "en"):
+            os.environ["NLM_OS_LANG"] = osl
+            t.eq(app._ui_lang(str(base), str(H.ROOT)), osl, f"settings.json が無ければ OS の表示言語（{osl}）")
+        os.environ["NLM_OS_LANG"] = "ja"
+        (base / "config").mkdir()
+        cfg = base / "config" / "settings.json"
+        cfg.write_text(json.dumps({"bsnm_lang": "en"}), encoding="utf-8")
+        t.eq(app._ui_lang(str(base), str(H.ROOT)), "en", "English を選んでいれば英語")
+        os.environ["NLM_OS_LANG"] = "en"
+        cfg.write_text(json.dumps({"bsnm_lang": "ja"}), encoding="utf-8")
+        t.eq(app._ui_lang(str(base), str(H.ROOT)), "ja", "日本語（OS が英語でも）")
+        cfg.write_text(json.dumps({"bsnm_lang": "auto"}), encoding="utf-8")
+        t.eq(app._ui_lang(str(base), str(H.ROOT)), "en", "auto は OS の表示言語")
+        cfg.write_text(json.dumps({"bsnm_lang": "ko"}), encoding="utf-8")
+        t.eq(app._ui_lang(str(base), str(H.ROOT)), "en", "パックの無い言語は自動（OS）に落ちる")
+        (base / "lang").mkdir()
+        (base / "lang" / "ko.json").write_text(json.dumps({"lang.name": "한국어", "ui.close": "닫기"}, ensure_ascii=False), encoding="utf-8")
+        os.environ["NLM_OS_LANG"] = "ja"
+        t.eq(app._ui_lang(str(base), str(H.ROOT)), "en", "言語パックの言語（ko）のダイアログの種類名は英語")
+        os.environ["NLM_LANG"] = "ja"
+        t.eq(app._ui_lang(str(base), str(H.ROOT)), "ja", "環境変数 NLM_LANG が設定より先")
+        os.environ.pop("NLM_LANG", None)
+        cfg.write_text("{壊れたjson", encoding="utf-8")
+        t.eq(app._ui_lang(str(base), str(H.ROOT)), "ja", "壊れていたら OS の表示言語（日本語）")
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
     t.eq(sorted(app._DLG_TEXT), ["en", "ja"], "ダイアログの文言は日英")
     t.ok(all(set(n) == {"ja", "en"} for _, _, n, _ in app._ASSOC), "ファイルの種類名も日英")

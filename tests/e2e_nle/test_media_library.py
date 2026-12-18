@@ -402,8 +402,10 @@ def test_rescan_and_remove(t):
     '''カタログの右クリック「読み直す」で走査し直す／「−」で記録から外す（library.json から消え、フォルダの中身は消さない）'''
     ed = open_lib(t)
     x, y = center(ed, "#libList .libCat:nth-child(3)")
+    old = "[...document.querySelectorAll('.libItem')].filter(e=>e._item&&e._item.lib&&e._item.lib.native)"
+    t.ok(ed.js(f"(a=>{{ a.forEach(e=>e.__old=1); return a.length; }})({old})") > 0, "前のカードに印を付ける")   # 読み直しが始まる前の「6 件・走査していない」を、終わったと見間違えない
     menu(ed, x, y, "読み直す")
-    wait_until(ed, "window._dbgApp.lib().libs.find(l=>l.native).scanning===false&&window._dbgApp.lib().libs.find(l=>l.native).items===6", label="読み直し")
+    wait_until(ed, f"!{old}.some(e=>e.__old)&&window._dbgApp.lib().libs.find(l=>l.native).scanning===false&&window._dbgApp.lib().libs.find(l=>l.native).items===6", label="読み直し")
     wait_scanned(ed)
     t.eq(lib(ed)["count"], "4曲・9譜面（全4曲）", "読み直しても同じ曲")
     click_sel(ed, "#libList .libCat:nth-child(3) .libDel")
@@ -443,8 +445,8 @@ def test_missing_library(t):
     t.eq(lib(ed)["libs"][-1]["state"], "missing", "見つからないまま")
     shutil.copytree(LIB / REL["b"], gone / REL["b"])
     click_sel(ed, "#libList .libCat.missing")
-    wait_scanned(ed)
-    t.eq((lib(ed)["libs"][-1]["state"], lib(ed)["libs"][-1]["songs"]), ("ok", 1), "見つかれば読み込む")
+    # wait_scanned は「見つからない」の間は待たない＝クリックの答えが届く前に通る。曲が入るまで待つ（混んでいる時に曲の数を 0 と読んでいた・2026-12-17）
+    wait_until(ed, "(l=>l.state==='ok'&&!l.scanning&&l.songs===1)(window._dbgApp.lib().libs.at(-1))", label="見つかれば読み込む")
     shutil.rmtree(gone, ignore_errors=True)
     t.no_errors()
 

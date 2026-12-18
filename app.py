@@ -4,7 +4,7 @@
 #     %LOCALAPPDATA%\NonLinearMapper\data 配下（ユーザー書込み可・アプリ更新で消えない）
 #   - ローカルの空きポートで serve.py を起動し、WebView2 のネイティブウィンドウで表示する。
 #     serve.py をそのまま使うので、フォルダ走査・保存・書き出し等のフロント実装は一切変更不要。
-import os, sys, json, socket, threading
+import os, re, sys, json, socket, threading
 from urllib.parse import urlsplit
 
 # ★pywebview(WinForms) が使う pythonnet のランタイムを .NET Framework(netfx) に固定する。
@@ -71,12 +71,13 @@ def _data_root(app_root):
         d = app_root
     cfg = os.path.join(d, 'config')
     ast = os.path.join(d, 'asset')
-    lng = os.path.join(d, 'lang')
+    first = not os.path.isdir(ast)
     os.makedirs(cfg, exist_ok=True)
     os.makedirs(ast, exist_ok=True)
-    os.makedirs(lng, exist_ok=True)
-    # 同梱のシード（見本クリップ／翻訳）を exe隣へ複製＝ユーザーが見える・編集できる形にする。
-    # 対象フォルダに該当ファイルが無いときだけコピー（ユーザーの編集を上書きしない）。
+    # 同梱のシード（見本クリップ）を exe隣へ複製＝ユーザーが見える・編集できる形にする。
+    # asset/ を初めて作った時だけ（2026-12-17。以前は .nlmclip が1つも無い時に写していて、利用者が消した見本が次の起動で戻ってきた）。
+    # 同梱の訳（lang/）は写さない（2026-12-09・言語パック）: 読む時に同梱と exe の隣の lang/（利用者のパック）を重ねる＝langpack.py。
+    # 写すと、同じキーのまま直した後の版の文が古い写しに負ける（前の版が写した物は lang/history/released.json の表で受けている）
     def _seed(seed_dir, dst_dir, exts):
         try:
             import shutil
@@ -91,8 +92,8 @@ def _data_root(app_root):
                     except OSError: pass
         except Exception:
             pass
-    _seed(os.path.join(app_root, 'asset'), ast, ('.nlmclip',))
-    _seed(os.path.join(app_root, 'lang'),  lng, ('.json',))
+    if first:
+        _seed(os.path.join(app_root, 'asset'), ast, ('.nlmclip',))
     return d
 
 def _free_port():
@@ -112,19 +113,28 @@ _ASSOC = [   # 種類名（エクスプローラーの「種類」欄）は表�
     ('.nlmclip', 'NonLinearMapper.Clip',    {'ja': 'Non-Linear Mapper アセットクリップ', 'en': 'Non-Linear Mapper Asset Clip'}, 'nlmclip.ico'),
 ]
 
-# ネイティブのファイル選択ダイアログの種類名（表示言語に合わせる）
+# ネイティブのファイル選択ダイアログの種類名（表示言語に合わせる）。pywebview は字・数字・空白だけを受け付ける（util.parse_file_type。「-」等があると
+# ValueError で開かない＝「Non-Linear Mapper」と書けない・tests/unit_py/test_project_files.py が同じ決まりで確かめる）
 _DLG_TEXT = {
-    'ja': {'audio': '音源ファイル', 'image': '画像ファイル', 'playdata': 'Beat Saber のプレイ記録', 'all': 'すべてのファイル'},
-    'en': {'audio': 'Audio files', 'image': 'Image files', 'playdata': 'Beat Saber play data', 'all': 'All files'},
+    'ja': {'audio': '音源ファイル', 'image': '画像ファイル', 'playdata': 'Beat Saber のプレイ記録', 'project': 'NLM プロジェクト', 'all': 'すべてのファイル'},
+    'en': {'audio': 'Audio files', 'image': 'Image files', 'playdata': 'Beat Saber play data', 'project': 'NLM project', 'all': 'All files'},
 }
 
-def _ui_lang(data_root):
-    # 表示言語＝環境設定の「言語 / Language」（JSが config/settings.json の bsnm_lang に保存）。読めなければ日本語
+def _ui_lang(data_root, app_root=None):
+    # 表示言語＝環境設定の「言語 / Language」（JSが config/settings.json の bsnm_lang に保存）を画面と同じ決め方で解いた物
+    # （langpack.py: 環境変数 NLM_LANG → bsnm_lang（無い・auto＝自動）→ OS の表示言語）。ダイアログの種類名は日英だけ＝日本語なら日本語・ほかは英語
+    setting = None
     try:
         with open(os.path.join(data_root, 'config', 'settings.json'), encoding='utf-8') as f:
-            return 'en' if json.load(f).get('bsnm_lang') == 'en' else 'ja'
+            setting = json.load(f).get('bsnm_lang')
     except (OSError, ValueError, AttributeError):
-        return 'ja'
+        pass
+    try:
+        import langpack
+        code = langpack.LangPacks(app_root or _app_root(), data_root).resolve(setting)
+    except Exception:
+        code = 'ja'
+    return 'ja' if code == 'ja' else 'en'
 
 def _register_file_icons(app_root, lang='ja'):
     if sys.platform != 'win32':
@@ -229,7 +239,7 @@ def _open_file_arg():
     # Windowsがダブルクリックで渡すファイルパス（shell\open\command の %1）。
     # .nlmf/.bslm/.bsnm のみ受け付ける。無ければ ''（通常起動）。
     for a in sys.argv[1:]:
-        if a.lower().endswith(('.nlmf', '.bslm', '.bsnm')) and os.path.isfile(a):
+        if a.lower().endswith(_PROJECT_EXTS) and os.path.isfile(a):
             return os.path.abspath(a)
     return ''
 
@@ -243,6 +253,7 @@ _AUDIO_EXTS = {'.egg', '.ogg', '.oga', '.opus', '.mp3', '.m4a', '.aac', '.wav', 
 _IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'}
 _READ_EXTS = _AUDIO_EXTS | _IMAGE_EXTS
 _WRITE_EXTS = {'.dat', '.egg', '.json', '.txt'} | _IMAGE_EXTS   # Info.dat/各難易度.dat/song.egg/.nlm-egg.json/cover.*/審査の指摘の形の書き出し(.txt・2026-10-27)
+_PROJECT_EXTS = ('.nlmf', '.bslm', '.bsnm')   # プロジェクト（serve.py の PROJECT_EXTS と同じ）。書き出し先の fs_write では書かない＝保存はサーバーの PROJECTS が書く
 
 # パスの比較・分類（_npath/_lpath/_path_kind/_is_under）は MEDIAライブラリ（media_library.py）と共用するため native_paths.py へ移した。
 # UNC を字面だけで判定する考え方の説明もそちら。ここでは同じ名前のまま使う（テストも app._npath 等で呼ぶ）
@@ -269,9 +280,10 @@ class _NativeAccess:
     def _save(self):
         try:
             os.makedirs(os.path.dirname(self.store_file), exist_ok=True)
-            with open(self.store_file, 'w', encoding='utf-8') as f:
+            with open(self.store_file + '.tmp', 'w', encoding='utf-8') as f:   # 書きかけで落ちても前の記録は壊さない（_save_window と同じ）
                 json.dump({'out_dirs': sorted(self.out_dirs), 'unc_out_dirs': sorted(self.unc_out_dirs),
                            'unc_files': sorted(self.unc_files)}, f, ensure_ascii=False, indent=1)
+            os.replace(self.store_file + '.tmp', self.store_file)
         except OSError:
             pass   # 保存に失敗しても今回のセッションは使える（次回は再接続が必要になるだけ）
 
@@ -385,10 +397,19 @@ def _auto_allow_file_rw(win, origin):
     win.events.loaded += on_loaded
 
 
-def _make_api(access, data_root, close_state, webview, library=None, replays=None):
+def _save_name(name):
+    """保存のファイル選びに最初に入れておく名前（画面が勧める名前・場所は含めない）。名前だけ・使えない字は _・長さを切り、.nlmf で終わらせる（古い .bslm・.bsnm は .nlmf に）"""
+    n = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', str(name or '').replace('\\', '/').split('/')[-1]).strip().strip('.')[:120]
+    n = re.sub(r'\.(bslm|bsnm)$', '', n, flags=re.I) or n
+    if not n:
+        n = 'project.nlmf'
+    return n if n.lower().endswith('.nlmf') else n + '.nlmf'
+
+
+def _make_api(access, data_root, close_state, webview, library=None, replays=None, projects=None):
     """JS（window.pywebview.api）へ渡す窓口を作る。main() の外に置いて、単体テストから本物の入口を呼べるようにしてある
     （webview は main() で import したもの。テストでは偽物を渡す）。library は serve.LIBRARY（MEDIA ライブラリ）、
-    replays は serve.REPLAYS（REPLAY の窓のリプレイのフォルダ）"""
+    replays は serve.REPLAYS（REPLAY の窓のリプレイのフォルダ）、projects は serve.PROJECTS（サーバーが書くプロジェクトの保存先）"""
     class Api:
         def set_dirty(self, on):
             close_state['dirty'] = bool(on)
@@ -499,6 +520,43 @@ def _make_api(access, data_root, close_state, webview, library=None, replays=Non
                 return replays.choose_dir(paths[0])
             except Exception as e:
                 return {'ok': False, 'error': getattr(e, 'code', str(e))}
+
+        # ---- プロジェクト（.nlmf）の「開く…」「名前を付けて保存…」「コピーを保存…」（2026-12-18・serve.py の PROJECTS）----
+        # ブラウザのファイル選び（showOpenFilePicker 等）は場所を教えないので、落ちた後にバックアップから戻した時、元のファイルへ上書きできなかった。
+        # ここ（ネイティブのファイル選び）で選んだ場所はサーバーの表（PROJECTS）にだけ入れ、JS へは id と名前・フォルダの名前だけを返す
+        # （JS は id で読む・書く＝/__project/*。場所を渡す口は無い）。target＝今の保存先の id（そのフォルダから開く）。取り消し＝None
+        def pick_project_open(self, target=''):
+            if projects is None:
+                return None
+            start = projects.folder_of(target)
+            tx = _DLG_TEXT[_ui_lang(data_root)]
+            paths = webview.windows[0].create_file_dialog(
+                webview.FileDialog.OPEN, file_types=(tx['project'] + ' (*.nlmf;*.bslm;*.bsnm)', tx['all'] + ' (*.*)'), **({'directory': start} if start else {}))
+            if not paths:
+                return None
+            p = paths[0]
+            if os.path.splitext(p)[1].lower() not in _PROJECT_EXTS:   # 「すべてのファイル」で選んだ別の種類
+                return {'error': 'bad-ext', 'name': os.path.basename(p)}
+            access.approve_file(p)   # UNC なら字面を残す＝次の起動で落ちた回の印の場所を確かめられる（may_touch）
+            return {'id': projects.add(p), 'name': os.path.basename(p)}
+
+        def pick_project_save(self, name='', target=''):
+            """保存先を選ぶ（name＝勧める名前）→ {id, name, folder, mapDir, exists}。exists＝名前に .nlmf を足した結果、もうあるファイルになった
+            （ファイル選びは足す前の名前で上書きを確かめた＝画面が聞き直す）"""
+            if projects is None:
+                return None
+            start = projects.folder_of(target)
+            tx = _DLG_TEXT[_ui_lang(data_root)]
+            paths = webview.windows[0].create_file_dialog(
+                webview.FileDialog.SAVE, save_filename=_save_name(name), file_types=(tx['project'] + ' (*.nlmf)',), **({'directory': start} if start else {}))
+            if not paths:
+                return None
+            p, added = paths[0], False
+            if os.path.splitext(p)[1].lower() != '.nlmf':   # 「a.b」のように別の拡張子に見える名前（ファイル選びは .nlmf を足さない）
+                p, added = p + '.nlmf', True
+            access.approve_file(p)
+            tid = projects.add(p)
+            return {'id': tid, **projects.info(tid), 'exists': added and os.path.isfile(p)}
 
         @staticmethod
         def _child(base, name):   # 名前は1階層分のみ許可（'..'や区切り文字で外へ出さない）
@@ -612,6 +670,44 @@ def _save_window(config_dir, geometry):
         json.dump(geometry, f)
     os.replace(path + '.tmp', path)
 
+def _closing_handler(win, close_state, config_dir, backups):
+    """×で閉じる時の処理（win.events.closing に足す）。未保存があれば閉じるのを止めて画面に聞く。main() の外に置いて、単体テストから呼べるようにしてある。
+    backups は serve.BACKUPS（正しく閉じた時に、この回の印を消す）"""
+    def _on_closing():
+        # UIスレッドで同期実行される＝ここでJSの結果を待つとデッドロックするので、止めてから別スレッドでJSへ依頼する。
+        # 未保存のランプが消えていても必ず画面に聞く（ランプは最後の操作の 0.5 秒後に付く＝その前に×を押すと編集が黙って消えていた。
+        # 画面の confirmDiscard がその場で調べ直し、何も無ければすぐ quit_app で閉じる）
+        if close_state['force']:
+            # 実際に閉じる時だけ、次に開く時の位置・大きさを残す（未保存の3択で「キャンセル」なら閉じない＝残さない。
+            # 3択で終了が決まった時は quit_app → destroy でもう一度ここへ来る）。失敗しても閉じるのは止めない
+            try:
+                _save_window(config_dir, _window_geometry(win.native))
+            except Exception:
+                pass
+            if not close_state['lost']:   # 正しく閉じた（保存した・「保存せずに終了」を選んだ・更新で再起動する）＝落ちた回の印を消す
+                try:
+                    backups.end_run()
+                except Exception:
+                    pass
+            return True
+        def ask():
+            res = {}
+            def ev():
+                try:
+                    res['v'] = win.evaluate_js("window.__nlmAskQuit?window.__nlmAskQuit():'none'")
+                except Exception:
+                    res['v'] = None
+            t = threading.Thread(target=ev, daemon=True); t.start(); t.join(5)
+            if res.get('v') != 'ok':   # JSが応答しない/壊れている＝ダイアログを出せない→閉じられなくなるのを防ぐため終了させる
+                # 未保存だと聞いていたのに保存するかを聞けなかった＝落ちた回と同じに扱う（次の起動でバックアップから戻すか聞く）。
+                # 未保存が無いと聞いていた時は、前と同じく印を消して閉じる
+                close_state['lost'] = close_state['lost'] or close_state['dirty']
+                close_state['force'] = True
+                win.destroy()
+        threading.Thread(target=ask, daemon=True).start()
+        return False
+    return _on_closing
+
 def main():
     # 自動更新の差し替え役として起動された（旧版が _update/new/ に展開したこの exe を起動した）時は、
     # 差し替えて配布フォルダの exe を起動し直すだけで終わる。画面・サーバー・関連付けの登録はしない
@@ -628,7 +724,7 @@ def main():
     os.environ['NLM_DATA_DIR'] = data_root
     os.environ['NLM_OPEN_FILE'] = _open_file_arg()   # ダブルクリックで開くファイル（serve.py が /__openarg で提供）
 
-    _register_file_icons(app_root, _ui_lang(data_root))   # 配布先でも .nlmf/.nlmclip にアイコンが出るよう初回登録
+    _register_file_icons(app_root, _ui_lang(data_root, app_root))   # 配布先でも .nlmf/.nlmclip にアイコンが出るよう初回登録
 
     sys.path.insert(0, app_root)
     import serve  # 既存の開発サーバをそのままライブラリとして使う
@@ -644,10 +740,19 @@ def main():
     # 閉じる時の確認（2026-09-27）: pywebview標準の confirm_close は英語固定の確認を毎回出すため廃止。
     # JSが未保存の有無を set_dirty で知らせ、未保存がある時だけ閉じるのを止めてアプリ内の3択ダイアログ
     # （保存して終了／保存せずに終了／キャンセル＝言語設定に追従）を出す。終了が決まったら quit_app で閉じる。
-    close_state = {'dirty': False, 'force': False}
+    close_state = {'dirty': False, 'force': False, 'lost': False}
+    # 動いている回の印（未保存の編集の自動の控えがある間だけ・project_backup.py）。正しく閉じた時に _closing_handler が消す＝次に起動した時に
+    # 残っていれば、保存しないまま落ちた回（画面が「バックアップから戻しますか」と聞く）
+    try:
+        serve.BACKUPS.track_runs()
+    except Exception:
+        pass   # 印が付けられなくても起動する（聞かないだけ）
     access = _NativeAccess(os.path.join(data_root, 'config', 'native_out_dirs.json'))
+    if serve.OPEN_FILE:
+        access.approve_file(serve.OPEN_FILE)   # ダブルクリックで渡されたファイルも利用者が選んだ物（UNC なら字面を残す＝次の起動で落ちた回の印の場所を確かめられる）
+    serve.PROJECTS.may_touch = access.may_touch   # 落ちた回の印の場所に触ってよいか（UNC は、このPCで選んだ・ダブルクリックした物だけ）
 
-    api = _make_api(access, data_root, close_state, webview, serve.LIBRARY, serve.REPLAYS)
+    api = _make_api(access, data_root, close_state, webview, serve.LIBRARY, serve.REPLAYS, serve.PROJECTS)
 
     url = serve.access_url(port)   # 合言葉（#k=…）付き。serve.py の SESSION_TOKEN の説明
     config_dir = os.path.join(data_root, 'config')
@@ -662,30 +767,7 @@ def main():
         **_load_window(config_dir, screens),   # 前回閉じた時の位置・大きさ・最大化
     )
 
-    def _on_closing():
-        # UIスレッドで同期実行される＝ここでJSの結果を待つとデッドロックするので、止めてから別スレッドでJSへ依頼する
-        if close_state['force'] or not close_state['dirty']:
-            # 実際に閉じる時だけ、次に開く時の位置・大きさを残す（未保存の3択で「キャンセル」なら閉じない＝残さない。
-            # 3択で終了が決まった時は quit_app → destroy でもう一度ここへ来る）。失敗しても閉じるのは止めない
-            try:
-                _save_window(config_dir, _window_geometry(win.native))
-            except Exception:
-                pass
-            return True
-        def ask():
-            res = {}
-            def ev():
-                try:
-                    res['v'] = win.evaluate_js("window.__nlmAskQuit?window.__nlmAskQuit():'none'")
-                except Exception:
-                    res['v'] = None
-            t = threading.Thread(target=ev, daemon=True); t.start(); t.join(5)
-            if res.get('v') != 'ok':   # JSが応答しない/壊れている＝ダイアログを出せない→閉じられなくなるのを防ぐため終了させる
-                close_state['force'] = True
-                win.destroy()
-        threading.Thread(target=ask, daemon=True).start()
-        return False
-    win.events.closing += _on_closing
+    win.events.closing += _closing_handler(win, close_state, config_dir, serve.BACKUPS)
     _auto_allow_file_rw(win, f'http://127.0.0.1:{port}')   # 選んだファイルへの書き込みの許可の確認を出さない（上の「ファイルの書き込みの許可」）
     try:
         webview.start()   # WebView2 (Edge Chromium) を使用。既定でメインスレッドをブロック。

@@ -120,9 +120,15 @@ true
 """
 
 
+# 3D をいつも元の細かさで描かせる。アプリは重い時に 3D の細かさを自動で下げる（editor-app.js の dprScale）ので、PC が混んでいると粗い絵になる
+SHARP_JS = """(()=>{ const rt=window._dbg.rt, r=rt.renderer; if(r.__sharp) return true; const set=r.setPixelRatio.bind(r);
+  r.__sharp=true; r.setPixelRatio=()=>set(Math.min(devicePixelRatio,2)); r.setPixelRatio(); rt.resize(); return true; })()"""
+
+
 class Tut:
     def __init__(self, ed):
         self.ed = ed
+        ed.js(SHARP_JS)
         ed.js(MARK_JS)
         ed.js("__tut.style()")
 
@@ -279,7 +285,7 @@ def main():
         d = t.rect("#dirtyDlg")
         # ①の「提案」の行は文字の周りに余白が無いので、枠の余白を広めにとる（既定の3pxだと枠が文字に接して見える）
         t.shot("04b-analyze-tempo", marks="""[{t:'#dirtyDlg .atProp',n:1,at:'l',pad:7},{t:'#dirtyDlg button[data-v=a]',n:2,at:'b'},
-          {t:'#dirtyDlg button[data-v=b]',n:3,at:'b'}]""",
+          {t:'#dirtyDlg button[data-v=b]',n:3,at:'b'},{t:'#dirtyDlg .atLead',n:4,at:'l',pad:3}]""",
                clip=(round(d["x"]) - 50, round(d["y"]) - 30, round(d["w"]) + 100, round(d["h"]) + 70))
         t.click_el("#dirtyDlg button[data-v=none]")
         wait_js(ed, "(a=>a.running&&a.running.stage==='structure'&&a.running.progress>=0.5)(window._dbgApp.analysis())", "構成の解析が始まりません")
@@ -325,8 +331,11 @@ def main():
                   {t:[%d,%d,%d,%d],n:7,at:'tr'}]""" % tuple(_union(t, "#tbArcBtn", "#tbChainBtn")),
                        clip=(400, 560, 1120, 520))
         # 06 向きの選択（ノーツボタンの▾）
+        # 「置いたら向きを反転」は、撮影の環境（cdp.Editor.TEST_SETTINGS＝オフ）でなく初めて使う人と同じ（オン）に見せる（表示だけ・撮った後に戻す）
         t.click_el("#tbModeNote"); ed.wait(0.5)
+        ed.js("document.getElementById('tbAutoFlip').classList.add('afOn');true")
         t.shot("06-direction", marks="[{t:'#tbDirPanel',pad:3}]", clip=(560, 560, 700, 440))
+        ed.js("document.getElementById('tbAutoFlip').classList.remove('afOn');true")
         t.click_el("#tbModeNote"); ed.wait(0.3)
         # 07 置き終わった状態（NLEに自動でクリップができている）
         seek_to(ed, 0)   # 1コマずつ戻す（v1.4.0-oz より前は Ctrl+← で配置モードの定位置カメラがずれたための回避策。今は Ctrl+← でもよい）
@@ -347,7 +356,9 @@ def main():
         a, b2 = obj_at(8, 1, 0), obj_at(10, 0, 2)
         ed.click(a["sx"], a["sy"]); ed.wait(0.3)
         ed.click(b2["sx"], b2["sy"], shift=True); ed.wait(0.5)
+        ed.move(1200, 300); ed.wait(0.5)   # マウスを 3D の外へ（マウスの拍に出る黄色い枠で、10 拍目の選んだノーツが隠れない）
         t.shot("08-select", marks="[{t:'#camModeInd',n:1,at:'b'}]", clip=(400, 560, 1120, 520))
+        ed.move(b2["sx"], b2["sy"]); ed.wait(0.3)
         ed.key("r", ctrl=True); ed.wait(0.8)
         objs = [o for o in ed.js("window._dbgApp.objScreen()") if o["kind"] == "note"]
         c1, c2 = obj_at(12, 2, 2), obj_at(13, 3, 0)
@@ -405,13 +416,12 @@ def main():
         ed.move(1200, 300); ed.wait(0.3); ed.key("Tab"); ed.wait(1.5)   # NLEの上でTab = NLE⇄INFO
         for f, text in (("name", "My First Map"), ("artist", "NLM Tutorial"), ("author", "YourName")):
             t.click_el(f"#infoWorld input[data-f={f}]"); ed.wait(0.2); t.type(text); ed.wait(0.2)
-        t.click_el("#infoWorld input[data-d=Hard]"); ed.wait(0.3)
         t.click_el("#infoWorld button.nPick"); ed.wait(1.5)
         t.click_el("#infoWorld button.oPick"); ed.wait(1.0)
         t.click_el("#infoWorld input.oName"); ed.wait(0.2); t.type("MyFirstMap"); ed.wait(0.2)
         ed.move(1000, 520); ed.wait(1.0)
         t.shot("13-info", marks="""[
-          {t:'#infoWorld input[data-f=name]',n:1,at:'r'},{t:'#infoWorld input[data-d=Hard]',n:2,at:'l'},
+          {t:'#infoWorld input[data-f=name]',n:1,at:'r'},{t:'#infoWorld .iDiff[data-d=Hard]',n:2,at:'l'},
           {t:'#infoWorld button.nPick',n:3,at:'l'},{t:'#infoWorld button.oPick',n:4,at:'tr'},
           {t:'#infoWorld input.oName',n:5,at:'r'}]""", clip=(580, 30, 1340, 530))
         # 書き出しボタンを撮ってから押し、実際に仮想フォルダへ書き出されたことを確かめる

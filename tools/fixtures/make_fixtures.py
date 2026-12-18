@@ -213,11 +213,7 @@ def make_rich(proj_path, map_dir):
         pos = ed.js(f"""(()=>{{const c=e=>{{const r=e.getBoundingClientRect();return {{x:r.left+r.width/2,y:r.top+r.height/2}}}};
           return {{a:c(document.querySelector('[data-port="{meta_new}"]')),b:c(document.querySelector('[data-oport="o1|meta"]'))}}}})()""")
         ed.drag(pos["a"]["x"], pos["a"]["y"], pos["b"]["x"], pos["b"]["y"], steps=20); ed.wait(0.4)
-        # 設定ノード: 書き出す難易度（Hard / Expert）にチェック
-        for d in ("Hard", "Expert"):
-            p = ed.js(f"(()=>{{const e=document.querySelector('.iGrp[data-node=\"s1\"] input[data-d=\"{d}\"]');const r=e.getBoundingClientRect();return {{x:r.left+r.width/2,y:r.top+r.height/2}}}})()")
-            ed.click(p["x"], p["y"]); ed.wait(0.2)
-        # NLEへ戻す（チェックボックスにフォーカスがあるとキーが入力欄扱いで届かない＝空き地をクリックしてからTab）
+        # NLEへ戻す（入力欄にフォーカスがあるとキーが届かない＝空き地をクリックしてからTab）。書き出す難易度は中身から自動で決まる（付ける物は無い）
         r = ed.js("(()=>{const r=document.getElementById('inspcol').getBoundingClientRect();return {x:r.left+8,y:r.bottom-8}})()")
         ed.click(r["x"], r["y"]); ed.key("Tab"); ed.wait(0.6)
         if ed.js("window._dbgApp.view()") != "nle":

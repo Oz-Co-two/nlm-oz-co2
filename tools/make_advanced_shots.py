@@ -12,7 +12,7 @@ make_tutorial_shots.py のものを使う。NLE の帯の位置は _dbgApp.nleSc
 「曲を解析しますか？」(06-1b)と、解析が終わった時の「次にやること」の案内(06-3b)は、テストの環境（tools/cdp.py の Editor.TEST_SETTINGS）では
 出ない設定なので、撮る時だけ localStorage の bsnm_anaAsk / bsnm_anaGuide を消して出し（基本編と同じ analysis_helpers の ask_on・guide_on）、
 撮った後に '0' へ戻す。
-環境設定(12-1)の「曲の解析」の2つのチェックも、初めて使う人と同じ（オン）に見せて撮る。
+環境設定(12-1・12-1b)の「曲の解析」の2つと「置いたら向きを反転」のチェックも、初めて使う人と同じ（オン）に見せて撮る。
 
 「曲を解析」(6章)は、解析の応答を自動テストと同じ偽物（tests/_lib/analysis_helpers.py の ana_mock）にして、見本の結果
 （TEMPO_SHOT・STRUCT_SHOT。曲名の無い、イントロ・Aメロ・Bメロ・サビが繰り返す形）で撮る。合成音を本当に解析しても中身が乏しいため。
@@ -319,20 +319,19 @@ def song_analysis(ed, t):
     ana_h.ana_go(ed, "t")
     wait_until(ed, "!!document.querySelector('#dirtyDlg.anaTempo')", "テンポの確認の画面が出ません")
     ed.move(1700, 1060); ed.wait(0.3)
-    # 行に撮影用の印を付ける（①提案 ②今の設定 ③補足 ④段差 ⑤揺れ ⑥裏拍 ⑦ボタン）
+    # 行に撮影用の印を付ける（①提案 ②今の設定 ③無音追加の内わけ ④段差 ⑤揺れ ⑥裏拍 ⑦補足 ⑧ボタン）
     ed.js("""(()=>{ const L=[...document.querySelectorAll('#dirtyDlg.anaTempo .atLine')];
-      const warn=L.filter(e=>e.classList.contains('atWarn')), notes=L.filter(e=>e.classList.contains('atNote'));
+      const warn=L.filter(e=>e.classList.contains('atWarn'));
       const uni=(es)=>{ const rs=es.map(e=>e.getBoundingClientRect()); const x0=Math.min(...rs.map(r=>r.left)), y0=Math.min(...rs.map(r=>r.top));
         return [x0, y0, Math.max(...rs.map(r=>r.right))-x0, Math.max(...rs.map(r=>r.bottom))-y0]; };
-      const i=L.indexOf(warn[0]);
-      window.__tutAt={prop:uni([L[1]]), cur:uni([L[2]]), note:uni(L.slice(3,i)), step:uni([warn[0]]),
+      window.__tutAt={prop:uni([L[1]]), cur:uni([L[2]]), note:uni(L.slice(L.indexOf(warn[2])+2)), step:uni([warn[0]]),
         drift:uni([warn[1], L[L.indexOf(warn[1])+1]]), off:uni([warn[2], L[L.indexOf(warn[2])+1]]),
-        btns:uni([...document.querySelectorAll('#dirtyDlg.anaTempo .ddBtns button')])};
+        btns:uni([...document.querySelectorAll('#dirtyDlg.anaTempo .ddBtns button')]), lead:uni([document.querySelector('#dirtyDlg.anaTempo .atLead')])};
       return 1; })()""")
     at = ed.js("window.__tutAt")
     if not all(at.values()):
         raise SystemExit("テンポの確認の画面の行が見本と合いません: " + str(ana_h.dialog_lines(ed)))
-    marks = [{"t": at[k], "n": i + 1, "at": "l", "pad": 3} for i, k in enumerate(("prop", "cur", "note", "step", "drift", "off", "btns"))]
+    marks = [{"t": at[k], "n": i + 1, "at": "l", "pad": 3} for i, k in enumerate(("prop", "cur", "lead", "step", "drift", "off", "note", "btns"))]
     t.shot("06-2-tempo-dialog", marks=json.dumps(marks), clip=box(ed, ["#dirtyDlg"], pad=50))
     t.click_el("#dirtyDlg button[data-v=none]")   # 適用しない（BPM 120 のまま構成を解析）
     ana_h.wait_band(ed, len(STRUCT_SHOT["sections"]))
@@ -1551,7 +1550,6 @@ def main():
         ed.move(1200, 300); ed.wait(0.3); ed.key("Tab"); ed.wait(1.5)
         for f, text in (("name", "My First Map"), ("artist", "NLM Tutorial"), ("author", "YourName")):
             t.click_el(f"#infoWorld input[data-f={f}]"); ed.wait(0.2); t.type(text); ed.wait(0.2)
-        t.click_el("#infoWorld input[data-d=Hard]"); ed.wait(0.3)
         ir = t.rect("#inspcol")
         cx, cy = ir["x"] + ir["w"] / 2, ir["y"] + ir["h"] / 2
         nr = t.rect("#nodecol")
@@ -1580,18 +1578,30 @@ def main():
 
         # ---- 12章・1章: 環境設定 ----
         t.click_el("#mbSettings"); ed.wait(0.3); t.click_el(".mbMenu button[data-act=settings]"); ed.wait(0.6)
-        # 「曲の解析」の2つのチェックは、テストの環境（聞かない・案内しない）でなく初めて使う人と同じ（オン）に見せる（表示だけ・撮った後に戻す）
-        # アプリケーション設定の欄は箱の中でスクロールする＝「ノーツのレーンの本数」が欄の上端に来るまでスクロールして、新しい項目（③④）を見せる
-        ed.js("""(()=>{ for(const id of ['anaAskOn','anaGuideOn']) document.getElementById(id).checked=true;
+        # 01-4: いちばん上の「操作モード」の行（ChroMapper モードの節。切り替えはせず、NLM オリジナルモードのまま撮る）
+        op = t.rect("#settingsBox .opModeRow")
+        sb = t.rect("#settingsBox")
+        t.shot("01-4-op-mode", marks="[{t:'#settingsBox .opModeRow',n:1,at:'l',pad:4}]",
+               clip=(round(sb["x"]) - 50, round(sb["y"]) - 20, round(sb["w"]) + 70, round(op["y"] + op["h"] - sb["y"]) + 70))
+        # 「曲の解析」の2つと「置いたら向きを反転」のチェックは、テストの環境（聞かない・案内しない・オフ）でなく初めて使う人と同じ（オン）に見せる
+        # （表示だけ・撮った後に戻す）
+        # アプリケーション設定の欄は箱の中でスクロールする＝12-1 は「ノーツのレーンの本数」が欄の上端に来るまで、12-1b は一番下までスクロールして撮る
+        ed.js("""(()=>{ for(const id of ['anaAskOn','anaGuideOn','autoFlipChk']) document.getElementById(id).checked=true;
           const lanes=document.getElementById('laneRatio').closest('.slRow'); lanes.id='tutSetLanes';
           document.getElementById('anaAskOn').closest('.row').id='tutSetAna';
+          document.getElementById('autoFlipChk').closest('.row').id='tutSetFlip';
+          document.getElementById('bakAuto').closest('.row').id='tutSetBak';
           const p=document.querySelector('#settingsBox .setPanel.on');
           p.scrollTop+=lanes.getBoundingClientRect().top-p.getBoundingClientRect().top-6; return 1; })()""")
         ed.wait(0.3)
         t.shot("12-1-settings", marks="""[{t:'#settingsBox .setTabs',n:1,at:'l'},{t:'#settingsReset',n:2,at:'l'},
-          {t:'#tutSetLanes',n:3,at:'l'},{t:'#tutSetAna',n:4,at:'l'}]""",
+          {t:'#tutSetLanes',n:3,at:'l'},{t:'#tutSetFlip',n:4,at:'l'}]""",
                clip=box(ed, ["#settingsBox"], pad=40))
-        ed.js("""(()=>{ for(const id of ['anaAskOn','anaGuideOn']) document.getElementById(id).checked=false;
+        ed.js("(p=>{ p.scrollTop=p.scrollHeight; return 1; })(document.querySelector('#settingsBox .setPanel.on'))")
+        ed.wait(0.3)
+        t.shot("12-1b-settings-lower", marks="[{t:'#tutSetAna',n:5,at:'l'},{t:'#tutSetBak',n:6,at:'l'}]",
+               clip=box(ed, ["#settingsBox"], pad=40))
+        ed.js("""(()=>{ for(const id of ['anaAskOn','anaGuideOn','autoFlipChk']) document.getElementById(id).checked=false;
           document.querySelector('#settingsBox .setPanel.on').scrollTop=0; return 1; })()""")
         t.click_el("#settingsBox .setTab[data-tab=keys]"); ed.wait(0.6)
         t.shot("01-3-shortcut-edit", marks="[{t:'#keyEditBody button',n:1,at:'r'}]",

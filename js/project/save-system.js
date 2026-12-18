@@ -34,7 +34,6 @@ export class SaveSystem {
     'parseDiffFragment',
     'resetAllState',
     'tryAutoLoadSongNative',
-    'rotateBakIdb',
     'saveProject',
     'saveProjectCopy'
     ];
@@ -60,7 +59,6 @@ export class SaveSystem {
   parseDiffFragment(...args) { return this.rt.parseDiffFragment(...args); }
   resetAllState(...args) { return this.rt.resetAllState(...args); }
   tryAutoLoadSongNative(...args) { return this.rt.tryAutoLoadSongNative(...args); }
-  rotateBakIdb(...args) { return this.rt.rotateBakIdb(...args); }
   saveProject(...args) { return this.rt.saveProject(...args); }
   saveProjectCopy(...args) { return this.rt.saveProjectCopy(...args); }
 }

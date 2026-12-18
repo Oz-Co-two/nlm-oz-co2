@@ -7,12 +7,12 @@ export const VERSION = 'nlm-modular-1';   // 内部構成の識別子（開発�
 /** 利用者向けの版番号（GitHubのタグ/リリース名と一致させる）。ここが唯一の定義元：
  *  アプリ上部バーの表示（main.js）と、exe版のウィンドウタイトル（app.py がこの行を読む）の両方に使う。
  *  リリースのたびにここだけ書き換える。 */
-export const APP_VERSION = 'v2.2.0-oz';
+export const APP_VERSION = 'v2.3.0-oz';
 
 /** Grid / timeline spacing (editor 3D + NLE). */
 export const LANE = 0.62;
 export const LAYER = 0.62;
-export const BASE_Y = 0.7;
+export const BASE_Y = 0.36;
 export const ZPB = 2.52; // Z per beat
 
 /** Default note / laser colors. */

@@ -285,8 +285,9 @@ def test_replay_sync_nlm_to_replay(t):
     end_sec = rp(ed)["nlm"]["sec"]
     seeks = [x for x in ed.js("window.__rpf.log") if x["cmd"] == "seek"]
     t.ok(seeks and abs(seeks[-1]["t"] - end_sec) < 1e-6, f"最後の位置は必ず送る: {seeks} / {end_sec}")
-    gaps = [b2["at"] - a["at"] for a, b2 in zip(seeks, seeks[1:])]
-    t.ok(all(g >= 100 for g in gaps), f"送る間隔は 0.12 秒ほど以上: {gaps}")
+    sent = rp(ed)["sentAt"][-len(seeks):]   # 送った時刻（受けた時刻で測ると、混んでいる時はまとまって届いて間隔が詰まって見える）
+    gaps = [b2 - a for a, b2 in zip(sent, sent[1:])]
+    t.ok(len(sent) == len(seeks) and all(g >= 115 for g in gaps), f"送る間隔は 0.12 秒ほど以上: {gaps}")
     # Space＝リプレイの再生
     rp_clear_log(ed)
     _key_nle(ed, " ")
@@ -304,6 +305,72 @@ def test_replay_sync_nlm_to_replay(t):
     wait_until(ed, "!window._dbgApp.replay().playing&&!window._dbgApp.replay().nlm.playing", label="止まる")
     fs = rp_frame_state(ed)
     wait_nlm_sec(ed, fs["t"], 0.02, "止めた時刻に NLM も止まる")
+    t.no_errors()
+
+
+def test_replay_seek_keeps_playing(t):
+    '''つないで再生中に NLM で位置を動かしても、再生を続ける: ルーラーのクリック・先頭へ（Ctrl+←）・4拍（Ctrl+Shift+→）＝リプレイへ seek して play。
+    ルーラーのドラッグは、つかんでいる間は止め、離した位置から続ける。NLM の曲の音は鳴らさない'''
+    ed = open_fixture_ready(t, "rich")
+    open_replay(ed)
+    _key_nle(ed, " ")
+    wait_until(ed, "window._dbgApp.replay().playing&&window._dbgApp.replay().nlm.playing", label="再生中")
+
+    def keeps(sec, label):
+        """リプレイが sec 秒から進み、NLM も付いてくる（止まっていない）"""
+        wait_until(ed, f"(r=>r.playing&&r.nlm.playing&&!r.hold&&r.t>{sec + 0.1}&&r.t<{sec + 3}&&Math.abs(r.nlm.sec-r.t)<0.2)(window._dbgApp.replay())", label=label)
+        t.eq(rp(ed)["nlm"]["srcs"], 0, f"{label}: NLM の曲の音は鳴らさない")
+
+    rp_clear_log(ed)
+    g = ed.js("window._dbgApp.nleScreen(8)")
+    ed.click(g["x"], g["ruler"] + 6)
+    keeps(4, "ルーラーのクリック（拍8＝4 秒）")
+    t.ok(any(abs(x["t"] - 4) < 0.01 for x in rp_log(ed, "seek")) and rp_log(ed, "play"), f"seek と play を送る: {rp_log(ed)}")
+    # ドラッグ
+    rp_clear_log(ed)
+    g = ed.js("window._dbgApp.nleScreen(4)")
+    g2 = ed.js("window._dbgApp.nleScreen(12)")
+    y = g["ruler"] + 6
+    ed.move(g["x"], y)
+    ed.call("Input.dispatchMouseEvent", type="mousePressed", x=g["x"], y=y, button="left", buttons=1, clickCount=1)
+    wait_until(ed, "!window._dbgApp.replay().playing&&!window._dbgApp.replay().nlm.playing", label="つかんでいる間は止まる")
+    for i in range(1, 9):
+        ed.call("Input.dispatchMouseEvent", type="mouseMoved", x=g["x"] + (g2["x"] - g["x"]) * i / 8, y=y, button="left", buttons=1)
+    ed.wait(0.4)
+    r = rp(ed)
+    t.ok(abs(r["nlm"]["beat"] - 12) < 1e-6 and not r["nlm"]["playing"] and abs(r["t"] - 6) < 0.02, f"止めたまま、リプレイも 6 秒へ付いてくる: {r['nlm']} / {r['t']}")
+    ed.call("Input.dispatchMouseEvent", type="mouseReleased", x=g2["x"], y=y, button="left", buttons=0, clickCount=1)
+    keeps(6, "離した位置から")
+    _hover_nle(ed)
+    ed.key("ArrowRight", ctrl=True, shift=True)
+    ed.wait(0.3)
+    t.ok(rp(ed)["nlm"]["playing"] and rp(ed)["playing"], "Ctrl+Shift+→ の後も再生中")
+    ed.key("ArrowLeft", ctrl=True)
+    keeps(0, "先頭へ（Ctrl+←）")
+    t.no_errors()
+
+
+def test_replay_drag_to_edge(t):
+    '''つないだまま、拡大した目盛りを窓の右の端までドラッグ: 窓が送られる間もリプレイが付いてくる。離した後、リプレイの時刻との小さな差で窓が元の所や中央へ飛ばない'''
+    ed = open_fixture_ready(t, "rich")
+    open_replay(ed)
+    g = ed.js("window._dbgApp.nleScreen(0)")
+    for _ in range(6):
+        ed.wheel(g["x"] + 0.5, g["lanes"] + 30, -100, ctrl=True)
+    span = ed.js("window._dbgApp.tl().span")
+    g = ed.js("window._dbgApp.nleScreen(4)")
+    y, edge = g["ruler"] + 6, g["left"] + g["w"] - 6
+    ed.move(g["x"], y)
+    ed.call("Input.dispatchMouseEvent", type="mousePressed", x=g["x"], y=y, button="left", buttons=1, clickCount=1)
+    ed.call("Input.dispatchMouseEvent", type="mouseMoved", x=edge, y=y, button="left", buttons=1)
+    wait_until(ed, f"window._dbgApp.tl().b0>{span * 0.8}", timeout=8, label="窓が送られる")
+    ed.call("Input.dispatchMouseEvent", type="mouseReleased", x=edge, y=y, button="left", buttons=0, clickCount=1)
+    w = ed.js("({b0:window._dbgApp.tl().b0,cur:window._dbgApp.state().cur})")
+    wait_until(ed, "(r=>!r.hold&&r.pend===null&&Math.abs(r.t-r.nlm.sec)<0.02)(window._dbgApp.replay())", label="リプレイも着く")
+    ed.wait(0.4)
+    w2 = ed.js("({b0:window._dbgApp.tl().b0,cur:window._dbgApp.state().cur})")
+    t.eq(w2["b0"], w["b0"], "離した後も窓は動かない")
+    t.ok(abs(w2["cur"] - w["cur"]) < 1e-6 and w["b0"] < w["cur"] <= w["b0"] + span + 1e-6, f"位置は離した所（窓の中）: {w} → {w2}")
     t.no_errors()
 
 

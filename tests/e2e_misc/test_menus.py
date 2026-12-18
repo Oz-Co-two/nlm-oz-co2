@@ -11,7 +11,7 @@ from project_helpers import forget_errors   # noqa: E402（misc_helpers が読�
 
 HEADS = ["ファイル", "譜面作り", "確かめる", "審査", "環境設定", "ヘルプ"]
 ITEMS = {
-    "mFileMenu": ["new", "open", "|", "save", "saveas", "savecopy", "|", "addfolder"],
+    "mFileMenu": ["new", "open", "openbackup", "|", "save", "saveas", "savecopy", "|", "addfolder"],
     "mMapMenu": ["loadsong", "|", "analyze", "anaclips", "anamarkers", "|", "autolight", "|", "export"],
     "mCheckMenu": ["mapcheck", "mapcheckbl", "mapcheckam", "|", "rating"],
     "mReviewMenu": ["reviewload", "reviewpaste", "|", "reviewlist", "reviewexport"],
@@ -26,8 +26,9 @@ _SPY_JS = r"""(()=>{ const H=window.__help={calls:[]}; if(!window.__helpOrig) wi
   window.fetch=async (url,opt)=>{ const u=String(url), m=u.match(/__(help|update)\/(open\w*)/);
     if(!m) return of(url,opt);
     let body=null; try{ body=JSON.parse((opt&&opt.body)||'null'); }catch(_){}
-    if(m[1]==='update'){ H.calls.push({path:'update/'+m[2],body,res:{ok:true}}); return new Response('{"ok":true}',{headers:{'content-type':'application/json'}}); }
-    const r=await of(url,opt); const j=await r.clone().json(); H.calls.push({path:'help/'+m[2],body,res:j}); return r; };
+    const c={path:m[1]+'/'+m[2],body,res:null}; H.calls.push(c);   // 頼んだ順に並べる（答えは後から入れる＝答えが入れ替わって届いても並びは変わらない）
+    if(m[1]==='update'){ c.res={ok:true}; return new Response('{"ok":true}',{headers:{'content-type':'application/json'}}); }
+    const r=await of(url,opt); c.res=await r.clone().json(); return r; };
   return 1; })()"""
 
 
@@ -40,7 +41,7 @@ def _calls(ed):
 
 
 def _wait_calls(ed, n):
-    wait_until(ed, f"window.__help.calls.length>={n}", label=f"ヘルプの通信 {n} 回")
+    wait_until(ed, f"window.__help.calls.filter(c=>c.res).length>={n}", label=f"ヘルプの通信 {n} 回")
 
 
 def _move_to(ed, sel):

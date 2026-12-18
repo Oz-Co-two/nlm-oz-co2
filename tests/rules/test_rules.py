@@ -1,14 +1,22 @@
-"""決まりの確かめ（ブラウザを使わない・1秒ほど。tools/run_tests.py --changed ではいつも回る）。
+"""決まりの確かめ（ブラウザを使わない・数秒。tools/run_tests.py --changed ではいつも回る）。
 CLAUDE.md の「〜を足したら〜も足す」のうち機械で数えられる物と、2つの表が今のソースと合っているかを見る:
   tests/coverage_map.json  確かめる対象（ダイアログ・API・ショートカット・訳）→ それを確かめるテスト。理由があって足さない物の理由
   tests/select_map.json    変えたファイル → 回すテスト（tools/run_tests.py --changed）
+  公開の検査               作業中のファイルに PC の中の場所・ユーザー名・サーバーの場所・鍵などが無いか（tools/public_check.py）
+  同梱の訳                 lang/ja.json・en.json がアプリの決まりで読めて、キー・穴・英語の見直し・公開した版の表がそろう（tools/i18n/langcheck.py）
 落ちたら、メッセージの「直し方」のとおりに足りないテスト・表の行を足す。数えるのは「載っているか」だけで、
 載っているテストが本当にその事を確かめているかは見ない（表を書く時に中身を読んで決める）。"""
+import importlib.util
 import re
 
+import public_check as PC
 import rules_scan as R
 import test_select as TS
 
+
+_spec = importlib.util.spec_from_file_location("nlm_rules_langcheck", R.ROOT / "tools" / "i18n" / "langcheck.py")
+LC = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(LC)
 
 EXCUSES = {"todo": "後回し（テストを足すとよい）", "manual": "自動では確かめられない（手で確かめる）", "noNeed": "要らない"}
 
@@ -40,6 +48,9 @@ def test_shortcuts(t):
     handled, sheet, mkeys = R.handled_action_ids(), R.cheat_sheet_ids(), R.menu_key_ids()
     ja, en = R.lang("ja"), R.lang("en")
     probs, excused = [], []
+    ck = R.cm_key_ids()
+    probs += [f"{i}: ChroMapper モードの割り当て（js/input/cm-keys.js の CM_KEYS）に無い（NLM と同じキーでも書く）" for i in ids if i not in ck]
+    probs += [f"{i}: js/input/cm-keys.js の CM_KEYS にあるが、ACTIONS に無い" for i in sorted(ck - set(ids))]
     for i in ids:
         e = cm.get(i, {})
         for kind, ok, msg in (("hit", i in handled, f"{i}: キーの処理（hit(e,'{i}')）が js/ のどこにも無い"),
@@ -139,7 +150,7 @@ def test_exe_bundle(t):
             probs.append(f"{mod}（{rel}）が hiddenimports に無い")
         if not any(TS.path_match(d, rel) for d in datas):
             probs.append(f"{rel} が datas に無い")
-    _check(t, "exe の同梱", probs, "新しい .py を足したら nlm.spec の datas と hiddenimports に足す（足さないと exe だけ起動に失敗する。CLAUDE.md「MEDIA ライブラリ」）")
+    _check(t, "exe の同梱", probs, "新しい .py を足したら nlm.spec の datas と hiddenimports に足す（足さないと exe だけ起動に失敗する。CLAUDE.md「ビルドと配布」）")
 
 
 def test_menu_acts(t):
@@ -153,7 +164,7 @@ def test_menu_acts(t):
 
 
 def test_lang_keys(t):
-    '''訳: JS・HTML に文字で書いたキーが ja.json と en.json の両方にあり、2つのファイルのキーがそろっている'''
+    '''訳: JS・HTML に文字で書いたキーが ja.json と en.json の両方にある（2つのファイルのキーのそろいは test_langcheck）'''
     ja, en = R.lang("ja"), R.lang("en")
     used = R.i18n_keys()
     t.ok(len(used) >= 500, f"訳のキーを拾えた数が少なすぎます（{len(used)}）")
@@ -163,13 +174,21 @@ def test_lang_keys(t):
         for name, d in (("ja", ja), ("en", en)):
             if k not in d and k not in cm.get(f"{name}Missing", {}):
                 probs.append(f"{k}（{f}）が lang/{name}.json に無い")
-    probs += [f"{k} が ja.json にだけある" for k in sorted(set(ja) - set(en)) if k not in cm.get("jaOnly", {})]
-    probs += [f"{k} が en.json にだけある" for k in sorted(set(en) - set(ja)) if k not in cm.get("enOnly", {})]
-    for kind in ("jaOnly", "enOnly", "jaMissing", "enMissing"):
-        d = {"jaOnly": set(ja) - set(en), "enOnly": set(en) - set(ja),
-             "jaMissing": set(used) - set(ja), "enMissing": set(used) - set(en)}[kind]
+    for kind in ("jaMissing", "enMissing"):
+        d = {"jaMissing": set(used) - set(ja), "enMissing": set(used) - set(en)}[kind]
         probs += [f"tests/coverage_map.json の lang.{kind} の {k} は、もう当てはまらない（表から消す）" for k in cm.get(kind, {}) if k not in d]
-    _check(t, "訳のキー", probs, "新しい文言は日本語を直書きせず、lang/ja.json と lang/en.json の両方にキーを足す（CLAUDE.md「表示言語」）")
+    _check(t, "訳のキー", probs, "新しい文言は日本語を直書きせず、lang/ja.json と lang/en.json の両方にキーを足す（CLAUDE.md「メニューと表示言語」）")
+
+
+def test_langcheck(t):
+    '''同梱の訳（tools/i18n/langcheck.py と同じ）: アプリが読めて 1 つも捨てない・ja と en のキーがそろう・穴・m: 等のキーと文・英語の見直し・公開した版の表'''
+    bad, notes = LC.check()
+    for n in notes:
+        t.info(n)
+    _check(t, "同梱の訳（langcheck）", bad,
+           "一覧のとおり直す。日本語の文を直した・キーを足した時は、英語を確かめて（直して）から "
+           ".venv-build/Scripts/python.exe tools/i18n/langcheck.py --mark-checked <キー>（--review で一覧）。"
+           "公開した文を同じキーのまま直したら tools/lang_history.py も（docs/開発メモ/メニューと表示言語.md「訳の確かめの道具」）")
 
 
 def test_runtime_methods(t):
@@ -234,3 +253,28 @@ def test_select_map(t):
     _check(t, "回すテストの選び方の表", probs,
            "新しいファイルを足したら、tests/select_map.json の files に、そのファイルを変えた時に回すテストを足す"
            "（テストの無い文書・道具は run を空にして note に理由）。決まりの指す物を消した・名前を変えたら表も直す")
+
+
+def test_public_check(t):
+    '''公開の検査（tools/public_check.py --worktree と同じ）: 作業中のファイルに PC の中の場所・ユーザー名・サーバーの場所・鍵などが無い
+    （見るのは管理している物と、まだ足していない .gitignore に無い物。公開は git の管理している物が全部出る）'''
+    try:
+        res = PC.run(mode="worktree", compare=None)
+    except (PC.UsageError, OSError) as e:   # git が無い・リポジトリでない置き場で動かした等
+        t.skip(f"確かめていない: 公開の検査を流せません（{e}）")
+    if res.guard:
+        raise AssertionError(f"公開の検査: {res.guard}\n直し方: 利用者の言葉の一覧は公開してはいけない。git rm --cached で管理から外し、"
+                             ".gitignore に入っているか確かめる。詳しくは tools/README.md『公開の検査（public_check.py）』")
+    if res.words_state not in ("あり", "無し"):
+        t.info(f"利用者の言葉の一覧（{PC.WORDS_REL}）が {res.words_state}＝その言葉は確かめていない（PC から読む値と形だけで確かめた）")
+    t.info(f"公開の検査: 見たファイル {res.files}・許した {len(res.allowed)}・見るだけ {len(res.views)}"
+           f"・利用者の言葉の一覧 {res.words_state}（{res.secs:.1f} 秒）")
+    probs = []
+    for h in res.stops:
+        where = PC._where(h)
+        probs.append(res.mask(f"{PC._label(h.kind)}: {where}" + (f"  …{h.ctx}…" if h.where == "content" or h.group == "D" else "")))
+    _check(t, "公開の検査（作業中のファイル）", probs,
+           "本当に公開して困る物は消す（文書・コードを直す）。見かけの当たり（例の値・テストの偽の値）は tools/public_check_allow.json に"
+           "理由つきで足す（PC から読む値・利用者の言葉は許す一覧では消せない。PC の値がありふれた言葉で場所でない所に出るだけなら "
+           f"{PC.WORDS_REL} に「-その値」）。全部の一覧は .venv-build/Scripts/python.exe tools/public_check.py --worktree。"
+           "詳しくは tools/README.md『公開の検査（public_check.py）』")

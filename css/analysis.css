@@ -48,14 +48,46 @@
 @media (prefers-reduced-motion:reduce){ #anaMsg.run::before,#anaMsg.run .amBar i::after{animation:none;} #anaMsg.run::before{opacity:.6;} }
 
 /* テンポの推定の画面（#dirtyDlg の様式・文が長いので少し広く） */
-#dirtyDlg.anaTempo{max-width:600px;max-height:86vh;overflow-y:auto;}
+#dirtyDlg.anaTempo{max-width:600px;max-height:92vh;overflow-y:auto;}
 #dirtyDlg.anaTempo .atLine{margin:0 0 7px;line-height:1.55;white-space:pre-line;}
 #dirtyDlg.anaTempo .atHead{font-weight:700;margin-bottom:10px;}
 #dirtyDlg.anaTempo .atProp{font-weight:700;color:#bfe3ff;}
-#dirtyDlg.anaTempo .atNote{color:#a9adb8;font-size:12px;}
+#dirtyDlg.anaTempo .atNote{margin-bottom:4px;color:#a9adb8;font-size:12px;}
 #dirtyDlg.anaTempo .atWarn{color:#f0d79a;font-size:12.5px;}
 #dirtyDlg.anaTempo .atDrift{color:#a9adb8;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:normal;word-spacing:4px;}
-#dirtyDlg.anaTempo .ddBtns{margin-top:14px;}
+/* 無音追加の内わけの表（2026-12-17・song-analysis.js の leadBox）: ① 拍に合わせる分 ＋ ② さらに足す無音 ＝ 合計。数字は右に揃える。合計だけ大きく・提案の行と同じ色 */
+#dirtyDlg.anaTempo .atLead{margin:4px 0 12px;padding:8px 12px 9px;border:1px solid #4a5a86;border-radius:8px;background:#1f2129;}
+#dirtyDlg.anaTempo .atLead table{width:100%;border-collapse:collapse;}
+#dirtyDlg.anaTempo .atLead th{text-align:left;font-weight:400;padding:4px 10px 4px 0;vertical-align:middle;line-height:1.45;}
+#dirtyDlg.anaTempo .atLead td{padding:4px 0;vertical-align:middle;}
+#dirtyDlg.anaTempo .atLead td[data-c]{width:96px;padding-left:10px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+#dirtyDlg.anaTempo .atHd th{font-size:12px;color:#b4bac8;padding-bottom:5px;border-bottom:1px solid #373b48;}
+#dirtyDlg.anaTempo .atHd th:first-child{font-weight:700;color:#e8e8ee;font-size:13px;}
+#dirtyDlg.anaTempo .atHd th:not(:first-child){text-align:right;padding-right:0;padding-left:10px;white-space:nowrap;}
+#dirtyDlg.anaTempo .atNo{display:inline-block;width:20px;color:#8fb2ff;font-weight:700;}
+#dirtyDlg.anaTempo .atTag{margin-left:8px;padding:1px 7px;border-radius:8px;background:#343a4c;color:#b9c4de;font-size:11px;white-space:nowrap;}
+#dirtyDlg.anaTempo .atNear td{padding:0 0 4px 20px;color:#a9adb8;font-size:12px;line-height:1.5;}
+#dirtyDlg.anaTempo .atLead input{margin:0;}
+#dirtyDlg.anaTempo .atLeadChk{display:flex;align-items:center;width:fit-content;cursor:pointer;}
+#dirtyDlg.anaTempo .atLeadChk .atNo{flex:0 0 auto;}
+#dirtyDlg.anaTempo .atLeadChk input{margin-right:7px;width:14px;height:14px;flex:0 0 auto;}
+#dirtyDlg.anaTempo .atLead:not(.on) .atS2 td{color:#7d818c;}
+#dirtyDlg.anaTempo .atOpts td{padding:2px 0 8px 20px;}
+#dirtyDlg.anaTempo .atLeadOpts{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12.5px;color:#d6d6de;}
+#dirtyDlg.anaTempo .atLead:not(.on) .atLeadOpts,#dirtyDlg.anaTempo .atLead:not(.on) .atLeadNote{opacity:.5;}
+#dirtyDlg.anaTempo .atLeadCap{line-height:24px;color:#b4bac8;white-space:nowrap;}
+#dirtyDlg.anaTempo .atLeadLn{display:flex;align-items:center;gap:7px;min-height:24px;white-space:nowrap;}
+#dirtyDlg.anaTempo .atLeadOpt{display:flex;align-items:center;gap:6px;cursor:pointer;}
+#dirtyDlg.anaTempo .atLead:not(.on) .atLeadOpt{cursor:default;}
+#dirtyDlg.anaTempo .atLeadSec{width:52px;height:22px;box-sizing:border-box;padding:0 6px;background:#141418;border:1px solid #4a4a55;border-radius:5px;color:#eee;font:inherit;text-align:right;outline:none;}
+#dirtyDlg.anaTempo .atLeadSec:focus{border-color:var(--accent);}
+#dirtyDlg.anaTempo .atLeadSec.bad{border-color:#e2605b;}
+#dirtyDlg.anaTempo .atLeadNote{margin-top:4px;font-size:12px;line-height:1.5;color:#a9adb8;}
+#dirtyDlg.anaTempo .atLead .atWarn{margin-top:3px;line-height:1.5;}
+#dirtyDlg.anaTempo .atSum th,#dirtyDlg.anaTempo .atSum td{padding-top:8px;border-top:1px solid #6b7aa6;font-weight:700;font-size:14.5px;color:#bfe3ff;}
+#dirtyDlg.anaTempo .atSnd th,#dirtyDlg.anaTempo .atSnd td{padding-top:1px;color:#d6d6de;font-size:12.5px;}
+/* ボタンは、低い窓で中身を縦に送っている間も下に見せておく */
+#dirtyDlg.anaTempo .ddBtns{position:sticky;bottom:-16px;margin:12px -20px -16px;padding:10px 20px 16px;background:#26262b;border-top:1px solid #34343b;}
 #dirtyDlg.anaTempo button:disabled{opacity:.5;cursor:default;}
 
 /* 曲を取り込んだ時の「曲を解析しますか？」（#dirtyDlg の様式・2026-10-20） */
@@ -107,6 +139,7 @@
 #dirtyDlg.anaGuide .agHead{font-weight:700;margin-bottom:10px;}
 #dirtyDlg.anaGuide .agList{margin:0 0 10px;padding-left:22px;line-height:1.55;}
 #dirtyDlg.anaGuide .agList li{margin-bottom:6px;}
+#dirtyDlg.anaGuide .agFix{margin-top:2px;color:#a9adb8;font-size:12px;}
 #dirtyDlg.anaGuide .agFig{margin:0 0 12px;}
 #dirtyDlg.anaGuide .agFig img{display:block;max-width:100%;height:auto;border:1px solid #3d3d46;border-radius:6px;}
 #dirtyDlg.anaGuide .agFig figcaption{margin-top:4px;color:#a9adb8;font-size:12px;}

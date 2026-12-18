@@ -72,8 +72,9 @@ def center(ed, sel):
 
 
 def click_sel(ed, sel, **mods):
-    x, y = center(ed, sel)
-    ed.click(x, y, **mods)
+    center(ed, sel)   # 見える所までスクロールする
+    p = ed.still(f"[...document.querySelectorAll({json.dumps(sel)})].find(e=>e.checkVisibility())")
+    ed.click(p["x"], p["y"], **mods)
     ed.wait(0.1)
 
 

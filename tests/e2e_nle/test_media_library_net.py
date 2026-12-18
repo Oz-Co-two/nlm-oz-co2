@@ -404,6 +404,8 @@ def test_prefs_media_tab(t):
     click_sel(ed, "#settingsReset")
     _wait_reloaded(ed, "__mk")
     t.eq((ls(ed, "bsnm_libNetData"), ls(ed, "bsnm_rateParallel")), (None, None), "初期設定に戻すと消える（キーが無い＝初期値）")
+    wait_until(ed, "!!document.querySelector('#dirtyDlg[data-dlg=opMode]')", label="操作のモードをもう一度聞く")
+    ed.key("Escape")
     open_prefs(ed)
     prefs_tab(ed, "media")
     p = _on(ed)["prefs"]

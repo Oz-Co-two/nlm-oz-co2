@@ -1,0 +1,22 @@
+{
+  "_説明": "公開の検査（tools/public_check.py）で、見かけの当たりを理由つきで許す一覧。書き方は tools/README.md「公開の検査（public_check.py）」。許せるのは形で探す物（kind: ip・users・unc・key・drive・email）と置いてはいけないファイル（file・ignored）だけで、PC から読む値・利用者の言葉はここでは消せない。入れてよいのは、中身を読んで公開して困らないと言い切れる物だけ（少しでも迷う物は入れない）。path は git のパス（** と * が使える）、text は当たった字に含まれる字（省くと、そのファイルのその種類を全部許す）、why はなぜ公開してよいか。copies は他人の作った物の写し（形の検査をしない。PC から読む値・利用者の言葉・置いてはいけないファイル・鍵は見る）",
+  "copies": [
+    {"path": "replay-viewer/blreplay/**", "why": "BL のリプレイアプリ（BeatSaber-Web-Replays・MIT）と Font Awesome の組み立て済みの写し。手を入れない（tools/blreplay_fetch.py・THIRD_PARTY_NOTICES.txt の 2b・2c）。中の作者のアドレス・minify した字の a:/… 等は元の物のまま"},
+    {"path": "js/vendor/**", "why": "three.js r160（MIT）の写し（THIRD_PARTY_NOTICES.txt の 1）"},
+    {"path": "fonts/**", "why": "M PLUS Rounded 1c（SIL OFL 1.1）の字の写し（THIRD_PARTY_NOTICES.txt の 2）"}
+  ],
+  "allow": [
+    {"path": "README.md", "kind": "ip", "text": "192.168.0.10", "why": "NLM_ALLOWED_HOSTS の書き方の例（LAN の別の機械のアドレスの例。実在の機械ではない）"},
+    {"path": "README.en.md", "kind": "ip", "text": "192.168.0.10", "why": "NLM_ALLOWED_HOSTS の書き方の例（README.md と同じ）"},
+    {"path": "serve.py", "kind": "ip", "text": "192.168.0.10", "why": "NLM_ALLOWED_HOSTS の書き方の例を書いた注釈（README.md と同じ）"},
+    {"path": "tests/unit_py/test_serve_access.py", "kind": "ip", "text": "10.0.0.5", "why": "Host がローカル名でない要求を断るかを確かめるテストの値（実在の機械ではない）"},
+    {"path": "tests/unit_py/test_native_access.py", "kind": "unc", "text": "nas", "why": "パスの種類の見分け（_path_kind）を確かめるテストの偽のサーバー名 nas（実在の機械ではない）"},
+    {"path": "THIRD_PARTY_NOTICES.txt", "kind": "email", "why": "同梱の部品のライセンス文・著作権の表示にある作者のアドレス（元の文のまま載せる物）"},
+    {"path": "**", "kind": "drive", "text": "C:\\Program", "why": "Windows の標準のフォルダ（C:\\Program Files）"},
+    {"path": "**", "kind": "drive", "text": "C:\\Users\\YourName", "why": "利用者の名前の所を YourName にした場所の例"},
+    {"path": "CHANGELOG*.md", "kind": "drive", "text": "Z:\\", "why": "ネットワークのドライブの例（Z:）"},
+    {"path": "js/runtime/editor-app.js", "kind": "drive", "text": ":\\…\\CustomLevels", "why": "注釈の中の場所の例（途中を … で省いた形）"},
+    {"path": "native_paths.py", "kind": "drive", "text": "C:\\\\...", "why": "注釈の中のパスの形の例"},
+    {"path": "tests/**", "kind": "drive", "why": "テストの偽の場所（C:\\NLMTest\\…・C:\\x・D:\\Gone 等）と、許可の範囲の外を確かめる Windows の場所（C:\\Windows\\win.ini 等）。実在の利用者の場所ではない"}
+  ]
+}

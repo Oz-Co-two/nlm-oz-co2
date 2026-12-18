@@ -2,9 +2,9 @@
 #
 # 追加したライブラリフォルダ（CustomLevels 等）を config/library.json に記録し、次回の起動でも自動で読む（exe版）。
 # 以前は画面（JS）が File System Access API でフォルダを走査していたが、ハンドルはセッション限定で保存もできない
-# （CLAUDE.md「WebView2 / File System Access API の重大な制約」）ため、Python 側でネイティブのパスを使って走査する。
+# （docs/開発メモ/exe版とサーバーの守り.md「WebView2 / File System Access API の重大な制約」）ため、Python 側でネイティブのパスを使って走査する。
 #
-# 安全のための約束（CLAUDE.md「セキュリティの約束事」）:
+# 安全のための約束（docs/開発メモ/exe版とサーバーの守り.md「セキュリティの約束事」）:
 #  - 記録するフォルダは**ダイアログで選ばれた物だけ**（approve_dir は pywebview のフォルダ選択からだけ呼ぶ。JS から足す口は作らない）
 #  - JS から受け取るのは id（記録の識別子）と相対パス・ファイル名だけ。相対パスは .. ・ドライブ名・\・:・NUL を拒否し、
 #    実体を解決(realpath)した結果がライブラリの根の中であることを確かめる（ジャンクションで外へ出ない）

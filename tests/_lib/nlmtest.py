@@ -63,9 +63,12 @@ class Review(Exception):
 # GPUで描く時は省いても省かなくても差は測れない程度（2026-10-11）だが、ソフトウェア描画に戻った時のために残している。
 # テストは絵ではなく状態と画面座標（cellScreen 等＝カメラの行列）を見るので、行列さえ更新すれば足りる。画面の比較（visual）は撮影時に3Dビューを隠している
 LIGHT_RENDER_JS = """(()=>{ const r=window._dbg&&window._dbg.rt&&window._dbg.rt.renderer;
-  if(r&&!r.__testLight){ r.__testLight=true; r.render=(s,c)=>{ if(s&&s.matrixWorldAutoUpdate!==false) s.updateMatrixWorld();
+  if(r&&!r.__testLight){ r.__testLight=true; r.__render3d=r.render; r.render=(s,c)=>{ if(s&&s.matrixWorldAutoUpdate!==false) s.updateMatrixWorld();
     if(c&&!c.parent) c.updateMatrixWorld(); }; }
   return true; })()"""
+
+# 3Dの見た目（画素）を確かめるテストだけ、省いた描画を元へ戻す（edit_helpers.render_3d。開き直すとまた省く）
+RENDER_3D_JS = "(r=>{ if(r.__render3d){ r.render=r.__render3d; delete r.__render3d; } return true; })(window._dbg.rt.renderer)"
 
 # テストのページの描画ループの上限（毎秒）。何もしていない時の Edge のCPUが約4分の1になり、並列に回せる数が増える（tools/cdp.py の _fps_cap_js）。
 # 環境変数 NLM_TEST_FPS で変えられる（0=上限なし。上限のせいか切り分ける時）
@@ -110,8 +113,10 @@ class Ctx:
             self.cov.take(ed)   # 開き直すと記録が消えるので先に取り出す
         # 環境設定(bsnm_*)は一時のデータフォルダの config/settings.json にミラーされ、開き直すと読み戻される＝
         # localStorage を消すだけでは前のテストの設定が漏れる。初期値（settings.default.json）＋テストの既定（cdp.Editor.TEST_SETTINGS＝
-        # 曲を読み込んでも「曲を解析しますか？」を出さない）に書き直してから始める
+        # 曲を読み込んでも「曲を解析しますか？」を出さない）に書き直してから始める。
+        # 先に前のページの通信を止める: 設定の写しは変えた 0.4 秒後に保存する。書き直した後にそれが走ると、前のテストの設定（ChroMapper モードの分割など）が次へ漏れる（2026-12-17）
         try:
+            ed.js("window.fetch=()=>new Promise(()=>{}); true")
             ed.seed_settings()
         except Exception:
             pass
@@ -251,6 +256,9 @@ def run_group(group, opts):
                     status, msg = "fail", _clip(str(e) or traceback.format_exc(limit=2))
                 except Exception:
                     status, msg = "error", _clip(traceback.format_exc(limit=4))
+                if ctx._ed and ctx._ed.boot_retries:   # 混んでいた印として残す（アプリの失敗ではない・tests/README.md「ページの読み込み・素材の取得が通信の段階で失敗する」）
+                    ctx.info("起動の JS を読み込めず、開き直した: " + "・".join(ctx._ed.boot_retries))
+                    ctx._ed.boot_retries.clear()
                 r = dict(group=group, file=f.name, name=name, title=title, status=status, msg=msg,
                          secs=round(time.time() - t0, 2), info=list(ctx._infos))
                 if path:

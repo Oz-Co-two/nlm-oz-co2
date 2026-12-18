@@ -62,7 +62,13 @@ export function setReflStrength(v){ _reflScale=v; if(structReflMat) structReflMa
 let bloomfogRT=null, bloomfogRTb=null, structReflMat=null, blurMat=null, fsScene=null, fsCam=null, bfW=0, bfH=0;
 const BLOOMFOG_LAYER=2, BLOOMFOG_SCALE=0.5;
 let showNotes=true, showLights=true, showStructs=true;
-let jp={njs:16,rt:1,hjd:8,bpm:120};                       // ジャンプパラメータ
+let jp={njs:16,rt:1,hjd:8,bpm:120};                       // ジャンプパラメータ（bpm＝基準のBPM。飛来の計算だけに使う＝拍→秒には使わない）
+// テンポの表（基準のBPM＋テンポパート {beat,bpm} の拍の昇順。setData で本体から受け取る）。物・ライトの拍→秒はすべて b2s で求める
+//（本体の beatToTimeTM と同じ式＝PREVIEW の時計 playing?aTime():beatToTimeTM(cur) と同じ秒。基準のBPM一定で割るとテンポの変わる譜面でずれる）
+let tempo={bpm:120,parts:[]};
+function b2s(b){ let bb=0,bpm=tempo.bpm,tt=0;
+  for(const p of tempo.parts){ if(p.beat>=b) break; tt+=(p.beat-bb)*60/bpm; bb=p.beat; bpm=p.bpm; }
+  return tt+(b-bb)*60/bpm; }
 let objs=[];                                              // {kind,time,build,mesh,upd}
 let mapData=null, curSec=0;
 
@@ -179,6 +185,26 @@ const _luQ=new THREE.Quaternion(), _luAxis=new THREE.Vector3();   // ②updateLi
 export function markDirty(){ _dirty=true; }   // 外部からの明示的な再描画要求（必要時）
 let _renderCount=0;
 export function _dbgStats(){ return {renderCount:_renderCount, dirty:_dirty}; }   // 診断用（停止中スキップの検証）
+/** 診断用（開発用窓口 _dbgApp.pv4() が複製して返す）: 受け取ったテンポの表・物（種類・元の拍 b・終わりの拍 b1・秒・長さの秒）・ライトの出来事（種類・拍・秒）。値だけの新しい配列。
+ *  colors＝色（受け取った値・ノーツ／アークの共有の材質の今の色・レーザー色の線形RGB・最後に描いた時刻の赤青ライト（種類0・1）の色と器具の材質の色）。
+ *  renders／sets／colorSets＝描いた回数・setData（作り直し）と setColors（色だけ）の回数 */
+export function _dbgObjs(){
+  const L=[]; const add=(k,list)=>{ for(const e of list||[]) L.push({et:k,b:e.b,t:e.t}); };
+  for(const k in LE.by) add(+k,LE.by[k]);
+  add(5,LE.boost); add(8,LE.ringSpin); add(9,LE.ringZoom); add(12,LE.lspd[12]); add(13,LE.lspd[13]);
+  const lin=a=>a?a.slice():null, ev={}, fx={};
+  for(const et of [0,1]){ const list=LE.by[et]||[], i=lastIdx(list,curSec), c=eventColor(i>=0?list[i]:null,i>=0?list[i+1]:null,et);
+    ev[et]=c?{rgb:c.rgb.slice(),a:c.a}:null;
+    const f=(fixturesByType[et]||[])[0]; fx[et]=f?f.mat.color.toArray():null; }
+  const colors={noteRed:COL_RED, noteBlue:COL_BLUE,
+    mat:G?{red:G.matRed.color.getHex(), blue:G.matBlue.color.getHex(), emRed:G.matRed.emissive.getHex(), emBlue:G.matBlue.emissive.getHex(),
+      arcR:G.matArcR.color.getHex(), arcB:G.matArcB.color.getHex()}:null,
+    las:{red:lin(LAS_RED), blue:lin(LAS_BLUE), redB:lin(LAS_RED_B), blueB:lin(LAS_BLUE_B)},
+    curSec, boost:boostAt(curSec), ev, fx};
+  return {bpm:tempo.bpm, parts:tempo.parts.map(p=>({beat:p.beat,bpm:p.bpm})), njs:jp.njs, hjdBpm:jp.bpm,
+    objs:objs.map(o=>({kind:o.kind, chain:!!o.chain, b:o.b, b1:o.b1??null, time:o.time, durTime:o.durTime??null, len:o.len??null})),
+    lights:L, colors, renders:_renderCount, sets:_setDataN, colorSets:_setColorsN};
+}
 const OFF_COL=new THREE.Color().setRGB(0.196,0.196,0.302,THREE.LinearSRGBColorSpace); // 消灯時の薄紫（Laser.prefab OffColor）
 function laserMat(){ return new THREE.MeshBasicMaterial({color:0x000000,transparent:true,fog:false,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}); }   // 加算合成: 消灯(黒)＝何も足さない＝透明・点灯＝グロー加算
 const Z=z=>-z;
@@ -192,7 +218,7 @@ export function setEnvironment(name){
   if(!ENV_LIST.includes(name)) name='DefaultEnvironment';   // v3環境等は既定へフォールバック
   if(name===curEnvName && envLoaded) return;
   curEnvName=name; applyEnvParams(name);
-  if(mapData&&mapData.lights) parseLights(mapData.lights, mapData.bpm||120);   // ENV変更→リング/レーザーのチェーン再構築
+  if(mapData&&mapData.lights) parseLights(mapData.lights);   // ENV変更→リング/レーザーのチェーン再構築（テンポの表は最後の setData の物）
   loadEnvironment(name);
 }
 function buildStaticStage(){ applyEnvParams(curEnvName); loadEnvironment(curEnvName); }
@@ -385,22 +411,22 @@ function seedReset(s){ _seed=s>>>0||1; }
 // イベント: 各typeのソート済みリスト＋boost＋リング/レーザー速度
 let LE={by:{0:[],1:[],2:[],3:[],4:[]}, boost:[], ringSpin:[], ringZoom:[], lspd:{12:[],13:[]}};
 
-function parseLights(lights,bpm){
+function parseLights(lights){
   LE={by:{0:[],1:[],2:[],3:[],4:[]}, boost:[], ringSpin:[], ringZoom:[], lspd:{12:[],13:[]}};
-  const s2t=b=>b*60/bpm;
+  const s2t=b2s;   // 拍→秒はテンポの表で（ブースト・リング回転/ズーム・レーザー速度も）
   for(const e of (lights||[])){
     const et=e.et, val=e.i??e.value??0, f=(e.f!=null?e.f:(e._floatValue!=null?e._floatValue:1));
-    const t=s2t(e.beat!=null?e.beat:(e.b??0));
-    if(et===5){ LE.boost.push({t,on:val>0}); continue; }   // v2 boost（type5）
+    const b=e.beat!=null?e.beat:(e.b??0), t=s2t(b);   // b＝元の拍（開発用窓口 _dbgObjs の確かめ用）
+    if(et===5){ LE.boost.push({t,b,on:val>0}); continue; }   // v2 boost（type5）
     const cd=e.raw&&e.raw.customData&&e.raw.customData.color;   // クロマ色（実機Chroma仕様: raw.customData.color、0-1 float RGB）
-    const ev={t,val,f,color:cd?cd.slice(0,3):null};
+    const ev={t,b,val,f,color:cd?cd.slice(0,3):null};
     if(et>=0&&et<=4) LE.by[et].push(ev);
     else if(et===8) LE.ringSpin.push(ev);
     else if(et===9) LE.ringZoom.push(ev);
     else if(et===12||et===13) LE.lspd[et].push(ev);
   }
   // v3独立boost配列があれば（mapData.boostEvents）
-  if(mapData&&mapData.boostEvents) for(const b of mapData.boostEvents) LE.boost.push({t:s2t(b.b??b.beat),on:!!(b.o??b.on)});
+  if(mapData&&mapData.boostEvents) for(const b of mapData.boostEvents) LE.boost.push({t:s2t(b.b??b.beat),b:b.b??b.beat,on:!!(b.o??b.on)});
   for(const k in LE.by) LE.by[k].sort((a,b)=>a.t-b.t);
   LE.boost.sort((a,b)=>a.t-b.t); LE.ringSpin.sort((a,b)=>a.t-b.t); LE.ringZoom.sort((a,b)=>a.t-b.t);
   LE.lspd[12].sort((a,b)=>a.t-b.t); LE.lspd[13].sort((a,b)=>a.t-b.t);
@@ -544,14 +570,20 @@ function applyFixture(fx,c){
 }
 
 // ===================== 譜面差し替え =====================
+let _setDataN=0, _setColorsN=0;   // 診断用（_dbgObjs）: setData（物・ライトの作り直し）と setColors（色だけ）の呼ばれた回数
 export function setData(d){
-  mapData=d;
+  mapData=d; _setDataN++;
   applyColors(d);                            // ノーツ/レーザー色をエディタの設定値に合わせる
-  jp=computeJump(d.njs||16, d.bpm||120, d.njsOffset||0);   // NJS＋オフセットで飛来（接近速度/出現距離）を計算
-  parseLights(d.lights, d.bpm||120);
+  jp=computeJump(d.njs||16, d.bpm||120, d.njsOffset||0);   // NJS＋オフセットで飛来（接近速度/出現距離）を計算（基準のBPMのまま＝ゲーム・ArcViewer と同じ）
+  tempo={bpm:d.bpm||120, parts:(Array.isArray(d.tempoParts)?d.tempoParts:[]).map(p=>({beat:+p.beat,bpm:+p.bpm}))};   // 本体の tempoParts の写し（並びもそのまま）
+  parseLights(d.lights);
   rebuild(); _dirty=true;
 }
-// エディタの色（RED/BLUE=ノーツ, LRED/LBLUE=レーザー, _B=BOOST派生）をV2へ反映
+/** 色だけを入れ替える（物・ライトは作り直さない）。本体の色の選択画面のスウォッチ等は履歴を通らずに色を変える＝pv4Frame が色の指紋の違いで呼ぶ。
+ *  その場で入れ替わる: ノーツ・チェーン・アークの材質は全部 G の共有の材質（applyColors が色を書き換える）、ライトの器具の色は描くたびに
+ *  eventColor が LAS_* から求める（parseLights は色を控えない）。止まっている時も描き直すよう _dirty を立てる */
+export function setColors(d){ applyColors(d); _setColorsN++; _dirty=true; }
+// エディタの色（RED/BLUE=ノーツ, LRED/LBLUE=レーザー, _B=BOOST）をV2へ反映
 function applyColors(d){
   if(d.noteRed!=null){ COL_RED=d.noteRed>>>0; COL_BLUE=d.noteBlue>>>0;
     if(G){ G.matRed.color.setHex(COL_RED); G.matRed.emissive.setHex(COL_RED);
@@ -637,7 +669,7 @@ function rebuild(){
     grp.userData.box=box;
     root.add(grp);
     const isDot=raw.d===8;
-    objs.push({kind:'note', time:raw.beat*60/jp.bpm, grp,
+    objs.push({kind:'note', time:b2s(raw.beat), b:raw.beat, grp,
       x:wx,y:wy,startY,angle,flipY,flipStartX,isDot,
       upd(){ noteFrame(this); }});
   }
@@ -649,7 +681,7 @@ function rebuild(){
     const stack=startYStack({x:raw.x,y:raw.y},same.filter(o=>o._bomb||!o._bomb));
     const startY=stack*START_Y_SPACING+FLOOR_OFFSET+OBJ_LIFT;
     const m=new THREE.Mesh(g.bomb,g.matBomb); root.add(m);
-    objs.push({kind:'bomb', time:raw.beat*60/jp.bpm, grp:m, x:wx,y:wy,startY,
+    objs.push({kind:'bomb', time:b2s(raw.beat), b:raw.beat, grp:m, x:wx,y:wy,startY,
       upd(){ bombFrame(this); }});
   }
 
@@ -657,12 +689,12 @@ function rebuild(){
   for(const raw of W){
     const [wx,wy]=gridPos(raw.x, raw.y);
     const width=(raw.w||1)*LANE_W, height=Math.max(1,raw.h||1)*WALL_HSCALE;
-    const durTime=(raw.dur||0)*60/jp.bpm;
+    const t0=b2s(raw.beat), b1=raw.beat+(raw.dur||0), durTime=b2s(b1)-t0;   // 長さ＝終わりの秒−始めの秒（途中でテンポが変わっても秒で合う）
     const geo=new THREE.BoxGeometry(width,height,1); geo.userData={own:true};
     const m=new THREE.Mesh(geo,g.matWall); root.add(m);
     const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xff5577,transparent:true,opacity:0.5}));
     m.add(edges);
-    objs.push({kind:'wall', time:raw.beat*60/jp.bpm, grp:m,
+    objs.push({kind:'wall', time:t0, b:raw.beat, b1, grp:m,
       cx:GRID_X0+ (raw.x)*LANE_W + (width-LANE_W)/2, cyBase:(raw.y||0)*WALL_HSCALE, height, width, durTime,
       upd(){ wallFrame(this); }});
   }
@@ -678,7 +710,7 @@ function rebuild(){
     const { links }=chainLinkLayout(ch, hx, hy, tx, ty);
     const pushChainPart=(grp,beat,x,y,isDot,angle)=>{
       root.add(grp);
-      objs.push({kind:'note', time:beat*60/jp.bpm, grp, x,y,
+      objs.push({kind:'note', time:b2s(beat), b:beat, chain:true, grp, x,y,   // 頭・リンクとも各自の拍の秒
         startY:FLOOR_OFFSET+OBJ_LIFT, angle, flipY:0, flipStartX:x, isDot,
         upd(){ noteFrame(this); }});
     };
@@ -743,7 +775,7 @@ function rebuild(){
     const CO=2.5;
     const hcx=hx+hoff[0]*(a.mu??1)*CO, hcy=hy+hoff[1]*(a.mu??1)*CO;
     const tcx=tx-toff[0]*(a.tmu??1)*CO, tcy=ty-toff[1]*(a.tmu??1)*CO;
-    const durTime=(tb-b0)*60/jp.bpm;
+    const t0=b2s(b0), durTime=b2s(tb)-t0;                 // 秒の差（arcFrame は頭の秒から NJS の等速で動かす＝尾は尾の秒にカット面へ着く）
     const length=durTime*jp.njs*CHART_STRETCH;            // z長（生成時のNJS基準）×譜面ストレッチ
     const p0=new THREE.Vector3(hx,hy,0), p1=new THREE.Vector3(hcx,hcy,0);
     const p2=new THREE.Vector3(tcx,tcy,length), p3=new THREE.Vector3(tx,ty,length);
@@ -760,7 +792,7 @@ function rebuild(){
     // Zを反転してから格納（root配下は全部 threeZ=-unityZ で描く）
     const posAttr=geo.attributes.position; for(let i=0;i<posAttr.count;i++) posAttr.setZ(i,-posAttr.getZ(i)); posAttr.needsUpdate=true; geo.computeVertexNormals();
     const m=new THREE.Mesh(geo, a.c===0?g.matArcR:g.matArcB); m.userData.own=true; root.add(m);
-    objs.push({kind:'arc', time:b0*60/jp.bpm, grp:m,
+    objs.push({kind:'arc', time:t0, b:b0, b1:tb, durTime, len:length, grp:m,
       upd(){ arcFrame(this); }});
   }
 }

@@ -4,6 +4,7 @@
   #cpanel{position:fixed;z-index:120;background:#1a1a1c;border:1px solid #3a3a40;border-radius:11px;
     padding:9px;width:189px;box-shadow:0 10px 34px rgba(0,0,0,.65);user-select:none;font-size:11px;color:#d8d8dc;
     display:flex;flex-direction:column;gap:5px;}   /* 幅固定=ホイール列(148+7+16)＋padding＝全要素の右端を揃える（ヘルバ様指定 2026-07-13） */
+  #cpanel>*{flex-shrink:0;}   /* 画面に収まらず高さを絞った時（editor-app.js の ndColorEdit の place）は縮めずに中をスクロールする */
   #cpanel .cpMain{width:100%;}
   #cpanel .cpSide{display:flex;flex-direction:column;gap:5px;width:58px;flex:0 0 auto;}
   #cpanel .cpHdr{display:flex;align-items:center;justify-content:center;height:18px;opacity:.9;}
@@ -173,7 +174,22 @@
 
   .tbi svg{width:20px;height:20px;display:block;}
 
-  .tbpanel{position:absolute;top:36px;left:0;display:none;background:#202020;border:1px solid #2a2a2a;border-radius:8px;padding:6px;min-width:120px;box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:30;}
+  .tbpanel,#volPanel{position:absolute;top:36px;left:0;display:none;background:#202020;border:1px solid #2a2a2a;border-radius:8px;padding:6px;min-width:120px;box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:30;}
+  /* 個別の音量（右のフェーダーの上のボタン・2026-12-17・js/audio/volume-panel.js）: 様式はツールバーの一覧（.tbpanel）と同じ。縦のフェーダー（.vFader＝右のフェーダーと同じ見た目）を
+     横に並べ、上に数字・下に短い名前。枠の幅は本数で決まる（説明の行は幅に数えない＝contain で折り返させる）。位置は JS が入れる */
+  #volPanel{position:fixed;width:max-content;box-sizing:border-box;padding:10px 12px 9px;z-index:90;}
+  #volPanel .vpCols{display:flex;justify-content:center;gap:2px;}
+  #volPanel .vpCol{width:74px;display:flex;flex-direction:column;align-items:center;gap:5px;}
+  #volPanel .vpVal{font-size:11px;line-height:14px;color:#c5c5c5;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  #volPanel .vFader{height:150px;margin:0;}
+  #volPanel .vpName{font-size:11px;line-height:14px;color:#d6d6de;text-align:center;max-width:100%;overflow-wrap:anywhere;}
+  #volPanel .vpNote{contain:inline-size;margin-top:7px;padding-top:7px;border-top:1px solid #33333a;color:#8a8a92;font-size:11px;line-height:1.5;text-align:center;text-wrap:balance;word-break:auto-phrase;}
+  /* ボタンと分かる見た目（地の色・枠・影。利用者の要望 2026-12-18「ただのアイコンに見える」）。開いている間は紫（.on） */
+  #volPanelBtn{width:28px;height:24px;padding:2px;flex:0 0 auto;background:#2f2f35;border:1px solid #55555f;border-radius:6px;box-shadow:0 1px 2px #000a;cursor:pointer;color:#dcdce4;}
+  #volPanelBtn:hover{background:#3d3d46;border-color:#7a7a86;color:#fff;}
+  #volPanelBtn:active{transform:translateY(1px);box-shadow:none;}
+  #volPanelBtn.on{background:#3b2f6b;border-color:var(--accent);color:#fff;}
+  #volPanelBtn svg{width:17px;height:17px;}
 
   .tbpanel .row{margin:4px 4px 8px;}
 
@@ -226,3 +242,27 @@
 
   #settingsBox .setBtns button:disabled{opacity:.4;cursor:default;}
 
+/* 環境設定の「言語 / Language」の行（選び＋［言語パック…］）と言語パックの窓（js/i18n/langpack-dialog.js・#dirtyDlg の様式・2026-12-09） */
+#settingsBox #langSel, #settingsBox #beatLineSel, #settingsBox #zoomAtSel{flex:1;width:auto;min-width:0;}
+#settingsBox #langPackBtn{flex:none;white-space:nowrap;padding:4px 12px;}
+#dirtyDlg.langpack{min-width:560px;max-width:720px;}
+#dirtyDlg.langpack .lpTitle{font-size:16px;font-weight:800;margin-bottom:6px;}
+#dirtyDlg.langpack .lpLead{color:#c4c4cc;font-size:12px;line-height:1.6;margin-bottom:10px;}
+#dirtyDlg.langpack .lpEnv{color:#ffd27a;font-size:12px;margin-bottom:8px;}
+#dirtyDlg.langpack .lpListWrap{max-height:240px;overflow-y:auto;border:1px solid #3a3a42;border-radius:6px;margin-bottom:10px;}
+#dirtyDlg.langpack .lpList{width:100%;border-collapse:collapse;font-size:12px;}
+#dirtyDlg.langpack .lpList th{position:sticky;top:0;background:#2e2e35;color:#a9adb8;font-weight:700;text-align:left;padding:5px 8px;white-space:nowrap;}
+#dirtyDlg.langpack .lpList td{padding:5px 8px;border-top:1px solid #34343b;color:#d6d6de;vertical-align:top;user-select:text;}
+#dirtyDlg.langpack .lpList td.lpName,#dirtyDlg.langpack .lpList td.lpBy{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#dirtyDlg.langpack .lpList .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+#dirtyDlg.langpack .lpList tr.on td{background:#2a2f4a;}
+#dirtyDlg.langpack .lpList tr.on td.lpName{font-weight:700;color:#fff;}
+#dirtyDlg.langpack .lpBad{color:#ff9aa5;}
+#dirtyDlg.langpack .lpAsk{background:#22304a;border:1px solid #3d5a8c;border-radius:6px;padding:9px 11px;margin-bottom:10px;font-size:12.5px;line-height:1.6;}
+#dirtyDlg.langpack .lpAskRow{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap;}
+#dirtyDlg.langpack .lpAskRow .lpAskQ{margin-right:auto;}
+#dirtyDlg.langpack .lpMsg{min-height:1.4em;font-size:12px;color:#aef0cd;margin-bottom:8px;line-height:1.5;word-break:break-all;}
+#dirtyDlg.langpack .lpMsg.bad{color:#ff9aa5;}
+#dirtyDlg.langpack .lpMsg:empty{min-height:0;margin:0;}
+#dirtyDlg.langpack .lpBtns{justify-content:flex-start;}
+#dirtyDlg.langpack .lpSp{flex:1;}

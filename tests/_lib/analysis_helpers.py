@@ -99,8 +99,9 @@ def center_of(ed, sel):
 
 
 def click_sel(ed, sel):
-    x, y = center_of(ed, sel)
-    ed.click(x, y)
+    center_of(ed, sel)   # 見えている事を確かめる
+    p = ed.still(f"document.querySelector({json.dumps(sel)})")
+    ed.click(p["x"], p["y"])
     ed.wait(0.15)
 
 
@@ -143,7 +144,11 @@ def run_analysis(ed, choice="a", tempo=TEMPO, structure=STRUCT):
 
 def band_point(ed, beat, row="sec"):
     """帯の拍 beat の位置（ページ座標）。row='sec'＝セクションの段／'seg'＝細かい区切りの段"""
-    g = ed.js(f"window._dbgApp.anaScreen({beat})")
+    g = None
+    for _ in range(20):   # 帯が出た直後は、次の描画で下の段が詰め直されて動くことがある＝続けて 2 回同じ位置になるまで測る
+        p, g = g, ed.js(f"new Promise(r=>requestAnimationFrame(()=>r(window._dbgApp.anaScreen({beat}))))")
+        if p == g:
+            break
     return g["x"], g[row]
 
 
@@ -161,8 +166,7 @@ def menu_texts(ed):
 
 def menu_press(ed, texts):
     """開いているメニューの、文字が texts のどれかの項目を本物のクリックで押す"""
-    p = ed.js(f"""(()=>{{ const b=[...document.querySelectorAll('#ctxmenu > button')].find(b=>{json.dumps(list(texts), ensure_ascii=False)}.includes(b.textContent));
-      if(!b) return null; const r=b.getBoundingClientRect(); return {{x:r.left+r.width/2,y:r.top+r.height/2}}; }})()""")
+    p = ed.still(f"[...document.querySelectorAll('#ctxmenu > button')].find(b=>{json.dumps(list(texts), ensure_ascii=False)}.includes(b.textContent))")
     assert p, f"メニューに {texts} がありません: {menu_texts(ed)}"
     ed.move(p["x"], p["y"]); ed.wait(0.05)
     ed.click(p["x"], p["y"]); ed.wait(0.2)
@@ -244,7 +248,7 @@ def guide_on(ed):
 
 
 def wait_guide(ed):
-    wait_until(ed, f"!!document.querySelector('{GUIDE}')", label="解析が終わった時の案内")
+    wait_until(ed, f"(i=>!!i&&i.complete)(document.querySelector('{GUIDE} img'))", label="解析が終わった時の案内")   # 画像が読めると高さが変わり、ボタンの位置が動く
 
 
 def guide_dialog(ed):
@@ -278,6 +282,10 @@ def analysis_tour(ed, scan):
     scan(ed, "曲の解析 解析中")
     ana_go(ed, "t")
     wait_tempo_dialog(ed); scan(ed, "曲の解析 テンポの画面")
+    click_sel(ed, "#anaLeadOn"); scan(ed, "曲の解析 テンポの画面（さらに無音を足す）")
+    click_sel(ed, "#anaLeadOwn"); ed.key("a", ctrl=True); ed.call("Input.insertText", text="0"); ed.wait(0.2)
+    scan(ed, "曲の解析 テンポの画面（秒数がおかしい時）")
+    click_sel(ed, "#anaLeadOn")
     dialog_choose(ed, "none")
     wait_band(ed)
     # 解析が終わった時の「次にやること」の案内 →「次から出さない」→［Got it］（下の知らせ・溝の［Create clips］が光る）

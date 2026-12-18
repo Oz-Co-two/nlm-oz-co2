@@ -105,7 +105,7 @@ export function installReplayPane(D) {
     t: null, playing: false, base: null, hold: null, pend: null, timer: 0, hello: 0, wd: 0, holdPlay: null,
     stopEnd: null, stopSent: false, zoom: 1, endSec: null, diffNote: '', openErr: '', slow: false, flash: '', flashT: 0, checkAt: 0, keepRun: false,
     // 点を重ねる: marks＝オン／オフ・events＝開いているリプレイの出来事（null＝まだ・読めない）・evErr＝読めなかった種類・mkKey＝凡例の行の中身の印
-    marks: lsGet(MARKS_KEY) !== '0', events: null, evErr: '', evSeq: 0, mkKey: '', mkAt: 0 };
+    marks: lsGet(MARKS_KEY) !== '0', events: null, evErr: '', evSeq: 0, mkKey: '', mkAt: 0, sentAt: [] };
   const errText = code => ERR_JA[code] ? t('rp.err.' + code, ERR_JA[code]) : tf('rp.err.other', 'リプレイを扱えませんでした（{code}）', { code });
   const dispDiff = d => d === 'ExpertPlus' ? 'Expert+' : d;
   const exeApi = () => (window.pywebview && window.pywebview.api && typeof window.pywebview.api.replay_pick_folder === 'function') ? window.pywebview.api : null;
@@ -166,6 +166,7 @@ export function installReplayPane(D) {
   function fire() {   // 位置を送る（0.12 秒に1回まで・最後の位置は必ず送る）
     const sec = R.pend; R.pend = null;
     post({ cmd: 'seek', t: sec });
+    R.sentAt = [...R.sentAt.slice(-19), performance.now()];   // 送った時刻（開発用窓口で間隔を見る）
     R.hold = { t: sec, until: performance.now() + HOLD_MS };
     R.timer = setTimeout(() => { R.timer = 0; if (R.pend != null) fire(); }, SEEK_MS);
   }
@@ -544,7 +545,7 @@ export function installReplayPane(D) {
   function dbg() {
     return JSON.parse(JSON.stringify({ shown: R.shown, view: R.view, loading: R.loading, err: R.err, status: R.status,
       rows: (R.rows || []).map(r => ({ id: r.id, playable: r.playable, latest: r.latest })), cur: R.cur ? R.cur.id : null,
-      state: body.dataset.state || 'none', linked: R.linked, ready: R.ready, dur: R.dur, t: R.t, playing: R.playing, hold: !!R.hold, pend: R.pend,
+      state: body.dataset.state || 'none', linked: R.linked, ready: R.ready, dur: R.dur, t: R.t, playing: R.playing, hold: !!R.hold, pend: R.pend, sentAt: R.sentAt,
       stopEnd: R.stopEnd, zoom: R.zoom, sync: R.sync, origin: R.origin, src: R.frame ? R.frame.src : null,
       count: el.count.textContent, empty: el.empty.hidden ? '' : el.empty.textContent, note: el.note.hidden ? '' : el.note.innerText,
       sum: el.sum.hidden ? '' : el.sum.textContent, dirs: el.dirs.textContent, zoomText: el.zoom.hidden ? '' : el.zoom.textContent,

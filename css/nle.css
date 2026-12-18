@@ -67,7 +67,16 @@
 
    /* 1/16でも幅が変わらない4文字分 */
   /* 難易度バー: 5ボタン均等・ON=難易度色（Easy緑→Expert+赤）。▾=難易度間のデータ操作メニュー */
-  #diffTools{position:absolute;top:10px;right:8px;z-index:9;display:flex;gap:6px;align-items:stretch;height:24px;max-width:calc(100% - 250px);}
+  #diffTools{position:absolute;top:10px;left:242px;right:8px;z-index:9;display:flex;justify-content:flex-end;gap:6px;align-items:stretch;height:24px;container-type:inline-size;pointer-events:none;}
+  #diffTools>*{pointer-events:auto;}   /* 箱は左の見出しの隣から右端まで（中身は右寄せ）＝空いている所は下の物をそのまま押せる */
+  /* 幅が足りない時は、要る物（未保存のランプ・BPM・メトロノーム）を残して順に縮める・隠す（2026-12-17）。前は右へはみ出し、ランプ等が右の音量の列（#vmcol）に
+     重なる・画面の外へ出ていた。隠した物は INFO（環境・色は設定ノード）や広い窓で使える */
+  @container (max-width:750px){ #diffTools #sqEnvName,#diffTools #sqEnvBtn.noPv #sqEnvName{width:60px;} }
+  @container (max-width:705px){ #diffTools #jdInfo{display:none;} }
+  @container (max-width:590px){ #diffTools #bpmField .bfV{min-width:62px;} }
+  @container (max-width:530px){ #diffTools #setQuick{display:none;} }
+  @container (max-width:395px){ #diffTools #noteCols,#diffTools .mbSep{display:none;} }
+  @container (max-width:325px){ #diffTools #vmBpmBtn,#diffTools #swingLamp:not(.on){display:none;} }
 
    /* 難易度バー+BPM+メトロノーム/BPM測定。上端=NLEラベルのアイコン描画に一致 */
   #diffBar{display:none;flex:0 1 auto;min-width:0;height:24px;box-sizing:border-box;background:#2d2d2d;border:1px solid #1d1d1d;border-radius:8px;overflow:hidden;}

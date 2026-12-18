@@ -1,5 +1,5 @@
 """js/lighting/auto-light.js（generateAutoLights / envTypes）の単体テスト。
-期待値は CLAUDE.md「自動ライティング」節の約束（R10.Aの数に入る種別だけで1拍あたり1.2個以上・BACKは消さない・色はバニラのみ）から決める。"""
+期待値は docs/開発メモ/譜面チェック.md「自動ライティング」節の約束（R10.Aの数に入る種別だけで1拍あたり1.2個以上・BACKは消さない・色はバニラのみ）から決める。"""
 import json
 
 HEAD = """

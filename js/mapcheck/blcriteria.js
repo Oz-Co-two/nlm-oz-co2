@@ -307,11 +307,13 @@ function interactables(B) {
   for (const w of B.walls) if (middleWall(w)) out.push({ o: w, s: w.sec, e: w.sec + w.dsec });
   return out;
 }
+/** 最初の当たる物までの秒（R1.D.1）: これ未満は違反（最低）／これ未満は推奨未満。テンポの確認の画面の「② さらに無音を足す」も同じ値を使う */
+export const LEAD_MIN_SEC = 1.5, LEAD_REC_SEC = 2;
 function leadTime(B) {
   const it = interactables(B); if (!it.length) return [];
   const first = it.reduce((a, b) => b.s < a.s ? b : a), s = first.s;
-  if (s < 1.5) return [F(null, BL.FAIL, 'leadShort', { sec: round(s, 3) }, [ref(first.o)])];
-  if (s < 2) return [F(null, 'note', 'leadRec', { sec: round(s, 3) })];
+  if (s < LEAD_MIN_SEC) return [F(null, BL.FAIL, 'leadShort', { sec: round(s, 3) }, [ref(first.o)])];
+  if (s < LEAD_REC_SEC) return [F(null, 'note', 'leadRec', { sec: round(s, 3) })];
   return [];
 }
 function tailTime(B, { p }) {

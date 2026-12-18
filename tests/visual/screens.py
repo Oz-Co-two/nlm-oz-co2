@@ -351,6 +351,7 @@ SCENES = [
         Screen('snap_panel', 'スナップの一覧（ツールバー）', steps=[click('#tbSnapBtn')], leave=[click('#tbSnapBtn')]),
         Screen('dir_panel', 'ノーツの向きの一覧（ツールバー）', steps=[click('#tbModeNote')], leave=[click('#tbModeNote')]),
         Screen('env_panel', '環境（ステージ）の一覧', steps=[click('#sqEnvBtn')], leave=[click('#sqEnvBtn')]),
+        Screen('vol_panel', '個別の音量（右のフェーダーの上のボタン）: マスター・ミュージック・ノーツ音・メトロノームの縦のスライダーと、書き出す曲の音量は変わらない旨', steps=[click('#volPanelBtn')], leave=[click('#volPanelBtn')]),
         Screen('color_panel', 'ノーツ色のカラーパレット', steps=[click('#tbColSw')], leave=[key('Escape'), js("document.getElementById('cpanel')?.remove()")]),
         Screen('clip_menu', 'NLEのクリップの右クリックメニュー', steps=[rclick(nle_clip_point)],
                leave=[js("document.getElementById('ctxmenu').style.display='none'")]),
@@ -378,6 +379,9 @@ SCENES = [
     ], setup=[replay_setup]),
     Scene('環境設定', FIXTURE, [
         Screen('settings_app', '環境設定: アプリケーション設定', steps=[click('#mbSettings'), click('.mbMenu button[data-act=settings]', 0.6)]),
+        Screen('settings_app_view', '環境設定: アプリケーション設定（下へ送った所・直前ノーツ表示・床の拍の線・置いたら向きを反転）',
+               steps=[js("document.getElementById('auxPrevShow').closest('.row').scrollIntoView({block:'start'}); document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop-=8")],   # 行の境目に合わせる（途中だと端の行の文字が切れて崩れになる）
+               leave=[js("document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop=0")]),   # 一番上（操作モードの行）へ戻す
         Screen('settings_vol', '環境設定: 音量設定', steps=[click('#settingsBox .setTab[data-tab=vol]')]),
         Screen('settings_preview', '環境設定: Preview設定', steps=[click('#settingsBox .setTab[data-tab=preview]')]),
         Screen('settings_cam', '環境設定: カメラ設定', steps=[click('#settingsBox .setTab[data-tab=cam]')]),
@@ -386,6 +390,11 @@ SCENES = [
                steps=[mock_song_details, click('#settingsBox .setTab[data-tab=media]', 0.6),
                       until("window._dbgApp.libOnline().prefs.netState.includes('時点')", what='全曲データの状態')],
                mask=['#libPlayPath']),   # プレイ記録の既定の場所＝テストの一時のデータフォルダ（毎回違う）
+        Screen('settings_langpack', '環境設定: 言語パックの窓（［言語パック…］・同梱の日本語と English の一覧・インストール・フォルダ・ひな形のボタン）',
+               steps=[click('#settingsBox .setTab[data-tab=app]'), click('#langPackBtn', 0.5),
+                      until("!!(window._dbgApp.lang().dlg||{}).list", what='言語パックの一覧')],
+               leave=[key('Escape'), until("!document.querySelector('#dirtyDlg[data-dlg=langpack]')", what='閉じる')],
+               mask=['#dirtyDlg .lpN']),   # 訳した数／全部（訳のキーを足すたびに変わる）
     ]),
     Scene('譜面チェック', FIXTURE, [
         Screen('mapcheck', '譜面チェックのパネル（BS Map Check）',
@@ -492,11 +501,15 @@ SCENES.append(Scene('曲の解析', FIXTURE, [
     Screen('analysis_running', '曲の解析: 解析中（帯に進み具合と［やめる］・スペクトログラムは帯の下へ詰める）',
            steps=[analysis_mock_hold, click('#anaStartBtn'),
                   until("window._dbgApp.analysis().msg.includes('40%')", what='解析中の帯')]),
-    Screen('analysis_tempo', '曲の解析: テンポの推定の画面（提案・今の設定・2倍/半分・2番目の候補・段差・揺れ・裏拍と候補B・注意書き）',
+    Screen('analysis_tempo', '曲の解析: テンポの推定の画面（提案・今の設定・無音追加の内わけ・段差・揺れ・裏拍と候補B・注意書き・2倍/半分・2番目の候補）',
            steps=[js("window.__ana.go.t=true;true", name='テンポの続き'), until("!!document.querySelector('#dirtyDlg.anaTempo')", what='テンポの画面')]),
+    Screen('analysis_tempo_lead', '曲の解析: テンポの推定の画面の無音追加の内わけで「さらに無音を足す」を付けた所（自分で決める 5 秒・候補B・合計・譜面とずれる知らせ）',
+           steps=[click('#anaLeadOn'), js("(e=>{e.focus();e.value='5';e.dispatchEvent(new Event('input'));e.blur();return true})(document.getElementById('anaLeadOwn'))", name='自分で決める 5 秒'),
+                  until("document.querySelector('#dirtyDlg .atSum').textContent.includes('5422 ms')", what='足した後の値')]),
     Screen('analysis_band', '曲の解析: 解析の帯（上＝セクション「名前＋番号」・★＝サビの候補／下＝細かい区切り）',
            steps=[click('#dirtyDlg.anaTempo button[data-v=none]'),
-                  until("(a=>a.shown&&!a.running&&a.msg==='')(window._dbgApp.analysis())", what='解析の帯')]),
+                  # 解析の結果が入ったので未保存＝ランプが点くのは次の 4 秒ごとの判定。点くまで待つ（撮る時刻で写ったり写らなかったりした）
+                  until("(a=>a.shown&&!a.running&&a.msg==='')(window._dbgApp.analysis())&&window._dbgApp.dirty().lamp", what='解析の帯・未保存のランプ')]),
     Screen('analysis_menu', '曲の解析: 帯の右クリックのメニュー（名前の付け直し・クリップを作る・マーカーへ書き出す・テンポの推定結果・解析し直す・結果を消す）',
            steps=[rclick(analysis_band_rclick)], leave=[js("document.getElementById('ctxmenu').style.display='none'")]),
     Screen('analysis_stale', '曲の解析: 目盛りが変わった時の知らせ（BPM を変えた・帯は薄く）',
@@ -647,9 +660,113 @@ SCENES.append(Scene('未保存の確認', FIXTURE, [
                   click('#mFileBtn'), click('.mbMenu button[data-act=new]'), until("!!document.getElementById('dirtyDlg')", what='3択')],
            leave=[key('Escape')]),
 ]))
+
+
+def bak_mock(ed):
+    """控えの一覧・合計を決まった中身にする（日時・大きさが毎回同じ）"""
+    import backup_helpers   # tests/_lib（nlmtest が読み込み先に足している）
+    backup_helpers.bak_mock(ed)
+
+
+def bak_recover(ed):
+    import backup_helpers
+    backup_helpers.bak_recover(ed)
+
+
+def place_dialog(ed):
+    import backup_helpers
+    backup_helpers.place_dialog(ed)
+
+
+# 控えの行が見える所へ（行の境目に合わせる＝途中だと端の行の文字が切れて崩れになる）
+bak_row = js("document.getElementById('anaAskOn').closest('.row').scrollIntoView({block:'start'}); document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop-=8")
+
+
+SCENES.append(Scene('プロジェクトの控え', FIXTURE, [
+    Screen('backup_open', '「バックアップから開く…」（ファイルのメニュー。プロジェクトごとの一覧・日時・種類・曲名・大きさ）',
+           steps=[bak_mock, click('#mFileBtn'), click('.mbMenu button[data-act=openbackup]'), until("!!document.querySelector('.bkList tr.on')", what='控えの一覧')],
+           leave=[key('Escape')]),
+    Screen('backup_recover', '落ちた後の「バックアップから戻しますか」（起動の直後に出る・日時とプロジェクトと曲名・戻さなくても消えない旨）',
+           steps=[bak_recover, until("!!document.querySelector('#dirtyDlg[data-dlg=bakRecover]')", what='控えの問い合わせ')], leave=[key('Escape')]),
+    Screen('save_place', '置き場所の注意: 保存先が書き出した譜面のフォルダの中（別の場所に保存／このまま保存）',
+           steps=[place_dialog, until("!!document.querySelector('#dirtyDlg[data-dlg=savePlace]')", what='置き場所の注意')], leave=[key('Escape')]),
+    Screen('settings_backup_off', '環境設定: プロジェクトの控えで、自動の控えをオフにした時（戻せるのは最後に保存した所まで、の注意）',
+           steps=[bak_mock, click('#mbSettings'), click('.mbMenu button[data-act=settings]', 0.6), bak_row,
+                  js("(e=>{e.value='0';e.dispatchEvent(new Event('change'));})(document.getElementById('bakAuto'))"),
+                  until("document.getElementById('bakTotal').textContent.includes('128')", what='今の合計')],
+           leave=[js("(e=>{e.value='2';e.dispatchEvent(new Event('change'));localStorage.removeItem('bsnm_bakAuto');})(document.getElementById('bakAuto'))"), click('#settingsClose')]),
+    Screen('settings_backup', '環境設定: プロジェクトの控え（自動の控えの間隔・残す期間・今の合計・フォルダを開く）',
+           steps=[bak_mock, click('#mbSettings'), click('.mbMenu button[data-act=settings]', 0.6), bak_row,
+                  until("document.getElementById('bakTotal').textContent.includes('128')", what='今の合計')]),
+]))
+def cm_mode(ed):
+    import cm_helpers
+    cm_helpers.set_mode(ed, 'cm')
+
+
+def cm_ask(first):
+    def f(ed):
+        import cm_helpers
+        cm_helpers.op_ask(ed, first)
+    return f
+
+
+# 操作のモード（ChroMapper モード・2026-12-17）。既定の NLM オリジナルモードの画面は、ほかの場面が撮っている
+SCENES.append(Scene('ChroMapper モード', FIXTURE, [
+    Screen('op_ask', '起動の時の「どちらで操作しますか」（前からの人: 「入れました」・今までと同じ操作です）', steps=[cm_ask(False)], leave=[key('Escape')]),
+    Screen('op_ask_first', '起動の時の「どちらで操作しますか」（初めての人）', steps=[cm_ask(True)], leave=[key('Escape')]),
+    Screen('cm_notes', 'ChroMapper モードの早見表（標準操作・NOTES）。分割は 1/1', steps=[cm_mode]),
+    Screen('cm_del_tool', '消す道具の印（5）', steps=[key('5', at=(1100, 900))], leave=[key('5', at=(1100, 900))]),
+    Screen('cm_go_beat', '拍の数字を入れて移動（G）', steps=[key('g', at=(1100, 900)), until("!!document.querySelector('#dirtyDlg[data-dlg=goBeat]')", what='拍の入力')], leave=[key('Escape')]),
+    Screen('cm_lighting', 'ChroMapper モードの早見表（LIGHTING）', steps=[tab('main')], leave=[tab('main')]),
+    Screen('cm_settings_app', '環境設定の「操作モード」の行（ChroMapper モードを選んでいる）', steps=[click('#mbSettings'), click('.mbMenu button[data-act=settings]', 0.6)]),
+    Screen('cm_settings_keys', '環境設定: ショートカット編集（ChroMapper モードの割り当て・2 つ目のキー「…でも」）', steps=[click('#settingsBox .setTab[data-tab=keys]')]),
+    Screen('cm_settings_keys2', '環境設定: ショートカット編集（下へ送った所・3D ビューと NOTES の区分）',
+           steps=[js("document.querySelector('#keyEditBody kbd[data-act=mirrorTime]').scrollIntoView({block:'center'})")]),
+]))
 SCENES.append(Scene('カバー画像の補正', FIXTURE, [
     Screen('cover_fit_dialog', 'カバー画像の補正の確認（400×300 の横長の画像 → 譜面チェックの「🖼 カバー画像を補正…」。中央を切り抜く・見本）',
            steps=[tab('nle', 1.5), cover_pick_wide, click('#iMapCheck'), until("!!document.querySelector('#mcPanel .mcSum')", what='譜面チェックの結果'),
                   click('#mcPanel .mcFix[data-fix=cover]'), until("!!document.getElementById('dirtyDlg')", what='補正の確認')],
            leave=[key('Escape')]),
 ]))
+
+
+def asset_setup(ed):
+    """MEDIA のアセットに見本（tests/_lib/asset_helpers.py・9個）を出し、カタログの「アセット」を選ぶ"""
+    import asset_helpers as A
+    A.asset_load(ed, A.asset_samples())
+    ed.js("document.querySelectorAll('#libList .libCat')[1].click();true")
+    ed.wait(0.4)
+
+
+def asset_drop_ghost(ed):
+    """アセットを、埋まっているレーン（Notes 3 の拍4）の上へ持っていく＝一番上に新しいレーンを足して入る"""
+    import asset_helpers as A
+    A.asset_hold(ed, '交互の縦振り', 4, 'n', 0)
+
+
+def asset_drop_release(ed):
+    import asset_helpers as A
+    A.asset_release(ed)
+
+
+def asset_none(ed):
+    import asset_helpers as A
+    A.asset_load(ed, [])
+
+
+SCENES.append(Scene('アセット', FIXTURE, [
+    Screen('asset_grid', 'アセット: 一覧（小さな絵・名前は2行まで・個数と長さ・ノーツは紫／ライトは黄色の枠）'),
+    Screen('asset_drop', 'アセット: NLE へ持っていった時の置く前の絵（埋まっているレーンの上＝「＋ 新しいレーン」）', steps=[asset_drop_ghost], leave=[asset_drop_release]),
+    Screen('asset_menu', 'アセット: カタログの右クリック（フォルダを開く・読み直す）', steps=[rclick('#libList .libCat:nth-child(2)')], leave=[click('#libHeadGap', 0.2)]),
+    Screen('asset_delete', 'アセット: 削除の確認（既定は［キャンセル］）', steps=[rclick('#libGrid .libItem.clip'), click('#ctxmenu button:last-child', 0.4), until("!!document.getElementById('dirtyDlg')", what='削除の確認')],
+           leave=[key('Escape')]),
+    Screen('asset_detail', 'アセット: 詳細表示（小さな絵・種類・個数・長さ）', steps=[click('#libViewSeg button[data-view=detail]', 0.5)]),
+    Screen('asset_hidden', 'アセット: フィルターの条件で隠れている時の案内と［条件を解除する］（★5以上）',
+           steps=[click('#libViewSeg button[data-view=grid]', 0.3), click('#libFiltBtn', 0.4),
+                  js("(i=>{ i.value='5'; i.dispatchEvent(new Event('input')); return 1; })(document.querySelector('#libFiltPanel .lfRow[data-k=stars] .lfLo'))", 0.4, name='★の下限に5'),
+                  click('#libFiltPanel .lfClose', 0.3), until("window._dbgApp.assets().empty.includes('隠れています')", what='隠れている時の案内')],
+           leave=[click('#libEmpty .leBtn', 0.3)]),
+    Screen('asset_empty', 'アセット: 1つも無い時の案内（入れ方・使い方・もらった物の入れ方）', steps=[asset_none, until("window._dbgApp.assets().empty.includes('まだありません')", what='0個の案内')]),
+], setup=[asset_setup]))

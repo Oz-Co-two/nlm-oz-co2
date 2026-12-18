@@ -9,7 +9,7 @@ import json
 
 from e2e_helpers import wait_until, counts, switch_diff, RICH
 from nle_helpers import (open_nle, clips, total, menu, clip_xy, nle, nle_mouse, scr, lane_y, undo, take_errors,
-                         lib_items, lib_item_xy, drag_media, asset_dir, clear_assets)
+                         lib_items, lib_item_xy, drag_media, asset_dir, clear_assets, delete_asset)
 
 _FAKE_LIB_JS = r"""(async()=>{
   const base='tools/fixtures/rich_map/', names=['Info.dat','HardStandard.dat','ExpertStandard.dat'];
@@ -131,6 +131,8 @@ def test_asset_save_from_clip(t):
     t.eq(files, sorted([nc["label"] + ".nlmclip", nc["label"] + " (2).nlmclip"]), "同じ名前は連番を付けて別のファイルにする")
     data2 = json.loads((adir / (nc["label"] + " (2).nlmclip")).read_text(encoding="utf-8"))
     t.eq((data2["type"], len(data2["content"]["lights"])), ("light", 3), "ライトのクリップは light として保存")
+    t.eq(sorted(lib_items(ed)), sorted([nc["label"], nc["label"] + " (2)"]), "一覧の名前にも番号が付く（見分けられる。知らせの文と同じ名前）")
+    t.ok(nc["label"] + " (2)" in ed.js("document.getElementById('errToast').textContent"), "知らせの文の名前")
     t.no_errors()
 
 
@@ -186,7 +188,7 @@ def test_asset_rename_and_delete(t):
     wait_until(ed, "(e=>e.length===1&&!e[0].dataset.before&&e[0].querySelector('.libName').textContent==='サビの光')([...document.querySelectorAll('#libGrid .libItem')])",
                label="改名後の読み直し")   # 改名後にアセットの一覧を読み直す（表示の名前は応答の前に先に変わる）
     t.eq(lib_items(ed), ["サビの光"], "MEDIAの表示")
-    menu(ed, *lib_item_xy(ed, "サビの光"), "クリップを削除")
+    delete_asset(ed, "サビの光")   # 確認の画面の中身・［キャンセル］は test_media_assets.py
     wait_until(ed, "document.querySelectorAll('#libGrid .libItem').length===0", label="削除")
     t.eq(list(adir.glob("*.nlmclip")), [], "ファイルが消える")
     t.eq(len(clips(ed)), 2, "NLEのクリップはそのまま")

@@ -3,11 +3,8 @@
 import json
 
 from e2e_helpers import counts, diff_counts_from_project, dirty, hover_3d, open_fixture, place_at, project, wait_until, state, RICH
-from project_helpers import (dialog_buttons, dialog_click, dialog_open, fake, file_menu, forget_errors, install_fake_fs, queue_open,
-                             set_flag, strip_saved_at, toast, wait_dialog)
-
-IDB_GET = """new Promise(res=>{const r=indexedDB.open('nodemapper',1);r.onerror=()=>res(null);
-  r.onsuccess=()=>{const q=r.result.transaction('kv').objectStore('kv').get(%s);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null);};})"""
+from project_helpers import (backup_items, backups_clear, dialog_buttons, dialog_click, dialog_open, fake, file_menu, forget_errors, install_fake_fs, queue_open,
+                             set_flag, strip_saved_at, toast, wait_dialog, wait_for)
 
 
 def _setup(t, fx='basic'):
@@ -51,8 +48,9 @@ def test_save_ctrl_s_first(t):
 
 
 def test_save_second_overwrites_and_backup(t):
-    '''2回目のCtrl+Sはピッカーを出さず同じ保存先へ上書きし、上書き前の内容がバックアップ(IndexedDB bak1)に残る'''
+    '''2回目のCtrl+Sはピッカーを出さず同じ保存先へ上書きし、保存した中身がどちらも控えに残る（上書きする前の中身＝1回目の保存の控え）'''
     ed = _setup(t)
+    backups_clear(ed)
     _dirty_edit(ed, 1, 1)
     _ctrl_s(ed)
     _wait_writes(ed, 1)
@@ -65,9 +63,8 @@ def test_save_second_overwrites_and_backup(t):
     t.eq([w['name'] for w in f['writes']], ['a.nlmf', 'a.nlmf'], '同じ保存先へ2回書く')
     second = f['writes'][1]['text']
     t.eq(diff_counts_from_project(strip_saved_at(second))['HardStandard.dat']['notes'], 10, '2回目の中身は編集が足されている')
-    bak = ed.js(IDB_GET % json.dumps('projBak1:a.nlmf'))
-    t.ok(bak is not None, 'バックアップ(bak1)が作られている')
-    t.eq(bak['text'], first, 'bak1 = 上書き前（1回目）の内容')
+    wait_for(ed, lambda: len(backup_items(ed)) == 2, '控えが 2 つ')
+    t.eq(backup_items(ed), [('a.nlmf', 'save', json.loads(second)), ('a.nlmf', 'save', json.loads(first))], '控え = 2回目と1回目に保存した中身')
     t.no_errors()
 
 
@@ -471,4 +468,100 @@ def test_new_resets_history(t):
     ed.key('z', ctrl=True)
     ed.wait(0.3)
     t.eq(counts(ed)['notes'], 0, 'Undoしても空のまま')
+    t.no_errors()
+
+
+# ---- クリップが無くても保存できる（2026-12-13・利用者の決定。以前は今の難易度のクリップが無いと「保存対象がありません」で止めていた） ----
+def _no_clips(pj):
+    return all(not st.get('sections') for st in pj.get('difficulties', {}).values())
+
+
+def test_save_without_clips_roundtrip(t):
+    '''クリップが1つも無くても保存できる: 新規 → 曲を取り込み・解析しただけ（ノーツ・クリップ無し）→ 新規の「保存して続行」で保存できる
+    （以前は「保存対象がありません」で止まり、新規にも進めなかった）。開き直すとクリップは無いまま（余計なクリップを作らない）・解析が戻り・
+    未保存でない。コピーを保存・Ctrl+S（開いたファイルへ上書き）も同じ中身'''
+    from analysis_helpers import TEMPO_SAME, ana_mock, click_sel, load_song_media
+    ed = _setup(t)
+    file_menu(ed, 'new')
+    wait_until(ed, "window._dbgApp.state().counts.notes===0&&!window._dbgApp.nle().music.audio", label='新規')
+    t.eq(load_song_media(ed), True, '曲を取り込んだ')
+    wait_until(ed, "window._dbgApp.analysis().startBtn", label='［曲を解析］が出る')
+    ana_mock(ed, tempo=TEMPO_SAME)   # 解析（テンポ＝今と同じ・構成）の応答は偽物
+    click_sel(ed, '#anaStartBtn')
+    wait_until(ed, "(a=>a&&a.shown&&!a.running)(window._dbgApp.analysis())", label='解析が届く')
+    pj = project(ed)
+    t.ok(_no_clips(pj), f"クリップは1つも無い: {[(k, len(st.get('sections') or [])) for k, st in pj['difficulties'].items()]}")
+    t.eq(counts(ed)['notes'], 0, 'ノーツも無い')
+    t.ok(pj.get('analysis'), '解析はある')
+    wait_until(ed, "window._dbgApp.dirty().lamp===true", label='未保存')
+    # 新規 →「保存して続行」（保存先を選ぶ）
+    file_menu(ed, 'new')
+    wait_dialog(ed)
+    dialog_click(ed, 0)
+    wait_until(ed, "__fake.writes.length===1&&!window._dbgApp.analysis().shown", label='保存してから新規')
+    t.ok('保存対象' not in toast(ed), f'止めない: {toast(ed)}')
+    f = fake(ed)
+    t.eq((len(f['saveCalls']), f['writes'][0]['name']), (1, 'a.nlmf'), '保存先を選んで書いた')
+    text = f['writes'][0]['text']
+    saved = strip_saved_at(text)
+    t.eq(saved, pj, '書かれた中身＝保存する前の内容')
+    t.eq(saved['graph']['song']['name'], 'song2.wav', '曲')
+    # 開き直す
+    queue_open(ed, 'noclips.nlmf', text)
+    hover_3d(ed)
+    ed.key('o', ctrl=True)
+    # 開き終わり（保存した時の基準を取り直した後の知らせ・ブラウザ版は exe の口を待つので数秒かかる）
+    wait_until(ed, "document.getElementById('errToast').textContent.includes('noclips.nlmf')", label='開き直す')
+    wait_until(ed, "window._dbgApp.analysis().shown", label='解析の帯')
+    wait_until(ed, "window._dbgApp.dirty().lamp===false", timeout=5, label='開いた後は未保存でない')
+    pj2 = project(ed)
+    t.ok(_no_clips(pj2), '開き直してもクリップは無いまま（余計なクリップを作らない）')
+    t.eq(_norm(pj2), _norm(saved), '開いた後の保存内容＝保存した内容（クリップの有無に関係なく前から違う所＝_norm の3つを除く）')
+    t.ok(saved['info'].items() <= pj2['info'].items(), f"曲情報は保存した値のまま（INFO の項目が足されるだけ）: {pj2['info']}")
+    ed.wait(0.6)
+    t.eq((dirty(ed)['lamp'], dirty(ed)['same']), (False, True), '少し待っても未保存にならない（保存した時と同じ中身）')
+    # コピーを保存・Ctrl+S（開いたファイルへ上書き）
+    file_menu(ed, 'savecopy')
+    wait_until(ed, "__fake.writes.length===2", label='コピーを保存')
+    _ctrl_s(ed)
+    wait_until(ed, "__fake.writes.length===3", label='上書き保存')
+    f = fake(ed)
+    t.eq([w['name'] for w in f['writes']], ['a.nlmf', 'b.nlmf', 'noclips.nlmf'], 'コピーは選んだ先・Ctrl+S は開いたファイルへ')
+    t.eq(len(f['saveCalls']), 2, 'Ctrl+S では保存先を選ばない')
+    for w in f['writes'][1:]:
+        t.eq(strip_saved_at(w['text']), pj2, f"{w['name']}: 開いた後の内容のまま")
+    # もう一度開き直しても同じ（保存→開き直し→保存が回る）
+    queue_open(ed, 'noclips2.nlmf', f['writes'][2]['text'])
+    hover_3d(ed)
+    ed.key('o', ctrl=True)
+    wait_until(ed, "document.getElementById('errToast').textContent.includes('noclips2.nlmf')", label='もう一度開く')
+    wait_until(ed, "window._dbgApp.analysis().shown&&window._dbgApp.dirty().lamp===false", label='解析の帯')
+    t.eq(project(ed), pj2, 'もう一度開いた後も同じ中身')
+    t.no_errors()
+
+
+def _norm(pj):
+    """保存→開き直しで、クリップの有無に関係なく前から変わる所を除く: INFO の画面の表示位置（infoGraph.cam＝開く時は使わない）・配線の並び
+    （開く時に relinkDiffEdges がノーツ・ライトの配線を後ろへ付け直す）・曲情報（開く時に INFO の項目が足される。値は別に比べる）"""
+    pj = json.loads(json.dumps(pj))
+    pj.get('infoGraph', {}).pop('cam', None)
+    pj['graph']['edges'] = sorted(pj['graph']['edges'], key=lambda e: json.dumps(e, sort_keys=True))
+    pj.pop('info', None)
+    return pj
+
+
+def test_open_failed_then_save_asks_destination(t):
+    '''開くのに失敗した（中身が途中で読めない .nlmf）後の Ctrl+S は、開こうとしたファイルへ書かず保存先を選ばせる（2026-12-13。クリップが無くても保存できるように
+    した時に、以前の「保存対象がありません」が偶然防いでいた「途中まで読んだ中身で開いたファイルを上書きする」を、保存先を外して防ぐ）'''
+    ed = _setup(t)
+    queue_open(ed, 'broken2.nlmf', json.dumps({'format': 'nlmf', 'version': 2, 'difficulties': {'hardstandard': 'x'}}))
+    hover_3d(ed)
+    ed.key('o', ctrl=True)
+    wait_until(ed, "document.getElementById('errToast').textContent.includes('読込失敗')", label='読込失敗の表示')
+    forget_errors(ed, '読込失敗')
+    _ctrl_s(ed)
+    wait_until(ed, "__fake.writes.length>=1", label='保存')
+    f = fake(ed)
+    t.eq(len(f['saveCalls']), 1, '保存先を選ばせる')
+    t.eq([w['name'] for w in f['writes']], ['a.nlmf'], '開こうとしたファイル（broken2.nlmf）へは書かない')
     t.no_errors()

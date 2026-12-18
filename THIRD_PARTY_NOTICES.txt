@@ -7,7 +7,7 @@ NLM は、以下の第三者の部品・移植元プロジェクトを同梱・�
 各項に説明と、その部品のライセンス全文（元のライセンスのファイルの写し）を載せています。
 Apache License 2.0 と GNU LGPL 2.1 の全文は、何度も出てくるので最後の付録にまとめました。
 
-第3部の部品の版は、v2.2.0-oz の配布用に 2026-11-22 にビルドした exe 版の中身で確かめたものです。
+第3部の部品の版は、2026-12-17 にビルドした exe 版（v2.3.0-oz）の中身で確かめたものです。
 exe 版では、多くの部品の元のライセンスのファイルが _internal フォルダの
 <部品名>-<版>.dist-info/ にも入っています。
 
@@ -37,14 +37,14 @@ The source code of the LGPL components is attached to each GitHub release from v
 第3部 exe 版（配布 zip）だけに入っている部品（_internal フォルダ）
   3.  pywebview 6.2.1（アプリの窓）                                  BSD-3-Clause
       - pywebview 付属の JavaScript（domJSON 0.1.2・Native Promise Only 0.8.1・Symbol-ES6 0.1.2）  MIT
-      - bottle 0.13.4                                                MIT
+      - bottle 0.13.5                                                MIT
       - proxy_tools 0.1.0                                            MIT（中身は Werkzeug 由来・BSD-3-Clause）
       - Microsoft WebView2 SDK 1.0.3856.49（Microsoft.Web.WebView2.*.dll・WebView2Loader.dll）
                                                                      BSD-3-Clause 型（Microsoft）
   4.  pythonnet 3.2.1（Python.Runtime.dll）                          MIT
   5.  clr_loader 0.3.1（ClrLoader.dll）                              MIT
-  6.  Python 3.14.10 の実行環境（python314.dll・標準ライブラリ）        PSF-2.0
-      - Python に組み込まれた部品: OpenSSL 3.5.9（Apache-2.0）・libffi（MIT）・bzip2・zlib・expat・
+  6.  Python 3.14.11 の実行環境（python314.dll・標準ライブラリ）        PSF-2.0
+      - Python に組み込まれた部品: OpenSSL 3.5.10（Apache-2.0）・libffi（MIT）・bzip2・zlib・expat・
         libmpdec・Zstandard・mimalloc・Unicode Character Database ほか
       - Microsoft Visual C++ ランタイム（VCRUNTIME140.dll・MSVCP140.dll・VCOMP140.DLL ほか）
   7.  PyInstaller 6.22.3（exe の起動部分・実行時フック・一部のモジュール）
@@ -103,6 +103,8 @@ GPLv3はコピーレフトライセンスのため、この部分（コード・
 あります。実装（アルゴリズム）は独自のコードで、ChroMapperのソースコードを
 直接コピー・翻訳した形跡はありませんが、機能仕様の参考にしたと見られるため
 記録として残します。
+「ChroMapper モード」（js/input/）は、ChroMapper の初めのキーの割り当てと操作に
+合わせた物です。独自のコードで、ChroMapper のソースコードは写していません。
 
 ---------------------------------------------------------------------
 0c. BS Map Check / bsmap（譜面チェック機能の移植元）
@@ -324,7 +326,9 @@ beatsaver-viewer から分かれた物）の組み立て済みの物を、ほぼ
 素材の一覧は GitHub のコミット cb3e9b81776d41cfdc25fa410ce4fdd9811662ed のものです
 （写した日・ファイルごとの SHA-256 は replay-viewer/blreplay/MANIFEST.json、
 出典と変えた所は replay-viewer/blreplay/SOURCE.md）。変えたのは、サーバーの頭からの
-場所 2 つをページからの場所にした所と、Font Awesome の CSS を同梱の物から読む所だけです。
+場所 2 つをページからの場所にした所と、Font Awesome の CSS を同梱の物から読む所と、
+A-Frame の点検の道具（inspector・版を固定していない CDN からスクリプトを読む）の属性を
+消した所だけです。
 窓どうしの伝言とホイールのズームは NLM のコード（replay-viewer/bridge.js・GPLv3）で、
 写した物には手を入れていません。
 
@@ -564,7 +568,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-  ---- bottle 0.13.4  (bottle-0.13.4.dist-info/licenses/LICENSE)  https://bottlepy.org/ ----
+  ---- bottle 0.13.5  (bottle-0.13.5.dist-info/licenses/LICENSE)  https://bottlepy.org/ ----
 
 Copyright (c) 2009-2024, Marcel Hellkamp.
 
@@ -749,13 +753,13 @@ SOFTWARE.
 
 
 ---------------------------------------------------------------------
-6. Python 3.14.10 の実行環境（python314.dll・python3.dll・*.pyd・base_library.zip ほか）
+6. Python 3.14.11 の実行環境（python314.dll・python3.dll・*.pyd・base_library.zip ほか）
    https://www.python.org/
    https://docs.python.org/3.14/license.html
 ---------------------------------------------------------------------
-exe 版には Python 3.14.10（Windows 版）の実行環境と標準ライブラリが入っています。
+exe 版には Python 3.14.11（Windows 版）の実行環境と標準ライブラリが入っています。
 Python に組み込まれた部品のうち、exe 版に入っている主な物:
-  OpenSSL 3.5.9（libssl-3.dll・libcrypto-3.dll。Apache-2.0）・libffi（libffi-8.dll。MIT）・
+  OpenSSL 3.5.10（libssl-3.dll・libcrypto-3.dll。Apache-2.0）・libffi（libffi-8.dll。MIT）・
   bzip2（_bz2.pyd）・xz/liblzma（_lzma.pyd。0BSD）・Zstandard（_zstd.pyd）・expat（pyexpat.pyd）・
   libmpdec（_decimal.pyd）・zlib・mimalloc・Unicode Character Database（unicodedata.pyd）ほか
 （tkinter・Tcl/Tk・sqlite3 は入っていません）。
@@ -764,7 +768,7 @@ Python に組み込まれた部品のうち、exe 版に入っている主な物
 同じ Apache License 2.0 の部分は省略）と、Python の説明書の「Licenses and Acknowledgements for
 Incorporated Software」の写しです。
 
-  ---- Python 3.14.10  LICENSE.txt（一部省略） ----
+  ---- Python 3.14.11  LICENSE.txt（一部省略） ----
 
 A. HISTORY OF THE SOFTWARE
 ==========================
@@ -1185,7 +1189,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 [... Apache License 2.0（OpenSSL 用。下の「OpenSSL」の項・付録A と同じ文面）と、
      Tcl/Tk のライセンス（NLM の exe には入っていない）は省略 ...]
 
-  ---- Python 3.14.10  Licenses and Acknowledgements for Incorporated Software（Doc/html/license.html より） ----
+  ---- Python 3.14.11  Licenses and Acknowledgements for Incorporated Software（Doc/html/license.html より） ----
 
 Licenses and Acknowledgements for Incorporated Software
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -3240,12 +3244,12 @@ OTHER DEALINGS IN THE SOFTWARE.
 9. 曲の解析の部品（2026-10-19〜）
 ---------------------------------------------------------------------
 「曲を解析」（テンポの推定・構成の解析）のため、exe 版に以下を同梱しています。
-- librosa 1.0.0            ISC                      https://github.com/librosa/librosa
-- NumPy 2.5.4              BSD-3-Clause ほか        https://numpy.org
+- librosa 1.0.1            ISC                      https://github.com/librosa/librosa
+- NumPy 2.5.5              BSD-3-Clause ほか        https://numpy.org
 - SciPy 1.18.1             BSD-3-Clause ほか        https://scipy.org
   （NumPy・SciPy には OpenBLAS・LAPACK（BSD-3-Clause）と GCC runtime library
     （GPL-3.0-or-later WITH GCC-exception-3.1）が組み込まれています）
-- scikit-learn 1.9.1       BSD-3-Clause             https://scikit-learn.org
+- scikit-learn 1.10.0      BSD-3-Clause             https://scikit-learn.org
 - Numba 0.68.1             BSD-2-Clause ほか        https://numba.pydata.org
 - llvmlite 0.50.0          BSD-2-Clause AND Apache-2.0 WITH LLVM-exception（LLVM）
                                                     https://github.com/numba/llvmlite
@@ -3254,33 +3258,33 @@ OTHER DEALINGS IN THE SOFTWARE.
                                                     https://github.com/libsndfile/libsndfile
   （組み込まれている部品: libogg 1.3.5・libvorbis 1.3.7・FLAC 1.4.3・Opus 1.5.2（BSD-3-Clause）・
     mpg123 1.32.9（LGPL-2.1）・LAME 3.100（LGPL-2.0-or-later）・GSM 6.10・ALAC（Apache-2.0））
-- python-soxr 1.1.0        LGPL-2.1-or-later        https://github.com/dofuuz/python-soxr
-  （libsoxr 0.1.3-14-ga66f3ee（LGPL-2.1-or-later）・PFFFT（FFTPACK のライセンス）・
+- python-soxr 1.2.0        LGPL-2.1-or-later        https://github.com/dofuuz/python-soxr
+  （libsoxr 0.1.3-28-g88eeb1a（LGPL-2.1-or-later）・PFFFT（FFTPACK のライセンス）・
     nanobind（BSD-3-Clause）を含む）
 - joblib 1.6.0             BSD-3-Clause             https://github.com/joblib/joblib
-- threadpoolctl 3.7.0      BSD-3-Clause             https://github.com/joblib/threadpoolctl
+- threadpoolctl 3.8.0      BSD-3-Clause             https://github.com/joblib/threadpoolctl
 - lazy_loader 0.6          BSD-3-Clause             https://github.com/scientific-python/lazy-loader
 - pooch 1.9.0              BSD-3-Clause             https://github.com/fatiando/pooch
 - requests 2.34.2          Apache-2.0               https://github.com/psf/requests
-- certifi 2026.10.23       MPL-2.0                  https://github.com/certifi/python-certifi
+- certifi 2026.11.20       MPL-2.0                  https://github.com/certifi/python-certifi
 - urllib3 2.8.0            MIT                      https://github.com/urllib3/urllib3
-- idna 3.20                BSD-3-Clause             https://github.com/kjd/idna
-- charset-normalizer 3.5.2 MIT                      https://github.com/jawah/charset_normalizer
-- platformdirs 4.14.3      MIT                      https://github.com/tox-dev/platformdirs
-- decorator 5.3.1          BSD-2-Clause             https://github.com/micheles/decorator
+- idna 3.22                BSD-3-Clause             https://github.com/kjd/idna
+- charset-normalizer 3.5.3 MIT                      https://github.com/jawah/charset_normalizer
+- platformdirs 4.14.10     MIT                      https://github.com/tox-dev/platformdirs
+- decorator 5.3.2          BSD-2-Clause             https://github.com/micheles/decorator
 - msgpack 1.2.4            Apache-2.0               https://github.com/msgpack/msgpack-python
-- narwhals 2.28.0          MIT                      https://github.com/narwhals-dev/narwhals
-- cloudpickle 3.1.2        BSD-3-Clause             https://github.com/cloudpipe/cloudpickle
+- narwhals 2.31.0          MIT                      https://github.com/narwhals-dev/narwhals
+- cloudpickle 3.1.3        BSD-3-Clause             https://github.com/cloudpipe/cloudpickle
 - typing_extensions 4.16.0 PSF-2.0                  https://github.com/python/typing_extensions
 - cffi 2.1.1               MIT-0                    https://github.com/python-cffi/cffi
 - pycparser 3.12           BSD-3-Clause             https://github.com/eliben/pycparser
-- packaging 26.3           Apache-2.0 OR BSD-2-Clause  https://github.com/pypa/packaging
+- packaging 26.4           Apache-2.0 OR BSD-2-Clause  https://github.com/pypa/packaging
 
 LGPL の部品（libsndfile・mpg123・LAME・libsoxr）は、改変せず、別の DLL・pyd のまま同梱しています
 （同じ名前の互換の物に差し替えて使えます）。ソースコードの入手先は付録C にあります
 （v2.0.0-oz 以降は、同梱の版のソースを GitHub の各リリースのページにも添付しています）。
 
-  ---- librosa 1.0.0  (librosa-1.0.0.dist-info/licenses/LICENSE.md) ----
+  ---- librosa 1.0.1  (librosa-1.0.1.dist-info/licenses/LICENSE.md) ----
 
 ## ISC License
 
@@ -3298,7 +3302,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/LICENSE.txt) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/LICENSE.txt) ----
 
 Copyright (c) 2005-2025, NumPy Developers.
 All rights reserved.
@@ -3541,7 +3545,7 @@ requirements of the license of GCC.
 
 [GNU General Public License version 3 の全文は、同じフォルダの LICENSE にあります]
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt) ----
 
   zlib License
   ------------
@@ -3565,7 +3569,7 @@ requirements of the license of GCC.
      misrepresented as being the original software.
   3. This notice may not be removed or altered from any source distribution.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING) ----
 
 BSD Zero Clause License
 
@@ -3582,7 +3586,7 @@ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/_core/src/highway/LICENSE) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/_core/src/highway/LICENSE) ----
 
 This project is primarily dual-licensed under your choice of either the Apache
 License 2.0 or the BSD 3-Clause License.
@@ -3956,7 +3960,7 @@ express Statement of Purpose.
     party to this document and has no duty or obligation with respect to
     this CC0 or use of the Work.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt) ----
 
 Copyright (c) 2014 Ryan Juckett
 
@@ -3986,7 +3990,7 @@ modifications specific to printing floats in numpy.
 Ryan Juckett's original code was under the Zlib license; he gave numpy
 permission to include it under the MIT license instead.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md) ----
 
 BSD 3-Clause License
 
@@ -4017,7 +4021,7 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE) ----
 
 Copyright (c) 2005-2021, NumPy Developers.
 All rights reserved.
@@ -4050,7 +4054,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md) ----
 
 Copyright (C) 2010-2018 Max-Planck-Society
 All rights reserved.
@@ -4078,7 +4082,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt) ----
 
 Copyright (c) 1992-2013 The University of Tennessee and The University
                         of Tennessee Research Foundation.  All rights
@@ -4129,7 +4133,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/ma/LICENSE) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/ma/LICENSE) ----
 
 * Copyright (c) 2006, University of Georgia and Pierre G.F. Gerard-Marchant
 * All rights reserved.
@@ -4156,7 +4160,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/random/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/random/LICENSE.md) ----
 
 **This software is dual-licensed under the The University of Illinois/NCSA
 Open Source License (NCSA) and The 3-Clause BSD License**
@@ -4230,7 +4234,7 @@ Many parts of this module have been derived from original sources,
 often the algorithm's designer. Component licenses are located with
 the component code.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/random/src/distributions/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/random/src/distributions/LICENSE.md) ----
 
 ## NumPy
 
@@ -4294,7 +4298,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md) ----
 
 # MT19937
 
@@ -4358,7 +4362,7 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md) ----
 
 # PCG64
 
@@ -4383,7 +4387,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/random/src/philox/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/random/src/philox/LICENSE.md) ----
 
 # PHILOX
 
@@ -4417,7 +4421,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md) ----
 
 # SFC64
 
@@ -4447,7 +4451,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-  ---- NumPy 2.5.4  (numpy-2.5.4.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md) ----
+  ---- NumPy 2.5.5  (numpy-2.5.5.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md) ----
 
 # SPLITMIX64
 
@@ -4707,7 +4711,7 @@ requirements of the license of GCC.
 （SciPy のソースに含まれる第三者のコードの一覧は、SciPy のソースの LICENSES_bundled.txt にあります:
  https://github.com/scipy/scipy/blob/v1.18.1/LICENSES_bundled.txt ）
 
-  ---- scikit-learn 1.9.1  (scikit_learn-1.9.1.dist-info/licenses/COPYING) ----
+  ---- scikit-learn 1.10.0  (scikit_learn-1.10.0.dist-info/licenses/COPYING) ----
 
 BSD 3-Clause License
 
@@ -5893,7 +5897,7 @@ Carsten Bormann
 
 [Apache License 2.0 の全文は付録A]
 
-  ---- python-soxr 1.1.0  (soxr-1.1.0.dist-info/licenses/LICENSE.txt) ----
+  ---- python-soxr 1.2.0  (soxr-1.2.0.dist-info/licenses/LICENSE.txt) ----
 
 Python-SoXR, Resampler library for Python.
 Copyright (c) 2021 Myungchul Keum
@@ -5911,7 +5915,7 @@ Lesser General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License
 along with this library; if not, see <https://www.gnu.org/licenses/>.
 
-  ---- libsoxr 0.1.3-14-ga66f3ee  (soxr-1.1.0.dist-info/licenses/LICENSE-libsoxr.txt) ----
+  ---- libsoxr 0.1.3-28-g88eeb1a  (soxr-1.2.0.dist-info/licenses/LICENSE-libsoxr.txt) ----
 
 SoX Resampler Library       Copyright (c) 2007-18 robs@users.sourceforge.net
 
@@ -5937,7 +5941,7 @@ the library -- shall not be considered to be derivative works of the examples.
 
 2. If building with pffft.c, see the licence embedded in that file.
 
-  ---- PFFFT  (soxr-1.1.0.dist-info/licenses/LICENSE-PFFFT.txt) ----
+  ---- PFFFT  (soxr-1.2.0.dist-info/licenses/LICENSE-PFFFT.txt) ----
 
 Copyright (c) 2013  Julien Pommier ( pommier@modartt.com )
 
@@ -6055,7 +6059,7 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- threadpoolctl 3.7.0  (threadpoolctl-3.7.0.dist-info/licenses/LICENSE) ----
+  ---- threadpoolctl 3.8.0  (threadpoolctl-3.8.0.dist-info/licenses/LICENSE) ----
 
 Copyright (c) 2019, threadpoolctl contributors
 
@@ -6151,7 +6155,7 @@ Copyright 2019 Kenneth Reitz
 
   （付録A と同じ文面です）
 
-  ---- certifi 2026.10.23  (certifi-2026.10.23.dist-info/licenses/LICENSE) ----
+  ---- certifi 2026.11.20  (certifi-2026.11.20.dist-info/licenses/LICENSE) ----
 
 This package contains a modified version of ca-bundle.crt:
 
@@ -6198,7 +6202,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-  ---- idna 3.20  (idna-3.20.dist-info/licenses/LICENSE.md) ----
+  ---- idna 3.22  (idna-3.22.dist-info/licenses/LICENSE.md) ----
 
 BSD 3-Clause License
 
@@ -6232,7 +6236,7 @@ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- charset-normalizer 3.5.2  (charset_normalizer-3.5.2.dist-info/licenses/LICENSE) ----
+  ---- charset-normalizer 3.5.3  (charset_normalizer-3.5.3.dist-info/licenses/LICENSE) ----
 
 MIT License
 
@@ -6256,7 +6260,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-  ---- platformdirs 4.14.3  (platformdirs-4.14.3.dist-info/licenses/LICENSE) ----
+  ---- platformdirs 4.14.10  (platformdirs-4.14.10.dist-info/licenses/LICENSE) ----
 
 MIT License
 
@@ -6280,7 +6284,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-  ---- decorator 5.3.1  (decorator-5.3.1.dist-info/licenses/LICENSE.txt) ----
+  ---- decorator 5.3.2  (decorator-5.3.2.dist-info/licenses/LICENSE.txt) ----
 
 Copyright (c) 2005-2026, Michele Simionato
 All rights reserved.
@@ -6326,7 +6330,7 @@ Copyright (C) 2008-2011 INADA Naoki <songofacandy@gmail.com>
    See the License for the specific language governing permissions and
    limitations under the License.
 
-  ---- narwhals 2.28.0  (narwhals-2.28.0.dist-info/licenses/LICENSE.md) ----
+  ---- narwhals 2.31.0  (narwhals-2.31.0.dist-info/licenses/LICENSE.md) ----
 
 MIT License
 
@@ -6350,7 +6354,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-  ---- cloudpickle 3.1.2  (cloudpickle-3.1.2.dist-info/licenses/LICENSE) ----
+  ---- cloudpickle 3.1.3  (cloudpickle-3.1.3.dist-info/licenses/LICENSE) ----
 
 This module was extracted from the `cloud` package, developed by
 PiCloud, Inc.
@@ -6721,15 +6725,15 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  ---- packaging 26.3  (packaging-26.3.dist-info/licenses/LICENSE) ----
+  ---- packaging 26.4  (packaging-26.4.dist-info/licenses/LICENSE) ----
 
   （8. packaging 26.3 の LICENSE と同じ文面です）
 
-  ---- packaging 26.3  (packaging-26.3.dist-info/licenses/LICENSE.APACHE) ----
+  ---- packaging 26.4  (packaging-26.4.dist-info/licenses/LICENSE.APACHE) ----
 
   （8. packaging 26.3 の LICENSE.APACHE と同じ文面です）
 
-  ---- packaging 26.3  (packaging-26.3.dist-info/licenses/LICENSE.BSD) ----
+  ---- packaging 26.4  (packaging-26.4.dist-info/licenses/LICENSE.BSD) ----
 
   （8. packaging 26.3 の LICENSE.BSD と同じ文面です）
 
@@ -6923,7 +6927,7 @@ A. Apache License 2.0 の全文
 ---------------------------------------------------------------------
 B. GNU Lesser General Public License 2.1 の全文
    （libsndfile・mpg123・LAME・libsoxr・python-soxr が使う。exe 版では _internal/_soundfile_data/COPYING・
-    _internal/soxr-1.1.0.dist-info/licenses/COPYING.LGPL にもあります）
+    _internal/soxr-1.2.0.dist-info/licenses/COPYING.LGPL にもあります）
 ---------------------------------------------------------------------
 
                   GNU LESSER GENERAL PUBLIC LICENSE
@@ -7441,13 +7445,13 @@ C. LGPL・GPL の部品のソースコードの入手先
     同梱元: https://pypi.org/project/soundfile/0.14.0/#files ）
 - mpg123 1.32.9（LGPL-2.1）               https://www.mpg123.de/download.shtml
 - LAME 3.100（LGPL-2.0-or-later）         https://lame.sourceforge.io/download.php
-- python-soxr 1.1.0 と libsoxr 0.1.3-14-ga66f3ee（LGPL-2.1-or-later）
-                                          https://pypi.org/project/soxr/1.1.0/#files
+- python-soxr 1.2.0 と libsoxr 0.1.3-28-g88eeb1a（LGPL-2.1-or-later）
+                                          https://pypi.org/project/soxr/1.2.0/#files
                                           https://github.com/dofuuz/python-soxr
 - PyInstaller 6.22.3（GPL-2.0-or-later）  https://pypi.org/project/pyinstaller/6.22.3/#files
 - GCC runtime library（NumPy・SciPy の OpenBLAS に組み込み。GPL-3.0-or-later WITH GCC-exception-3.1）
                                           https://gcc.gnu.org/ ・ https://github.com/MacPython/openblas-libs
-- certifi 2026.10.23（MPL-2.0）           https://pypi.org/project/certifi/2026.10.23/#files
+- certifi 2026.11.20（MPL-2.0）           https://pypi.org/project/certifi/2026.11.20/#files
 
 LGPL の部品のソースの添付（v2.0.0-oz 以降）
   v2.0.0-oz 以降、上の LGPL の部品（libsndfile・mpg123・LAME・python-soxr と libsoxr）の、同梱している版の
@@ -7457,7 +7461,7 @@ LGPL の部品のソースの添付（v2.0.0-oz 以降）
     libsndfile-1.2.2.tar.xz（と署名 .asc）     libsndfile の公式のソース
     mpg123-1.32.9.tar.bz2（と署名 .sig）       mpg123 の公式のソース
     lame-3.100.tar.gz                          LAME の公式のソース
-    soxr-1.1.0.tar.gz                          python-soxr のソース（libsoxr のソースと組み立ての設定を含む）
+    soxr-1.2.0.tar.gz                          python-soxr のソース（libsoxr のソースと組み立ての設定を含む）
     libsndfile-binaries-a3e6f9769d0c7e91d2d036cf0fdbe5b4bbf18b87.tar.gz
                                                同梱の libsndfile の DLL を組み立てた設定（GitHub Actions・vcpkg の triplet）
     vcpkg-b7601ed-ports-libsndfile-mpg123-mp3lame.tar.gz
@@ -7474,7 +7478,7 @@ scripts used to build them are attached to each release on GitHub
 in one zip (LGPL-library-sources-<version>.zip; for v2.0.0-oz it was bundled after the release).
 The zip contains:
   libsndfile-1.2.2.tar.xz (+ .asc), mpg123-1.32.9.tar.bz2 (+ .sig), lame-3.100.tar.gz,
-  soxr-1.1.0.tar.gz (python-soxr 1.1.0 with the libsoxr source and build scripts),
+  soxr-1.2.0.tar.gz (python-soxr 1.2.0 with the libsoxr source and build scripts),
   libsndfile-binaries-a3e6f9769d0c7e91d2d036cf0fdbe5b4bbf18b87.tar.gz (how the libsndfile DLL
   was built: GitHub Actions workflow and vcpkg triplet),
   vcpkg-b7601ed-ports-libsndfile-mpg123-mp3lame.tar.gz (the vcpkg build scripts and patches

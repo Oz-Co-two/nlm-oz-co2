@@ -14,8 +14,13 @@ __pycache__/
 /test-audio/
 *.mp3
 
-# Claude Code のローカル設定・作業メモ（個人環境の情報を含むため公開しない）
-.claude/
+# Claude Code のローカル設定・作業メモ（個人環境の情報を含むため公開しない）。
+# .claude/rules/ だけは管理する（該当のファイルに触った時に「どの開発メモを読むか」を出す案内。中身は案内だけ・PC の事情は書かない）
+.claude/*
+!.claude/rules/
+
+# 公開の検査で探す利用者の言葉の一覧（実在の名前などを書く手元だけの物。管理に入れると tools/public_check.py が止まる）
+/tools/public_check.local.txt
 
 # ビルド・配布スクリプトが作る退避フォルダ
 _backup_*/
@@ -36,3 +41,9 @@ _backup_before_update_*/
 # REPLAY の窓の BL のリプレイアプリの写し（replay-viewer/blreplay/・tools/blreplay_fetch.py）は全部入れる（上の build/・*.mp3 に当たる物がある）
 !replay-viewer/blreplay/build/
 !replay-viewer/blreplay/**/*.mp3
+
+# プロジェクトの控え（開発中に python serve.py で使うとリポジトリの直下にできる。project_backup.py）
+/backup/
+
+# 開発の時の利用者の言語パックの置き場（python serve.py＝リポジトリの lang/ が同梱のため。langpack.py の USER_DEV_DIR）
+/lang.local/

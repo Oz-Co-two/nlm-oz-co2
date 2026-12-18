@@ -129,7 +129,7 @@ def test_rating_measure_errors_and_no_chart(t):
     rating_spy(ed, {"status": RATING_INSTALLED, "measure": MEASURE_OK})
     rating_open_via_menu(ed)
     wait_until(ed, "!!document.querySelector('#rtPanel .rtErr')", label="空の譜面のエラー")
-    t.eq(rating_text(ed, ".rtErr"), "書き出せる難易度がありません（ノーツ/ライトが空です）", "測れる難易度が無い時の文")
+    t.eq(rating_text(ed, ".rtErr"), "測る中身がありません。ノーツを置いてからもう一度測ってください", "測れる難易度が無い時の文")
     t.eq([c["act"] for c in rating_calls(ed)], ["status"], "測定は呼ばない")
     t.no_errors()
 

@@ -18,18 +18,23 @@ datas = [
     ('app_update.py', '.'),      # 本体の自動更新。serve.py・app.py が import する
     ('media_library.py', '.'),   # MEDIA ライブラリ（記録・走査・プレイ記録）。serve.py が import する
     ('map_hash.py', '.'),        # 譜面のハッシュ。media_library.py が import する
-    ('native_paths.py', '.'),    # パスの字面の判定。app.py・media_library.py が import する
+    ('native_paths.py', '.'),    # パスの字面の判定。app.py・media_library.py・serve.py が import する
     ('song_details.py', '.'),    # 全曲データ（jsDelivr）。serve.py が import する
     ('beatsaver_api.py', '.'),   # BeatSaver への1曲の問い合わせ。serve.py が import する
     ('replays.py', '.'),         # REPLAY の窓（リプレイの一覧・書き出しの控え・viewer）。serve.py が import する
     ('bsor.py', '.'),            # BeatLeader のリプレイ（.bsor）を読む。replays.py が import する
+    ('langpack.py', '.'),        # 言語パック（訳の重ね方・言語の決め方・パックの守り）。serve.py・app.py が import する
+    ('project_backup.py', '.'),  # プロジェクトの控え（backup/・片付け・落ちた回の印）。serve.py が import する
     ('song_analysis/*.py', 'song_analysis'),   # 曲の解析（テンポ・構成）。serve.py が import する（librosa 等は解析を始めた時）
     ('js', 'js'),
     ('css', 'css'),
     ('fonts', 'fonts'),
     ('icons', 'icons'),
     ('guide', 'guide'),          # 画面の中の案内の画像（解析が終わった時の案内。tools/make_guide_shots.py が撮る）
-    ('lang', 'lang'),
+    # 同梱の訳（ja.json＝日本語の土台・en.json）と公開した版の訳の表（history/）。lang/checked/（英語を確かめた時の日本語の控え・
+    # tools/i18n/langcheck.py）は開発の道具だけが使う＝入れない
+    ('lang/*.json', 'lang'),
+    ('lang/history', 'lang/history'),
     ('preview-v4', 'preview-v4'),
     # REPLAY の窓の中身（BL のリプレイアプリの写し blreplay/ と伝言の受け手 bridge.js）。replays.py の viewer が出す。
     # 無いと組み立てが止まる（PyInstaller が「見つからない」で止める）＝REPLAY の窓の無い exe を作らない
@@ -40,7 +45,7 @@ datas = [
 
 # pywebview の Windows(WebView2) バックエンドと pythonnet を確実に取り込む
 hiddenimports = ['serve', 'rating_plugin', 'automodder_plugin', 'app_update', 'media_library', 'map_hash', 'native_paths', 'song_details', 'beatsaver_api',
-                 'replays', 'bsor',
+                 'replays', 'bsor', 'langpack', 'project_backup',
                  'song_analysis', 'song_analysis.service', 'song_analysis.tempo', 'song_analysis.structure']
 # 曲の解析が使う librosa・numpy・scipy・scikit-learn・numba・llvmlite・soundfile・soxr は、song_analysis から見つかり、
 # pyinstaller-hooks-contrib のフック（librosa は lazy_loader が読む .pyi も・numba・llvmlite・sklearn・soundfile）で取り込まれる。

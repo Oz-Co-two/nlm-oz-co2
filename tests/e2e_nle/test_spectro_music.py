@@ -33,7 +33,8 @@ HELP = r"""window.__sp = {
   grab(name) { const c = this.canvas(), w = c.width, h = c.height; if (!w || !h) return null;
     const d = c.getContext('2d').getImageData(0, 0, w, h).data;
     for (let i = 3; i < d.length; i += 4 * 97) if (d[i] < 255) return null;
-    this.shots[name] = { w, h, d }; return true; },
+    this.shots[name] = { w, h, d, hx: this.x(window._dbgApp.state().cur) }; return true; },   // hx＝再生ヘッドの赤い線（比べる時に飛ばす）
+  nearHead(S, x) { return Math.abs(x - S.hx) <= 3 * devicePixelRatio; },
   /** 拍 b の x（実画素） */
   x(b) { const tl = window._dbgApp.tl(), W = this.canvas().getBoundingClientRect().width; return (128 + (b - tl.b0) / tl.span * (W - 128)) * devicePixelRatio; },
   /** 1拍の幅（実画素） */
@@ -41,7 +42,7 @@ HELP = r"""window.__sp = {
   /** B の横 x0〜x1 と、A を d 画素右へずらした物の差（RGB の平均の絶対差・0〜255。小数のずれは隣の画素と補間） */
   diff(a, b, d, x0, x1) { const A = this.shots[a], B = this.shots[b], w = B.w; let s = 0, n = 0;
     for (let y = 0; y < B.h; y++) for (let x = Math.ceil(x0); x < Math.floor(x1); x++) {
-      const xs = x - d, i0 = Math.floor(xs), f = xs - i0; if (i0 < 0 || i0 + 1 >= w) continue;
+      const xs = x - d, i0 = Math.floor(xs), f = xs - i0; if (i0 < 0 || i0 + 1 >= w || this.nearHead(B, x) || this.nearHead(A, xs)) continue;
       for (let k = 0; k < 3; k++) { s += Math.abs(B.d[(y * w + x) * 4 + k] - (A.d[(y * w + i0) * 4 + k] * (1 - f) + A.d[(y * w + i0 + 1) * 4 + k] * f)); n++; } }
     return n ? s / n : null; },
   /** 横 x0〜x1 のうち地の色（#0c0c0e）の画素の割合（何も描いていない所は 1） */

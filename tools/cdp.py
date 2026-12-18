@@ -32,6 +32,7 @@ import collections
 import http.server
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -95,9 +96,12 @@ class CdpError(RuntimeError):
 
 
 def _allow_static_cache(serve):
-    """テスト中だけ、静的ファイル（js/css/json/画像）をブラウザにキャッシュさせる（serve.py は開発時のために常にキャッシュ無効）。
-    テストはページを何百回も開き直すので、毎回の読み込み・コンパイルし直しが大きい（開き直し 1.4秒→1.1秒）。
-    Edge のプロファイルは起動ごとに新しい一時フォルダ＝前回の実行の古いファイルが残ることは無い"""
+    """テスト中だけ、①静的ファイル（js/css/json/画像）をブラウザにキャッシュさせ（serve.py は開発時のために常にキャッシュ無効）、②GET の接続をつなぎっぱなしにする。
+    ①テストはページを何百回も開き直すので、毎回の読み込み・コンパイルし直しが大きい（開き直し 1.4秒→1.1秒）。
+    Edge のプロファイルは起動ごとに新しい一時フォルダ＝前回の実行の古いファイルが残ることは無い。
+    ②serve.py は 1 つの要求ごとに接続を閉じる（HTTP/1.0）。同時 10 のテストでは閉じた後の接続（TIME_WAIT）が 1 万 8 千を超え、Windows が使い回す番号（16384 個）を
+    使い切って、読み込みが net::ERR_NO_BUFFER_SPACE・Failed to fetch でたまに失敗していた（2026-12-17 に測った。つなぎっぱなしなら 2 千以下・失敗 0）。
+    POST は今までどおり 1 回ごとに閉じる（本体を読み残した時の動きを、配る物と同じに保つ）"""
     H = serve.NoCacheHandler
     if getattr(H, "_nlm_test_cache", False):
         return
@@ -105,12 +109,36 @@ def _allow_static_cache(serve):
 
     def end_headers(self):
         p = self.path.split("?", 1)[0]
+        if self.command != "GET":
+            self.send_header("Connection", "close")
         if self.command == "GET" and not p.startswith("/__") and p.endswith((".js", ".css", ".json", ".png", ".svg", ".jpg", ".woff2")):
             self.send_header("Cache-Control", "max-age=3600")
             http.server.SimpleHTTPRequestHandler.end_headers(self)
         else:
             base(self)
+
+    def handle_error(self, request, client_address):   # Edge を終わらせた時の、つないだままの接続の切断は異常ではない（標準エラーに例外の全文が出るのを止める）
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super(serve._MainServer, self).handle_error(request, client_address)
     H.end_headers = end_headers
+    # 開き直す前のページからの設定の保存を捨てる（seed_settings が「ここまでのページは古い」と印を付ける）。ページの側で通信を止めても、その直前に送った物は
+    # 初期値を書いた後に届くことがあり、前のテストの設定（ChroMapper モードの分割など）が次のテストへ漏れた（2026-12-17）。どのページかは Referer の n（url()）で分かる
+    post = H.do_POST
+    serve._nlm_old_nav, serve._nlm_gate = -1, threading.RLock()
+
+    def do_POST(self):
+        if self.path != "/__settings/save":
+            return post(self)
+        m = re.search(r"[?&]n=(\d+)", self.headers.get("Referer") or "")
+        with serve._nlm_gate:   # 見分けてから書き終わるまで、初期値を書くのを待たせる
+            if m and int(m.group(1)) <= serve._nlm_old_nav:
+                self._raw = None
+                self._raw_body()
+                return self._reply(200, {"ok": True})
+            return post(self)
+    H.do_POST = do_POST
+    H.protocol_version = "HTTP/1.1"
+    serve._MainServer.handle_error = handle_error
     H._nlm_test_cache = True
 
 
@@ -286,7 +314,10 @@ class Editor:
     # bsnm_anaAsk='0': 曲を読み込むたびに出る「曲を解析しますか？」を出さない（多くのテスト・撮影が曲を読み込むため）。
     # その画面を確かめるテストは localStorage の bsnm_anaAsk を消して（キーが無い＝聞く）出す
     # bsnm_anaGuide='0': 解析が終わった時の「次にやること」の案内を出さない（多くのテスト・撮影が解析を走らせるため）。確かめる時は同じくキーを消す
-    TEST_SETTINGS = {"bsnm_anaAsk": "0", "bsnm_anaGuide": "0"}
+    # bsnm_autoFlip='0': 「置いたら向きを反転」をオフ（2026-12-13 から既定はオン＝ノーツを置いて向きを確かめるテスト・撮影が前の動きのまま）。
+    # 既定（キーが無い＝オン）を確かめるテストは tests/e2e_edit/test_auto_flip.py
+    # bsnm_opMode='nlm': 起動の時の「どちらで操作しますか」を出さない（操作は NLM オリジナルモード）。確かめるのは tests/e2e_misc/test_op_mode.py
+    TEST_SETTINGS = {"bsnm_anaAsk": "0", "bsnm_anaGuide": "0", "bsnm_autoFlip": "0", "bsnm_opMode": "nlm"}
 
     def __init__(self, width=1600, height=980, wait=6.0, fixture=None, keep_data=False, ready=False, auto_dialog=True, max_fps=None):
         """ready=True: 固定のwait秒ではなく起動完了を検知して進む（テスト用）。auto_dialog: ページのダイアログを自動で承諾。
@@ -295,6 +326,7 @@ class Editor:
         self.keep_data, self.ready, self.auto_dialog, self.max_fps = keep_data, ready, auto_dialog, max_fps
         self._id = 0
         self._events = []   # 受信したCDPイベント（コンソール/例外）
+        self.boot_retries = []   # 起動の JS を読み込めず開き直した時の理由（wait_ready）
         self.edge = self.httpd = self.ws = self.pipe = None
 
     # ---- 起動・終了 ----
@@ -324,6 +356,10 @@ class Editor:
         os.environ.setdefault("NLM_NO_NET", "1")
         # ヘルプのページ・ライセンスの文書を実際には開かない（ブラウザ・メモ帳が勝手に開かないように。開く物は応答の opened で返る）
         os.environ.setdefault("NLM_NO_OPEN", "1")
+        # 画面の言語の「自動」（bsnm_lang が無い）は日本語に固定する（Windows の表示言語で答えが変わらないように。多くのテストが日本語の文に頼る。
+        # langpack.py の os_lang）。英語を確かめる時は今までどおり bsnm_lang='en'。確かめ用の NLM_LANG（設定より先）は外す
+        os.environ.setdefault("NLM_OS_LANG", "ja")
+        os.environ.pop("NLM_LANG", None)
         sys.path.insert(0, str(ROOT))
         if "serve" in sys.modules:
             del sys.modules["serve"]
@@ -393,7 +429,8 @@ class Editor:
         base.update(self.TEST_SETTINGS)
         cfg = Path(self.data_dir) / "config"
         cfg.mkdir(parents=True, exist_ok=True)
-        with self._serve._settings_lock:   # ページの保存（__settings/save）・配信と交互にする（書きかけを読ませない）
+        with self._serve._nlm_gate, self._serve._settings_lock:   # ページの保存（__settings/save）・配信と交互にする（書きかけを読ませない）
+            self._serve._nlm_old_nav = getattr(self, "_nav", 0)   # 今までのページから後で届く保存は捨てる（_allow_static_cache）
             self._serve._write_text_atomic(str(cfg / "settings.json"), json.dumps(base, ensure_ascii=False, indent=1))
 
     def url(self):
@@ -401,10 +438,19 @@ class Editor:
         self._nav = getattr(self, "_nav", 0) + 1
         return f"http://127.0.0.1:{self.port}/editor.html?dev=1&n={self._nav}#k={self.token}"
 
-    def wait_ready(self, timeout=30.0, settle=0.15):
-        """起動完了（開発用窓口ができ、描画ループが回り始めた）まで待つ。固定秒数の待ちより速く、遅いPCでも取りこぼさない"""
-        end = time.time() + timeout
+    def wait_ready(self, timeout=60.0, settle=0.15):
+        """起動完了（開発用窓口ができ、描画ループが回り始めた）まで待つ。固定秒数の待ちより速く、遅いPCでも取りこぼさない。
+        起動に要る JS の読み込みが通信の段階で失敗した時（この PC の資源の不足。アプリの処理の前）は、1 回だけ開き直して待ち直す（boot_retries に残す＝テストの補足に出る）。
+        60 秒＝CPU が張り付いていると、JS の読み込み（ウイルス対策ソフトが 1 つずつ調べる）だけで 30 秒を超えることがある（2026-12-17 に測った）"""
+        end, retried = time.time() + timeout, False
         while time.time() < end:
+            lost = None if retried else self._lost_module()
+            if lost:
+                retried = True
+                self.boot_retries.append(lost)
+                self._events.clear()
+                self.call("Page.navigate", url=self.url())
+                end = time.time() + timeout
             try:
                 # booted: 起動処理の非同期の続き（アイコン読込の後の配置モードへの切替など）まで終わったか。古い版には無いので無ければ待たない。
                 # bootCover: 起動中に画面を覆うカバー。booted の後、2フレーム待って大きさを測り直し（キャンバスが一度消える）、薄くして0.24秒後に
@@ -417,6 +463,15 @@ class Editor:
                 pass   # 読み込み途中で実行コンテキストが入れ替わった
             time.sleep(0.1)
         raise CdpError(f"エディタの起動が {timeout} 秒以内に終わりませんでした\n{self._boot_diag()}")
+
+    def _lost_module(self):
+        """起動に要る JS で、通信の段階で読み込めなかった物（net::ERR_… の文と URL の後ろ）。無ければ None"""
+        for e in self._events:
+            en = e.get("params", {}).get("entry", {}) if e.get("method") == "Log.entryAdded" else {}
+            url = en.get("url") or ""
+            if "net::ERR_" in (en.get("text") or "") and f":{self.port}/js/" in url and url.split("?")[0].endswith(".js"):
+                return f"{en['text']} {url.split('/js/')[-1]}"
+        return None
 
     def _boot_diag(self):
         """起動待ちの時間切れの時に、どこで止まっていたかの手がかり（tests/README.md「たまに出るエラーの記録」用）"""
@@ -450,7 +505,9 @@ class Editor:
         未保存の変更があっても確認ダイアログは自動で承諾する。clear_storage=True で localStorage も消す"""
         if clear_storage:
             try:
-                self.js("localStorage.clear();sessionStorage.clear();true")
+                # 前のページの通信を先に止める: 設定の写し（js/settings-mirror.js）は変えた 0.4 秒後に保存する。消した後にそれが走ると空の設定が
+                # 書かれ、次のページが TEST_SETTINGS の無い初期値で始まる（「置いたら向きを反転」がオンで始まり、G でオフになった・2026-12-17）
+                self.js("window.fetch=()=>new Promise(()=>{});localStorage.clear();sessionStorage.clear();true")
             except CdpError:
                 pass
         self.call("Page.navigate", url=self.url())
@@ -585,6 +642,14 @@ class Editor:
 
     def move(self, x, y, buttons=0, **mods):
         self.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y, buttons=buttons, modifiers=self._mods(**mods))
+
+    def still(self, find):
+        """要素が止まってからの中心 {x,y}（無ければ None）。find＝要素を返す JS の式。
+        画面を切り替えた直後は、次の描画で部品の並びが詰め直される（見出しの幅を測って空ける・画像が読めて高さが変わる など）。その前に測った位置を押すと
+        部品を外す（混んでいる時だけ落ちるテストの元だった・2026-12-17）＝続けて 2 回の描画で同じ位置になるまで測り直す（1.5 秒ほどで諦めて、その時の位置）"""
+        return self.js("(async()=>{const q=()=>{const e=" + find + ";if(!e)return null;const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};};"
+                       "let a=q();for(let i=0;i<45;i++){await new Promise(r=>requestAnimationFrame(()=>r(0)));const b=q();"
+                       "if(a&&b&&Math.abs(a.x-b.x)<0.5&&Math.abs(a.y-b.y)<0.5)return b;a=b;}return a;})()")
 
     def click(self, x, y, button="left", count=1, **mods):
         m = self._mods(**mods)

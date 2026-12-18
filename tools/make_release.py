@@ -11,12 +11,15 @@
 - ビルド結果の lang/history/released.json（公開した版の訳のうち今と違う文の表・tools/lang_history.py）が、公開した全部の版の文を
   含んでいないと止まる（足りないと、exe の隣の古い訳が、同じキーのまま直した文を今の利用者の画面で上書きする）。
 - できた zip を app_update.py と同じ検査（照合・展開・版の確認）に通してから終わる。
-- 公開はこの後に手で行う（gh release create <タグ> <zip> <update.json> ...）。update.json を添付し忘れると、
+- 公開のコミットとタグは tools/make_public.py。公開はこの後に手で行う（gh release create <タグ> <zip> <update.json> ...）。update.json を添付し忘れると、
   旧版のアプリは「最新リリースに update.json が無い」ので更新を知らせられない。
 - LGPL の部品のソース（release-assets/lgpl-src/・git の管理外）も同じリリースに添付する（THIRD_PARTY_NOTICES.txt の付録Cで
   約束している）。フォルダか SOURCES.txt が無いと止まる。中のファイルは1つの zip（dist/release/LGPL-library-sources-<版>.zip）に
   まとめて添付する（2026-10-22・利用者の要望: 9ファイルが並ぶとリリースのページでどれが本体か分からない）。
   `python tools/make_release.py --lgpl-only` はこの zip だけを作る（公開済みの版に後から添付し直す時用）。
+- 公開の検査（tools/public_check.py・tools/README.md「公開の検査」）: 始めにコミット済みの HEAD（GitHub へ出す中身）、zip を作る前に
+  ビルド結果（dist/NonLinearMapper）、最後に作った物（zip・update.json・LGPL の zip）を調べ、PC の中の場所・ユーザー名・サーバーの
+  場所などの止める当たりがあれば止まる（作った物は消す）。--lgpl-only は作った LGPL の zip だけを調べる。
 """
 import hashlib, json, re, sys, tempfile, zipfile
 from pathlib import Path
@@ -34,6 +37,29 @@ LGPL_SRC = ROOT / "release-assets" / "lgpl-src"
 def fail(msg):
     print(f"エラー: {msg}", file=sys.stderr)
     sys.exit(1)
+
+
+def check_public(title, cleanup=(), **kw):
+    """公開の検査（tools/public_check.py の run。kw は mode・dirs 等）。止める当たりがあれば全部を出し、cleanup の物を消して止まる"""
+    import public_check as pc
+    try:
+        res = pc.run(repo=ROOT, **kw)
+    except pc.UsageError as ex:
+        res = None
+        msg = f"公開の検査（{title}）ができません: {ex}"
+    if res is not None and res.rc == 0:
+        unread = f"・中を見ていない物 {len(res.unread)}（{res.unread[0][1]} 等）" if res.unread else ""
+        print(f"公開の検査（{title}）: 見たファイル {res.files}・止める当たり 0・許した {len(res.allowed)}{unread}（{res.secs:.1f} 秒）")
+        return
+    if res is not None:
+        print(pc.report(res), end="")
+        msg = (f"公開の検査（{title}）で止める当たりが {len(res.stops)} 件あります（上の一覧）" if res.rc == 1
+               else f"公開の検査（{title}）を止めました: {res.guard}")
+    for p in cleanup:
+        Path(p).unlink(missing_ok=True)
+    if cleanup:
+        msg += "。作った物は消しました"
+    fail(msg)
 
 
 def headline(line):
@@ -76,7 +102,7 @@ def build_notes(ver):
 def lgpl_sources():
     srcs = sorted(p for p in LGPL_SRC.glob("*") if p.is_file()) if LGPL_SRC.is_dir() else []
     if not any(p.name == "SOURCES.txt" for p in srcs):
-        fail(f"{LGPL_SRC.relative_to(ROOT)} に LGPL の部品のソースと SOURCES.txt がありません（CLAUDE.md の「第三者のライセンス表示」）")
+        fail(f"{LGPL_SRC.relative_to(ROOT)} に LGPL の部品のソースと SOURCES.txt がありません（CLAUDE.md の「ビルドと配布」と docs/開発メモ/ビルドと配布.md の「ビルド・実行」）")
     return srcs
 
 
@@ -112,8 +138,11 @@ def main():
         fail(f"APP_VERSION（{ver!r}）が v〇.〇.〇-oz の形ではありません")
     if "--lgpl-only" in sys.argv[1:]:
         bpath, srcs = make_lgpl_bundle(ver)
+        check_public("LGPL の部品のソースの zip", cleanup=[bpath], mode="dir", dirs=[bpath])
         print(f"作成しました: {bpath.relative_to(ROOT)}  {bpath.stat().st_size / 1048576:.1f}MB（{len(srcs)} ファイル）")
         return
+    # 公開する中身（GitHub へ出す master の tree）に PC の中の場所などが無いか。作業中で未コミットの物は見ない（公開されない）
+    check_public("コミット済みの HEAD", mode="head", rev="HEAD")
     if not (DIST / app_update.EXE_NAME).is_file():
         fail(f"{DIST} にビルド結果がありません（先に python tools/build_and_deploy.py）")
     built = app_update.read_app_version(str(DIST / "_internal"))
@@ -130,6 +159,7 @@ def main():
              "python tools/lang_history.py で作り直してからビルドし直してください")
     lgpl_sources()
     notes = build_notes(ver)
+    check_public("ビルド結果 dist/NonLinearMapper", mode="dir", dirs=[DIST])
     OUT.mkdir(parents=True, exist_ok=True)
     for p in [*OUT.glob("*.zip"), OUT / "update.json"]:   # 前回の分だけ消す（同じフォルダに置いたリリースノートは残す）
         p.unlink(missing_ok=True)
@@ -150,10 +180,19 @@ def main():
     print(f"  {upath.relative_to(ROOT)}  更新内容 {len(notes)} 版分")
     bpath, srcs = make_lgpl_bundle(ver)
     print(f"  {bpath.relative_to(ROOT)}  LGPL の部品のソース {len(srcs)} ファイル {bpath.stat().st_size / 1048576:.1f}MB")
+    made = [zpath, upath, bpath]
+    check_public("作った物（zip・update.json・LGPL の zip）", cleanup=made, mode="dir", dirs=made)
+    print("（公開の検査で見つからない物＝画像の中の字・他人の文章など は tools/README.md「公開の検査」。添付の前に人の目で見る）")
+    print("公開のコミットとタグは tools/make_public.py で作る（GitHub で訳の PR をマージした後は、先に git fetch github と取り込み＝tools/README.md「訳の PR を取り込む手順」）")
     print("公開する時は、zip・update.json・LGPL の部品のソースの zip の3つをリリースに添付する:")
     files = " ".join(f"\"{p.relative_to(ROOT).as_posix()}\"" for p in [zpath, upath, bpath])
     print(f"  gh release create {ver} {files} --verify-tag --latest --notes-file <ノート>")
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):   # 公開の検査の一覧はファイルの中の字を含む（日本語を表せない出力先でも落ちない）
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     main()

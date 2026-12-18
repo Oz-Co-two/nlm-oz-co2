@@ -5,6 +5,8 @@
 - ダイアログ（未保存の3択）・ファイルメニュー・難易度ボタンのメニューを、画面上の部品を押して操作する小道具。
 """
 import json
+import shutil
+import time
 
 from cdp import MENU_ITEM
 from e2e_helpers import wait_until
@@ -67,10 +69,8 @@ def forget_errors(ed, needle):
 # ---- ファイルメニュー ----
 def _click_el(ed, sel):
     """CSS セレクタの要素の中心を本物のマウスで押す"""
-    p = ed.js(f"(()=>{{const e=document.querySelector({json.dumps(sel)});if(!e)return null;const r=e.getBoundingClientRect();"
-              f"return {{x:r.left+r.width/2,y:r.top+r.height/2}}}})()")
+    p = ed.still(f"document.querySelector({json.dumps(sel)})")
     assert p, f"要素が見つかりません: {sel}"
-    ed.move(p["x"], p["y"])
     ed.click(p["x"], p["y"])
 
 
@@ -150,3 +150,46 @@ def diff_flat(ed, dat):
         if st["name"] == dat:
             return {k: st.get(k) for k in ("notes", "bombs", "walls", "arcs", "chains", "lightEvents")}
     return None
+
+
+def wait_for(ed, fn, label, timeout=15.0):
+    """Python の側（控えのファイルなど）の条件が成り立つまで待つ"""
+    def ready():
+        try:
+            return fn()
+        except Exception as e:   # 一覧を読んだ後に、サーバーが控えの名前を変えた・片付けた（自動→保存）＝次の回に読み直す
+            if type(e).__name__ != "BackupError":
+                raise
+            return False
+    end = time.time() + timeout
+    while not ready():
+        if time.time() > end:
+            raise AssertionError(f"待っても成り立たない: {label}")
+        ed.wait(0.1)
+
+
+# ---- プロジェクトの控え（project_backup.py・js/project/backup.js） ----
+def backups(ed):
+    """テストのサーバーの控えの置き場（BackupStore）。Edge を使い回すので、確かめる前に backups_clear で空にする"""
+    return ed._serve.BACKUPS
+
+
+def backups_clear(ed):
+    """控え・落ちた回の印を全部消し、印を付けない状態（python serve.py と同じ）に戻す"""
+    b = backups(ed)
+    with b._lock:
+        shutil.rmtree(b.root, ignore_errors=True)
+        b._metas.clear()
+        b._run, b._asked, b._ended = None, [], False
+    return b
+
+
+def backup_items(ed):
+    """控え [(プロジェクトの名前, 種類, 中身)]（新しい順）"""
+    b = backups(ed)
+    return [(p["name"], i["kind"], json.loads(b.read(i["id"]))) for p in b.list()["projects"] for i in p["items"]]
+
+
+def clock_forward(ed, sec):
+    """画面の時計（Date.now）を sec 秒進める（自動の控えの間隔を待たずに済ませる）"""
+    ed.js(f"(()=>{{ const d=Date.now.bind(Date); Date.now=()=>d()+{int(sec * 1000)}; return true; }})()")

@@ -1,0 +1,26 @@
+/* 操作のモード（2026-12-17・js/input/op-dialogs.js）: 起動の時の「どちらで操作しますか」・環境設定の行・拍の移動・消す道具の印 */
+#dirtyDlg.opAsk{max-width:720px;width:min(720px,94vw);max-height:92vh;overflow-y:auto;}
+#dirtyDlg.opAsk .oaNews{margin-bottom:8px;color:#bfe3ff;font-size:13px;}
+#dirtyDlg.opAsk .oaTitle{margin-bottom:14px;font-size:16px;font-weight:700;}
+#dirtyDlg.opAsk .oaRow{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+#dirtyDlg.opAsk .oaCard{display:flex;flex-direction:column;gap:7px;padding:16px 16px 15px;text-align:left;white-space:normal;line-height:1.55;
+  background:#24262e;border:1px solid #474d60;border-radius:10px;color:#d6dae3;font-family:inherit;font-size:12.5px;cursor:pointer;}
+#dirtyDlg.opAsk .oaCard:hover,#dirtyDlg.opAsk .oaCard:focus-visible{background:#2d3140;border-color:#8ea7ff;}
+#dirtyDlg.opAsk .oaName{margin-bottom:3px;color:#fff;font-size:15px;font-weight:700;}
+#dirtyDlg.opAsk .oaLine{position:relative;padding-left:13px;}
+#dirtyDlg.opAsk .oaLine::before{content:'';position:absolute;left:2px;top:.66em;width:4px;height:4px;border-radius:50%;background:#7f8aa8;}
+#dirtyDlg.opAsk .oaNote{margin-top:14px;color:#a9adb8;font-size:12px;}
+@media (max-width:620px){ #dirtyDlg.opAsk .oaRow{grid-template-columns:1fr;} }
+#dirtyDlg.opBeat label{display:flex;align-items:center;gap:12px;}
+#dirtyDlg.opBeat input{width:130px;}
+/* 環境設定の行 */
+.opModeRow label{display:flex;align-items:center;gap:8px;margin-top:5px;cursor:pointer;}
+.opModeRow input{width:auto;}
+.opModeRow .setNote{padding:3px 0 6px;}
+#settingsBox .opModeRow label .t{color:#e6e9f0;font-size:13px;}
+#settingsBox #keysModeNow{padding-bottom:7px;color:#bfe3ff;}
+/* 消す道具を持っている間（3D ビュー） */
+#delToolInd{display:none;position:absolute;left:50%;top:58px;transform:translateX(-50%);z-index:6;pointer-events:none;
+  padding:4px 14px;border:1px solid #ff6a76;border-radius:14px;background:rgba(74,22,28,.92);color:#ffd5d9;font-size:12px;font-weight:700;white-space:nowrap;}
+#main.delTool #delToolInd{display:block;}
+#main.delTool #cv{cursor:crosshair;}

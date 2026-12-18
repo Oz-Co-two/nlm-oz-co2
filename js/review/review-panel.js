@@ -1,6 +1,6 @@
 // 審査の指摘の画面（2026-10-27）: 浮きパネルの一覧（#rvPanel）・読み込みの確認・貼り付け・書き出しの画面。
 // 状態（読み込んだ指摘・済みの印・返事）はここが持ち、プロジェクトの保存・未保存の判定・履歴（'review'）・タイムラインの印・飛ぶ処理は
-// editor-app.js が api で繋ぐ（CLAUDE.md「審査の指摘の .txt を読む・書き出す」）。読む・書く形は review-txt.js、保存の形は review-data.js。
+// editor-app.js が api で繋ぐ（docs/開発メモ/審査の指摘.md「審査の指摘の .txt を読む・書き出す」）。読む・書く形は review-txt.js、保存の形は review-data.js。
 // 指摘の文・見出しの名前・ファイル名は他人のファイル由来なので、DOM は createElement＋textContent だけで組み立てる（innerHTML を使わない）。
 import { decodeReviewBytes, parseReviewText, formatReviewText, formatBeat, REVIEW_DIFFS, REVIEW_LIMITS } from './review-txt.js';
 import { RV_VERSION, RV_LIMITS, importParsed, sanitizeReview, unknownGroups, parsedStats, spotsOf, writtenSpotsOf, jumpable,

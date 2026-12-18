@@ -49,10 +49,18 @@
     "★の計算（NLM推定）には追加プラグイン nlm-rating（約20MB）が必要です。\n「難易度を測る」のパネル（確かめるのメニュー）の［GitHub から取り込む］で取り込めます。\n\nパネルを開きますか？"
    ],
    "msg.camModeEdit": [
-    "編集モード：カメラ自由・再生と独立（Qで配置へ）"
+    "編集モード：カメラ自由・再生と独立（Qで配置へ）",
+    "カメラ固定モード：再生してもビューは動きません（Qで配置へ）"
    ],
    "msg.camModePlace": [
-    "配置モード：カメラ追従・再生しながら配置（Qで編集へ）"
+    "配置モード：カメラ追従・再生しながら配置（Qで編集へ）",
+    "配置モード：カメラ追従・再生しながら配置（Qでカメラ固定へ）"
+   ],
+   "msg.chainEdit": [
+    "チェーン: 頭ノーツ=XYZ 向き(黄)=XY 尾ノーツ=XYZ"
+   ],
+   "msg.pasteLightsFollow": [
+    "ライト {n}件を貼り付け — マウスで位置決め → クリックで確定"
    ],
    "rt.foot": [
     "BeatLeader の公開ソースコードで計算した近似値です。本家の値と異なる場合があります（特に Acc は本家より低めに出ることがあります）。BeatLeader の公式ツールではありません。"
@@ -60,14 +68,55 @@
    "rt.intro": [
     "この機能には追加プラグイン nlm-rating（約20MB）が必要です。「GitHub から取り込む」を押すと、配布元（下記）からダウンロードして、このアプリのフォルダの plugins に保存します。"
    ],
+   "set.applyOnRestart": [
+    "※ スライダーの変更は再起動（リロード）後に反映されます"
+   ],
+   "set.auxPrevOn": [
+    "枠の左右に直前のノーツを表示（Hキーでも切替）"
+   ],
    "set.updateCheckOn": [
     "起動時に新しいバージョンがあるか確認する（GitHub に接続します）"
    ],
+   "tb.arc": [
+    "アーク（同色ノーツ2個以上でCtrl+R）"
+   ],
+   "tb.chain": [
+    "チェーン（同色ノーツ2個以上でC）"
+   ],
    "tb.end": [
-    "曲末へ（Shift+Ctrl+→）"
+    "曲末へ（Shift+Ctrl+→）",
+    "曲末へ（Ctrl+→）"
+   ],
+   "tb.mBomb": [
+    "ボム（W長押しでも切替）"
+   ],
+   "tb.mNote": [
+    "ノーツ（W長押しでも切替）"
+   ],
+   "tb.mWall": [
+    "壁（W長押しでも切替）"
+   ],
+   "tb.nextkey": [
+    "次のマーカーへ（Ctrl+]）"
+   ],
+   "tb.prevkey": [
+    "前のマーカーへ（Ctrl+[）"
+   ],
+   "tb.snap": [
+    "スナップ（,長押し=パイメニュー）"
    ],
    "tb.start": [
-    "スタートに戻る（Shift+Ctrl+←）"
+    "スタートに戻る（Shift+Ctrl+←）",
+    "スタートに戻る（Ctrl+←）"
+   ],
+   "ui.bpmField": [
+    "BPM（‹›=±1・Shift=±0.1・中央クリック=入力）"
+   ],
+   "ui.camModeTip": [
+    "Q=配置/カメラ固定モード切替"
+   ],
+   "ui.diffBar": [
+    "難易度（クリック=切替・選択中をもう一度クリック=メニュー。1〜5キーでも切替）"
    ],
    "ui.modeEdit": [
     "編集モード"
@@ -126,13 +175,21 @@
     "Calculating ★ (NLM estimate) needs the add-on plugin nlm-rating (about 20 MB).\nYou can install it with [Install from GitHub] in the \"Estimate difficulty\" panel (Check menu).\n\nOpen the panel?"
    ],
    "msg.camModeEdit": [
-    "Edit mode: free camera, independent of playback (Q to place)"
+    "Edit mode: free camera, independent of playback (Q to place)",
+    "Camera-lock mode: the view does not move during playback (Q to place)"
    ],
    "msg.camModePlace": [
-    "Place mode: camera follows, place while playing (Q to edit)"
+    "Place mode: camera follows, place while playing (Q to edit)",
+    "Place mode: camera follows, place while playing (Q to lock camera)"
+   ],
+   "msg.chainEdit": [
+    "Chain: head note=XYZ, dir (yellow)=XY, tail note=XYZ"
    ],
    "msg.infoUnplugN": [
     "Unplugged {cnt}the \"{node}\" wiring"
+   ],
+   "msg.pasteLightsFollow": [
+    "Pasting {n} lights — position with mouse → click to confirm"
    ],
    "rt.foot": [
     "Approximate values computed with BeatLeader's public source code. They may differ from beatleader.xyz (Acc in particular can come out lower). This is not an official BeatLeader tool."
@@ -140,14 +197,55 @@
    "rt.intro": [
     "This feature needs the add-on plugin nlm-rating (about 20 MB). \"Install from GitHub\" downloads it from the source below and saves it in the plugins folder next to this app."
    ],
+   "set.applyOnRestart": [
+    "* Slider changes take effect after restart (reload)"
+   ],
+   "set.auxPrevOn": [
+    "Show the previous notes beside the grid (toggle with H)"
+   ],
    "set.updateCheckOn": [
     "Check for a new version at startup (connects to GitHub)"
    ],
+   "tb.arc": [
+    "Arc (Ctrl+R with 2+ same-color notes)"
+   ],
+   "tb.chain": [
+    "Chain (C with 2+ same-color notes)"
+   ],
    "tb.end": [
-    "Jump to end (Shift+Ctrl+→)"
+    "Jump to end (Shift+Ctrl+→)",
+    "Jump to end (Ctrl+→)"
+   ],
+   "tb.mBomb": [
+    "Bomb (also hold W)"
+   ],
+   "tb.mNote": [
+    "Note (also hold W)"
+   ],
+   "tb.mWall": [
+    "Wall (also hold W)"
+   ],
+   "tb.nextkey": [
+    "Next marker (Ctrl+])"
+   ],
+   "tb.prevkey": [
+    "Previous marker (Ctrl+[)"
+   ],
+   "tb.snap": [
+    "Snap (hold , for pie menu)"
    ],
    "tb.start": [
-    "Jump to start (Shift+Ctrl+←)"
+    "Jump to start (Shift+Ctrl+←)",
+    "Jump to start (Ctrl+←)"
+   ],
+   "ui.bpmField": [
+    "BPM (‹› = ±1, Shift = ±0.1, middle-click = input)"
+   ],
+   "ui.camModeTip": [
+    "Q = switch Place / Camera-lock mode"
+   ],
+   "ui.diffBar": [
+    "Difficulty (click = switch; click selected again = menu; keys 1-5 also switch)"
    ],
    "ui.modeEdit": [
     "Edit mode"

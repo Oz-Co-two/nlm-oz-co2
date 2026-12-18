@@ -143,6 +143,10 @@
   .swingLamp.flash{animation:swingFlash .6s ease-out;}
   @keyframes swingFlash{0%,40%{background:#ff3344;box-shadow:0 0 16px rgba(255,60,70,.95);}}
 
+  /* 下に出る知らせ（#errToast）の中のボタン（アセットの保存→［見る］） */
+  #errToast .etBtn{margin-left:12px;padding:3px 12px;border-radius:6px;border:1px solid #56ffc1;background:#1f5540;color:#eafff5;font-size:12.5px;cursor:pointer;}
+  #errToast .etBtn:hover{background:#2b7357;}
+
   /* 未保存の確認ダイアログ（保存して続行／保存せずに続行／キャンセル） */
   #dirtyDlgBg{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;}
   #dirtyDlg{background:#26262b;border:1px solid #44444c;border-radius:10px;padding:18px 20px 16px;min-width:340px;max-width:480px;color:#eee;
@@ -195,6 +199,13 @@
 
   .dirRow span{white-space:nowrap;}
 
+  /* 置いたら向きを反転（入/切・2026-12-13）: 一覧の下の1行。四角の印＝オンで紫に塗る・右端に今のキー */
+  .dirSep{height:1px;background:#3a3a3a;margin:5px 4px;}
+  .dirAutoFlip .afChk{width:14px;height:14px;flex:0 0 auto;box-sizing:border-box;border:1.5px solid #8a8f98;border-radius:3px;margin:0 3px;}
+  .dirAutoFlip.afOn .afChk{background:#8160e3;border-color:#b9a6ff;box-shadow:inset 0 0 0 2px #1c1c1c;}
+  .dirAutoFlip .afKey{margin-left:auto;color:#8a8f98;font-size:11px;}
+  .dirAutoFlip:hover .afKey{color:#fff;}
+
   #tbLightPanel{min-width:196px;}
   /* ライトパネルのセクション区切り線（ON/OFFプルダウン｜クロマ｜フラッシュ/フェード/トランジション ＝ヘルバ様指定） */
   .lpDiv{height:1px;background:#3a3a3a;margin:6px 1px;}
@@ -207,7 +218,9 @@
    /* 音量調整中の%表示（つまみ高さに追従）。fixed=vmcolのoverflow:hiddenにクリップされない */
   #vmDb{font-size:9px;color:#c5c5c5;font-variant-numeric:tabular-nums;min-height:11px;}
 
-  #vmFader input{-webkit-appearance:slider-vertical;writing-mode:vertical-lr;direction:rtl;width:22px;flex:1;accent-color:#9a9a9a;}
+  /* 縦のフェーダー（上が 100）: 右のフェーダーと、個別の音量のポップアップ（#volPanel）で同じ見た目 */
+  input[type=range].vFader{-webkit-appearance:slider-vertical;writing-mode:vertical-lr;direction:rtl;width:22px;accent-color:#9a9a9a;}
+  #vmFader .vFader{flex:1;min-height:0;}
 
   #vmcv{display:block;flex:1;height:100%;min-width:0;}
 
@@ -279,7 +292,18 @@
 
   .colSw.sqSw svg{width:20px;height:20px;}
 
-  .iDiff{display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;white-space:nowrap;color:#c5c5c5;}
+   /* 設定ノードの「書き出される難易度」: 押せない表示。中身のある難易度＝点が光る・無い難易度＝暗い */
+  .nDiffHd{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 8px;padding:6px 11px 0;font-size:11px;color:#c8ccd4;}
 
-  .iDiff:hover{color:#fff;}
+  .nDiffHd span{font-size:10px;color:#8a8a92;}
+
+  .iDiff{display:flex;align-items:center;gap:7px;margin:0;cursor:default;font-size:12px;white-space:nowrap;color:#5e5e66;}
+
+  .iDiff i{width:8px;height:8px;border-radius:50%;box-sizing:border-box;border:1.5px solid #45454d;flex:0 0 auto;}
+
+  .iDiff.on{color:#fff;}
+
+  .iDiff.on i{border-color:var(--green);background:var(--green);box-shadow:0 0 6px var(--green);}
+
+  .iDiff em{font-style:normal;font-size:10px;color:#9a9aa2;}
 

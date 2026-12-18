@@ -112,3 +112,24 @@ def test_flip_color_selection(t):
     undo(ed)
     wait_until(ed, both.format(0, 1), label='FのUndo')
     t.no_errors()
+
+
+CONTENT_D = "window._dbgApp.links().clips.filter(c=>c.cur&&c.lk==='n').flatMap(c=>c.notes.map(n=>[c.beat+n[0],n[1],n[2],n[4]])).filter(n=>n[0]===1&&n[1]===1&&n[2]===0).map(n=>n[3])"
+
+
+def test_rotate_quick_reaches_clip(t):
+    '''選んだノーツを続けて（0.5秒以内の間隔で）回しても、クリップの中身（NLE の表示・リンクの子・保存の元）は最後の向きになる（以前は最初の1刻みだけが入った）。Undo でも揃う'''
+    ed = open_ed(t)
+    _select(ed, (1, 1, 0))
+    o = hover_obj(ed, beat=1, x=1, y=0)
+    u0 = state(ed)['undo']
+    for act, n in ((lambda: wheel(ed, o['sx'], o['sy'], 100, alt=True), 3), (lambda: ed.key('b'), 2)):
+        for _ in range(n):
+            act()
+        d = _note(ed, 1, 1, 0)['d']
+        wait_until(ed, f"JSON.stringify({CONTENT_D})==='[{d}]'", timeout=3, label=f'クリップの中身も最後の向き（{d}）')
+    hover_off_grid(ed)
+    while state(ed)['undo'] > u0:   # 続けて回した分は1つ（PC が混んで 0.5 秒以上空いた時は分かれる）
+        undo(ed)
+    wait_until(ed, f"JSON.stringify({CONTENT_D})==='[1]'", timeout=3, label='Undo でクリップの中身も元の↓')
+    t.no_errors()

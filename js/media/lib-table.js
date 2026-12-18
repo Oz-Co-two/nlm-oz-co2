@@ -91,6 +91,10 @@ const span = (cls, text) => { const s = document.createElement('span'); if (cls)
 //   セルの描き方を変えたら mw も合わせること（合わないと文字が…で切れる・列が空いて見える）
 function makeCols(ctx) {
   const { t, tf } = ctx;
+  // アセットのクリップ（item.isClip・2026-12-17）: 種類・個数・長さの文は api.clipInfo（editor-app.js の assetInfo）。長さ（拍）は秒と比べられないので、
+  // 並べ替えでは曲より後ろにまとめて拍の順（CLIP_LEN＋拍）。数の列（ノーツ・ボム・壁）は置いた時に見える数
+  const CLIP_LEN = 1e7, clipN = (r, k) => (r.item.isClip ? (r.item._stat[k] || 0) : r.d ? num(r.d[k]) : null);
+  const lenText = r => (r.item.isClip ? ctx.clipInfo(r.item).beats : fmtLen(rowVal.len(r)));
   /** ランク状態の列の文字（BL / SS / BL候補 …・未ランク）。全曲データの値が無ければ null */
   const rankedText = r => { const n = net(r); if (!n || !n.ranked) return null; const d = netD(r) || {}, out = [];
     if (n.ranked.bl && d.bl > 0) out.push(t('lib.rk.bl', 'BL')); else if (n.ranked.blq && d.bl > 0) out.push(t('lib.rk.blq', 'BL候補'));
@@ -99,13 +103,19 @@ function makeCols(ctx) {
   return [
     { id: 'cover', w: 28, fixed: true, label: ['lib.c.cover', ''], tip: ['lib.c.coverTip', 'カバー'], def: true, nosort: true,   // 幅は行の高さ＋4px
       cell: (r, td) => { td.classList.add('ltCov'); const u = r.item.coverURL;
-        if (u) { const im = document.createElement('img'); im.src = u; im.alt = ''; td.appendChild(im); } else ctx.wantCover(r.item); } },
+        if (u) { const im = document.createElement('img'); im.src = u; im.alt = ''; td.appendChild(im); }
+        else if (r.item.isClip) { const ic = ctx.clipIcon(r.item, 24); if (ic) { ic.classList.add(r.item.clipType === 'light' ? 'libClipL' : 'libClipN'); td.appendChild(ic); } }
+        else ctx.wantCover(r.item); } },
     { id: 'name', w: 220, flex: true, fixed: true, label: ['lib.c.name', '曲名'], def: true,
       get: r => (ent(r) ? ent(r).name : r.item.name) || '',
       cell: (r, td) => { const e = ent(r);
+        if (r.item.isClip) { const i = ctx.clipInfo(r.item);   // アセット: 種類（色）・個数・長さ。名前が長い時は名前の方を…で省略（.ltClip＝flex）
+          td.classList.add('ltClip');
+          td.append(span('ltName', r.item.name), span('ltKind ' + (i.light ? 'ltKindL' : 'ltKindN'), i.line));
+          td.title = i.tip; return; }
         td.appendChild(span('ltName', (e ? e.name : r.item.name) || ''));
         if (e && e.subName) td.appendChild(span('ltSub', e.subName));
-        if (!e) td.appendChild(span('ltKind', r.item.isClip ? t('lib.kind.clip', 'クリップ') : r.item.isImage ? t('lib.kind.image', '画像') : t('lib.kind.music', '音楽')));
+        if (!e) td.appendChild(span('ltKind', r.item.isImage ? t('lib.kind.image', '画像') : t('lib.kind.music', '音楽')));
         td.title = (e ? [e.name, e.subName].filter(Boolean).join(' ') : r.item.name) || ''; } },
     { id: 'artist', w: 130, max: 130, label: ['lib.c.artist', 'アーティスト'], def: true, get: r => ent(r) ? ent(r).artist : null },
     { id: 'mapper', w: 120, max: 120, label: ['lib.c.mapper', 'マッパー'], def: true, get: r => ent(r) ? ent(r).mapper : null },
@@ -149,7 +159,8 @@ function makeCols(ctx) {
       } },
     { id: 'njs', w: 52, align: 'r', label: ['lib.c.njs', 'NJS'], def: true, get: rowVal.njs, fmt: v => fmtNum(v, 2) },
     { id: 'nps', w: 52, align: 'r', label: ['lib.c.nps', 'NPS'], def: true, get: rowVal.nps, fmt: v => fmtNum(v, 2) },
-    { id: 'len', w: 54, align: 'r', label: ['lib.c.len', '長さ'], tip: ['lib.c.lenTip', '音源の長さ'], def: true, get: rowVal.len, fmt: fmtLen },
+    { id: 'len', w: 54, align: 'r', label: ['lib.c.len', '長さ'], tip: ['lib.c.lenTip', '音源の長さ'], def: true,
+      get: r => (r.item.isClip ? CLIP_LEN + r.item._len : rowVal.len(r)), cell: (r, td) => { td.textContent = lenText(r); }, mw: (r, M) => { const s = lenText(r); return s ? M.n(s) : 0; } },
     { id: 'bpm', w: 56, align: 'r', label: ['lib.c.bpm', 'BPM'], def: true, get: rowVal.bpm, fmt: v => fmtNum(v, 2) },
     { id: 'uploaded', w: 86, label: ['lib.c.uploaded', 'アップロード日'], hl: ['lib.h.uploaded', 'アップロード\n日'], def: true, net: true, get: rowVal.uploaded, fmt: fmtDate },
     { id: 'dl', w: 86, label: ['lib.c.dl', 'ダウンロード日'], hl: ['lib.h.dl', 'ダウンロード\n日'], tip: ['lib.c.dlTip', 'ダウンロード日（Mod の記録。無ければフォルダの日付からの推定）'], def: true,
@@ -168,9 +179,9 @@ function makeCols(ctx) {
         return n.ranked.bl && d.bl > 0 ? 4 : n.ranked.blq && d.bl > 0 ? 3 : n.ranked.ss && d.ss > 0 ? 2 : n.ranked.ssq && d.ss > 0 ? 1 : 0; },
       cell: (r, td) => { const s = rankedText(r); if (s != null) td.textContent = s; },
       mw: (r, M) => { const s = rankedText(r); return s ? M.t(s) : 0; } },
-    { id: 'notes', w: 58, align: 'r', label: ['lib.c.notes', 'ノーツ'], hl: ['lib.h.notes', 'ノーツ\n数'], get: r => r.d ? num(r.d.notes) : null, fmt: fmtInt },
-    { id: 'bombs', w: 52, align: 'r', label: ['lib.c.bombs', 'ボム'], get: r => r.d ? num(r.d.bombs) : null, fmt: fmtInt },
-    { id: 'walls', w: 52, align: 'r', label: ['lib.c.walls', '壁'], get: r => r.d ? num(r.d.walls) : null, fmt: fmtInt },
+    { id: 'notes', w: 58, align: 'r', label: ['lib.c.notes', 'ノーツ'], hl: ['lib.h.notes', 'ノーツ\n数'], get: r => clipN(r, 'notes'), fmt: fmtInt },
+    { id: 'bombs', w: 52, align: 'r', label: ['lib.c.bombs', 'ボム'], get: r => clipN(r, 'bombs'), fmt: fmtInt },
+    { id: 'walls', w: 52, align: 'r', label: ['lib.c.walls', '壁'], get: r => clipN(r, 'walls'), fmt: fmtInt },
     { id: 'env', w: 110, max: 110, label: ['lib.c.env', '環境'], get: r => ent(r) && ent(r).env ? envName(ent(r).env) : null },
     { id: 'mods', w: 110, max: 200, label: ['lib.c.mods', '必要な Mod'], hl: ['lib.h.mods', '必要な\nMod'],
       get: r => r.d && (r.d.req || []).length ? r.d.req.map(m => MOD_NAMES[m] || m).join(', ') : null,
@@ -279,7 +290,7 @@ const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else 
 export function installLibTable(api) {
   const { t, tf } = api;
   const ctx = { t, tf, wantCover: it => api.wantCover(it), playOk: () => api.playOk(), netMissing: api.netMissing, netMissingText: api.netMissingText,
-    starBusy: api.starBusy, cols: () => cols };
+    starBusy: api.starBusy, cols: () => cols, clipInfo: api.clipInfo, clipIcon: api.clipIcon };
   const COLS = makeCols(ctx), byId = Object.fromEntries(COLS.map(c => [c.id, c]));
   const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   const $ = id => document.getElementById(id);
@@ -455,9 +466,16 @@ export function installLibTable(api) {
   function setGridSize(v) {
     v = Math.max(4, Math.min(8, Math.round(+v || 5)));
     gridSz = v; lsSet(LS_GRID, String(v));
-    grid.style.gridTemplateColumns = `repeat(${10 - v},1fr)`;   // 左=6列(小) 右=2列(大)
+    applyGrid();
   }
-  grid.style.gridTemplateColumns = `repeat(${10 - gridSz},1fr)`;
+  /** グリッドの列: 左=6列(小) 右=2列(大)。カタログで「アセット」を選んでいる時は、小さな絵と名前が読める幅（CLIP_MIN）より狭くしない＝狭い窓では列の方を減らす */
+  const CLIP_MIN = [56, 78, 100, 112, 120];
+  let gridCols = '';
+  function applyGrid(first) {   // first＝起動の時（カタログはまだ選ばれていない）
+    const n = 10 - gridSz, v = !first && api.clipCat && api.clipCat() ? `repeat(auto-fill,minmax(max(${CLIP_MIN[gridSz - 4]}px,calc((100% - ${(n - 1) * 8 + 0.5}px)/${n})),1fr))` : `repeat(${n},1fr)`;
+    if (gridCols !== v) { gridCols = v; grid.style.gridTemplateColumns = v; }
+  }
+  applyGrid(true);
   applyFont();
 
   // ---- 大きさのスライダー（兼用）: グリッドの時はサムネイルの大きさ、詳細の時は一覧の文字の大きさ ----
@@ -638,10 +656,11 @@ export function installLibTable(api) {
   // ---- まとめ ----
   function refresh() {
     compute();
-    orderGrid();
+    applyGrid(); orderGrid();
     ver++; widthsDirty = true;   // 一覧が変わった＝列の幅を測り直す（詳細表示の時は renderTable で）
     if (mode === 'detail') { if (head) renderHead(); renderTable(); }
     api.filter().renderCount(view.counts);
+    if (api.onRefresh) api.onRefresh();
   }
   let soonT = null;
   function refreshSoon(ms) { if (soonT) return; soonT = setTimeout(() => { soonT = null; refresh(); }, ms == null ? 80 : ms); }
@@ -669,13 +688,23 @@ export function installLibTable(api) {
     return { libId: it.lib && it.lib.id || null, native: !!it.native, rel: it.rel || '', key: r.key, char: r.d ? r.d.char : null, diff: r.d ? r.d.diff : null,
       name: (it.entry ? it.entry.name : it.name) || '' };
   }
+  /** その項目を選んで、見える所まで動かす（アセットの保存の知らせの［見る］）。グリッドはカードの印、詳細表示は行の選択 */
+  function reveal(it) {
+    for (const el of grid.querySelectorAll('.libItem.sel')) el.classList.remove('sel');
+    if (it._el) it._el.classList.add('sel');
+    const r = (it._vrows || [])[0]; if (r) { selected = new Set([r.id]); anchor = r.id; }
+    if (mode === 'grid') { if (it._el) it._el.scrollIntoView({ block: 'nearest' }); return; }
+    const i = view.rows.indexOf(r), hh = head ? head.offsetHeight : 0, vh = tbl.clientHeight - hh;
+    if (i >= 0 && (i * RH < tbl.scrollTop || (i + 1) * RH > tbl.scrollTop + vh)) tbl.scrollTop = Math.max(0, i * RH - vh / 2);
+    paint();
+  }
   /** 選んだ行（並んでいる順）。次の担当の「選んだ行の★を計算」用 */
   function selectedRows() { return view.rows.filter(r => selected.has(r.id)).map(rowInfo); }
   /** 行そのもの（{item, d, key}。並んでいる順）: 'selected'＝選んだ行・'filtered'＝絞り込み（とカタログ・検索）で出ている全部の行 */
   function rowObjs(kind) { return kind === 'selected' ? view.rows.filter(r => selected.has(r.id)) : view.rows.slice(); }
 
   return {
-    refresh, refreshSoon, invalidate, setView, pickForCard, selectedRows, rowsOf, rowObjs,
+    refresh, refreshSoon, invalidate, reveal, setView, pickForCard, selectedRows, rowsOf, rowObjs,
     mode: () => mode,
     clearSelection() { selected = new Set(); anchor = null; paint(true); },
     relabel() { if (head) renderHead(); ver++; syncSlider(); measureSoon(0); paint(); },

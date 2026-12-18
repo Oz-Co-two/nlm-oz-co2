@@ -12,6 +12,7 @@
 - take_errors(ed, 部分文字列): 想定どおりのエラー表示（showErr は console.error も出す）を回収して消す
 - lib_items / drag_media(ed, 名前, x, y): MEDIAの一覧と、項目のドラッグ＆ドロップ（本物の入力）
 - asset_dir / clear_assets: アセットの保存先（一時フォルダであることを確かめる）と、その掃除
+- delete_asset(ed, 名前): 一覧のアセットを右クリック「クリップを削除」→確認の［削除する］／library_cat(ed, i): 左のカタログの i 番目を押す
 """
 import json
 
@@ -188,10 +189,10 @@ def lib_item_xy(ed, name):
     return p["x"], p["y"]
 
 
-def drag_media(ed, name, x1, y1, steps=10):
+def drag_media(ed, name, x1, y1, steps=10, before_drop=None):
     """MEDIAの項目を (x1,y1) へドラッグ＆ドロップする（本物の入力）。
     CDP の Input.setInterceptDrags でブラウザのドラッグを横取りし、得たドラッグデータで dragEnter/dragOver/drop を送る
-    （ページの dragstart → ドロップ先の dragover/drop の各ハンドラがそのまま動く）"""
+    （ページの dragstart → ドロップ先の dragover/drop の各ハンドラがそのまま動く）。before_drop＝落とす直前に呼ぶ関数（置く前の絵を見る時）"""
     x0, y0 = lib_item_xy(ed, name)
     ed.call("Input.setInterceptDrags", enabled=True)
     try:
@@ -205,6 +206,8 @@ def drag_media(ed, name, x1, y1, steps=10):
         assert len(evs) > n0, f"「{name}」のドラッグが始まりません"
         data = evs[-1]["params"]["data"]
         for typ in ("dragEnter", "dragOver", "drop"):
+            if typ == "drop" and before_drop:
+                before_drop()
             ed.call("Input.dispatchDragEvent", type=typ, x=x1, y=y1, data=data)
         ed.call("Input.dispatchMouseEvent", type="mouseReleased", x=x1, y=y1, button="left", buttons=0, clickCount=1)
     finally:
@@ -212,6 +215,24 @@ def drag_media(ed, name, x1, y1, steps=10):
         for e in list(ed._events):   # 横取りの通知はページ内エラーではないが、溜めない
             if e.get("method") == "Input.dragIntercepted":
                 ed._events.remove(e)
+
+
+def library_cat_xy(ed, i=1):
+    """MEDIA の左のカタログの i 番目（0＝All・1＝アセット）の画面座標"""
+    return ed.js(f"(r=>[r.left+r.width*0.4,r.top+r.height/2])(document.querySelectorAll('#libList .libCat')[{i}].getBoundingClientRect())")
+
+
+def library_cat(ed, i=1):
+    ed.click(*library_cat_xy(ed, i))
+    wait_until(ed, f"document.querySelectorAll('#libList .libCat')[{i}].classList.contains('on')", label="カタログの選択")
+
+
+def delete_asset(ed, name):
+    """一覧のアセットを右クリック「クリップを削除」→確認の画面の［削除する］"""
+    menu(ed, *lib_item_xy(ed, name), "クリップを削除")
+    wait_until(ed, "!!document.getElementById('dirtyDlg')", label="削除の確認")
+    ed.click(*ed.js("(r=>[r.left+r.width/2,r.top+r.height/2])([...document.querySelectorAll('#dirtyDlg button')].find(b=>b.textContent==='削除する').getBoundingClientRect())"))
+    wait_until(ed, "!document.getElementById('dirtyDlg')", label="確認が閉じる")
 
 
 def asset_dir(ed):
@@ -232,3 +253,13 @@ def clear_assets(ed):
     """一時フォルダのアセット（前のテストで作ったもの）を消す。ページを開き直す前に呼ぶ（起動時に asset/ を読むため）"""
     for p in asset_dir(ed).glob("*.nlmclip"):
         p.unlink()
+
+
+def set_field(ed, fid, v):
+    """ヘッダーの数値の欄（BPM・無音追加）を、クリックして打ち込む"""
+    r = ed.js(f"(r=>[r.left+r.width/2,r.top+r.height/2])(document.querySelector('#{fid} .bfV').getBoundingClientRect())")
+    ed.click(*r)
+    wait_until(ed, f"document.activeElement&&document.activeElement.closest('#{fid}')!=null", label=f"{fid} の入力欄")
+    ed.key("a", ctrl=True)
+    ed.call("Input.insertText", text=str(v))
+    ed.key("Enter")

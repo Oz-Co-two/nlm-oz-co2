@@ -315,6 +315,45 @@ def test_clips_refused_and_cancel(t):
 
 
 
+def test_fix_divisions_by_markers(t):
+    '''区切りが曲とずれていた時の直し方（上級編 6章の手順どおり）: 帯の右クリックでセクションの頭にマーカー→マーカーをドラッグで動かす・要らない物を消す・
+    足りない所に Ctrl+E →曲全体の長さの空のクリップ→右クリック「マーカーでカット」＝直した位置で分かれる。帯の区切りとリンクは変わらない（名前は付かない）'''
+    from analysis_helpers import band_point
+    from nle_helpers import clips, hover, lane_y, menu, scr, select
+    ed = _open(t)
+    run_analysis(ed, "none")
+    x, y = band_point(ed, 4)
+    menu(ed, x, y, "セクションの頭にマーカーを書き出す")
+    wait_until(ed, "window._dbgApp.nle().markers.length===4", label="マーカーの書き出し")
+    s = scr(ed)
+    ym = (s["marker"] + s["lanes"]) / 2   # マーカーの帯
+    ed.drag(scr(ed, 16)["x"], ym, scr(ed, 14)["x"], ym, steps=12)
+    wait_until(ed, "window._dbgApp.nle().markers.some(m=>m.beat===14)", label="サビの頭のマーカーを拍14へ")
+    menu(ed, scr(ed, 8)["x"] + 2, ym, "マーカーを削除")
+    wait_until(ed, "window._dbgApp.nle().markers.length===3", label="要らないマーカーを消す")
+    hover(ed, 20, "n", 0)
+    ed.key("e", ctrl=True)
+    wait_until(ed, "window._dbgApp.nle().markers.some(m=>m.beat===20)", label="足りない所に足す")
+    # 曲全体の長さの空のクリップ（右クリック→16拍→右端を曲の終わりへ）
+    menu(ed, scr(ed, 0)["x"] + 3, lane_y(ed, "n", 0), "空のクリップを作成")
+    wait_until(ed, "window._dbgApp.nle().clips.some(c=>c.track===0)", label="空のクリップ")
+    ed.drag(scr(ed, 16)["x"] - 2, lane_y(ed, "n", 0), scr(ed, 32)["x"] - 1, lane_y(ed, "n", 0), steps=12)
+    wait_until(ed, "window._dbgApp.nle().clips.some(c=>c.track===0&&c.len===32)", label="右端を曲の終わりへ")
+    menu(ed, scr(ed, 4)["x"], lane_y(ed, "n", 0), "マーカーでカット")
+    wait_until(ed, "window._dbgApp.nle().clips.filter(c=>c.track===0).length===4", label="マーカーでカット")
+    cs = _lane(ed, 0)
+    t.eq([(c["beat"], c["len"]) for c in cs], [(0, 14), (14, 6), (20, 4), (24, 8)], "直した位置で分かれる（拍0のマーカーはクリップの頭）")
+    t.eq(([c["label"].rstrip("'") for c in cs], [c["link"] for c in cs if c["link"]]), (["Sheet"] * 4, []), "帯の名前・自動のリンクは付かない")
+    # くり返しは後から K でリンクできる
+    a, b = [c for c in clips(ed, "n") if c["track"] == 0 and c["beat"] in (14, 24)]
+    select(ed, a); select(ed, b, shift=True)
+    nle_mouse(ed); ed.key("k")
+    wait_until(ed, "!!document.querySelector('#dirtyDlg[data-lk=parent-link] .ddBtns button')", label="親を選ぶ画面")
+    click_sel(ed, "#dirtyDlg[data-lk=parent-link] .ddBtns button.pri")
+    wait_until(ed, "window._dbgApp.nle().clips.filter(c=>c.link).length===2", label="リンク")
+    t.no_errors()
+
+
 def test_clips_english(t):
     '''英語表示: メニューの項目・確認の画面（題・単位・難易度・リンク・まとめ・ボタン）・作ったクリップの名前（自動の名前は英語）・知らせ。日本語が出ない'''
     from nlmtest import LIGHT_RENDER_JS

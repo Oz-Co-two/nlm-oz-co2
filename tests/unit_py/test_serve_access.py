@@ -156,7 +156,7 @@ def test_token_required(t):
             t.eq(st, 403, f"GET {p} 合言葉={bad!r}")
         st, _, _ = H.req("HEAD", "/config/settings.json", token=bad)
         t.eq(st, 403, f"HEAD 合言葉={bad!r}")
-        for p in ("/__settings/save", "/__asset/delete", "/__openarg/save", "/__update/status", "/__nothing"):
+        for p in ("/__settings/save", "/__asset/delete", "/__project/save", "/__update/status", "/__nothing"):
             st, _, _ = H.req("POST", p, headers={"X-NLM-Request": "1"}, body=b"{}", token=bad)
             t.eq(st, 403, f"POST {p} 合言葉={bad!r}")
     for how in ({"Cookie": f"X-NLM-Token={tok}"}, {"Cookie": f"nlm_session_{s.port}={tok}"}, {"Authorization": f"Bearer {tok}"}):
@@ -211,6 +211,33 @@ def test_token_aliases_and_junction(t):
         t.eq((st, body), (200, b'{"secret":1}'), "合言葉付きなら従来どおり読める")
     finally:
         os.rmdir(str(link))   # リンク（シンボリックリンク・ジャンクション）だけを外す。リンク先は消えない
+
+
+def test_accept_backlog(t):
+    '''受付が遅れている間に 30 本の接続が一度に来ても断らない（PC が混んでいると、画面の読み込みが断られて起動が暗い画面で止まることがあった）'''
+    import socket
+    import time
+    sv = H.server().serve.make_server(port=0)   # 待ち受けるだけで、受け付けない（serve_forever を呼ばない）＝受付が遅れている形
+    cs = []
+    try:
+        for _ in range(30):
+            c = socket.socket()
+            c.setblocking(False)
+            c.connect_ex(sv.server_address)
+            cs.append(c)
+        time.sleep(2.5)   # 断られた接続が切れるまで（ウイルス対策ソフトの中継があると、断られる物も一度つながったように見える）
+
+        def connected(c):
+            try:
+                c.getpeername()
+                return True
+            except OSError:
+                return False
+        t.eq(sum(connected(c) for c in cs), 30, "つながった数")
+    finally:
+        for c in cs:
+            c.close()
+        sv.server_close()
 
 
 def test_standalone_start_message(t):

@@ -26,11 +26,11 @@ JP = re.compile(r"[぀-ゟ゠-ヺー-ヿ㐀-䶿一-鿿]")
 # ---- 部品 ----
 def _snap(ed):
     """戻ったかを比べる状態: 全難易度のクリップ（位置・リンク・親・中身）・各難易度のフラットの数・今の難易度の3Dの数・NLE の選択・
-    保存内容（buildProjectText）・未保存のランプ・履歴の数"""
+    保存内容（buildProjectText）・保存した時と同じか（未保存のランプ lamp は見ない＝点くのは操作の 0.5 秒後と 4 秒ごとの判定なので、比べる時刻で変わる）・履歴の数"""
     lk = _links(ed)
     st = state(ed)
     return {"clips": sorted(lk["clips"], key=lambda c: (c["dk"], c["id"])), "flats": lk["flats"], "counts": counts(ed),
-            "sel": sorted(nle(ed)["sel"]), "project": project(ed), "dirty": dirty(ed), "undo": st["undo"], "redo": st["redo"]}
+            "sel": sorted(nle(ed)["sel"]), "project": project(ed), "dirty": dirty(ed)["same"], "undo": st["undo"], "redo": st["redo"]}
 
 
 def _same(t, ed, before, label):

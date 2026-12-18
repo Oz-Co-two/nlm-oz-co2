@@ -1,5 +1,5 @@
-"""REPLAY の窓の中身（replay-viewer/）: BL のリプレイアプリの写しが MANIFEST.json の指紋どおりか・写しの道具（tools/blreplay_fetch.py）・
-伝言の受け手（replay-viewer/bridge.js）の名前。ブラウザは使わない（ズームの動きはスクラッチの確かめ・REPLAY の窓の e2e で見る）"""
+"""REPLAY の窓の中身（replay-viewer/）: BL のリプレイアプリの写しが MANIFEST.json の指紋どおりか・写しの道具（tools/blreplay_fetch.py・
+A-Frame の点検の道具（inspector）を付けない確かめ no_inspector）・伝言の受け手（replay-viewer/bridge.js）の名前。ブラウザは使わない（ズームの動きはスクラッチの確かめ・REPLAY の窓の e2e で見る）"""
 import contextlib
 import hashlib
 import io
@@ -72,6 +72,72 @@ def test_check_detects_changes(t):
         (tmp / 'extra.js').unlink()
         (tmp / 'index.html').unlink()
         t.eq(_check(tmp)[0], 1, '無いファイル')
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _stops(files):
+    """no_inspector が止めるか（SystemExit）"""
+    try:
+        bf.no_inspector(files)
+    except SystemExit:
+        return True
+    return False
+
+
+INSP_ATTR = 'inspector="url: https://cdn.jsdelivr.net/gh/aframevr/aframe-inspector@master/dist/aframe-inspector.min.js"'
+
+
+def test_no_inspector(t):
+    '''2026-11-28（ANP と同じ直し）: BL のリプレイアプリの A-Frame の点検の道具（inspector）は付けない＝Ctrl+Alt+I・送り元を確かめない伝言
+    INJECT_AFRAME_INSPECTOR で、版を固定していない CDN（jsdelivr の @master）からスクリプトを読ませない。直しは PATCHES（a-scene の属性を消す）・
+    付く形が残っていれば写す道具と --check が止まる（no_inspector）'''
+    html = (bf.DEST / 'index.html').read_text(encoding='utf-8')
+    t.ok('aframe-inspector' not in html and '<a-scene' in html, '今の写しの index.html に inspector の属性が無い')
+    js = {p.relative_to(bf.DEST).as_posix(): p.read_bytes() for p in bf.DEST.rglob('*.js')}
+    t.ok(not _stops({'index.html': html.encode('utf-8'), **js}), '今の写しは no_inspector を通る')
+    t.ok("// this.setAttribute('inspector', '');" in js['vendor/aframe-master.min.js'].decode('utf-8'),
+         'この BL 版の A-Frame は a-scene に inspector を既定で付けない（既定の部品の行は書き消してある）')
+    t.ok(INSP_ATTR in [p[1] for p in bf.PATCHES], 'PATCHES に inspector の属性を消す直しがある')
+
+    # 属性のある元のページは直しで消える（ほかの属性は残る）
+    src = ('<link href="https://use.fontawesome.com/releases/v6.4.0/css/all.css"><img src="/assets/img/firefoxautoplay.jpg">'
+           f'<a-scene\n\t\t\thack\n\t\t\t{INSP_ATTR}\n\t\t\tiframe-url></a-scene>')
+    files = {'index.html': src.encode('utf-8'), 'build/b.1.js': b'x("/assets/sounds/silence.mp3")'}
+    bf.patch(files)
+    t.ok(b'inspector' not in files['index.html'] and b'iframe-url' in files['index.html'] and b'hack' in files['index.html'],
+         '直しで inspector の属性だけが消える')
+
+    # 付く形なら止まる: 属性（値あり・値なし・ほかのタグ）・A-Frame や本体の .js の書き消していない setAttribute
+    for name, bad in (('値のある属性', {'index.html': src.encode('utf-8')}),
+                      ('値の無い属性（unpkg の既定の場所を読む）', {'index.html': b'<a-scene hack inspector></a-scene>'}),
+                      ('ほかのタグの属性', {'index.html': b'<a-scene></a-scene><a-entity INSPECTOR="url: x"></a-entity>'}),
+                      ('A-Frame が既定で付ける', {'index.html': b'<a-scene></a-scene>',
+                                                 'vendor/aframe-master.min.js': b"        this.setAttribute('inspector', '');"}),
+                      ('本体が付ける', {'index.html': b'<a-scene></a-scene>', 'build/build.2.js': b'a();e.setAttribute( "inspector" ,"url: x")'})):
+        t.ok(_stops(bad), f'止まる: {name}')
+    # 付かない形は通る: 書き消した行・メニューの文字・書き消したタグ・<script> の中の文字・写しの外（assets/）の .js
+    t.ok(not _stops({'index.html': b'<a-scene></a-scene><div>Show inspector</div><!-- <a-scene inspector="url: x"> -->'
+                                   b'<script>var s = "<a-scene inspector>";</script>',
+                     'vendor/a.js': b"  // this.setAttribute('inspector', '');",
+                     'assets/x.js': b"el.setAttribute('inspector', '')"}), '通る: 付かない形')
+
+    # --check も止まる（指紋が合っていても）: 一時の写しに属性を戻す
+    tmp = Path(tempfile.mkdtemp(prefix='nlm_blr_insp_'))
+    try:
+        (tmp / 'vendor').mkdir()
+        files = {'index.html': f'<a-scene {INSP_ATTR}></a-scene>'.encode('utf-8'), 'vendor/aframe-master.min.js': b'// x\n'}
+        for p, b in files.items():
+            (tmp / p).write_bytes(b)
+        man = {'files': {p: hashlib.sha256(b).hexdigest() for p, b in files.items()}}
+        (tmp / 'MANIFEST.json').write_text(json.dumps(man), encoding='utf-8')
+        rc, msg = _check(tmp)
+        t.ok(rc == 1 and 'inspector' in msg, '--check: 属性があれば止まる: ' + msg.strip())
+        files['index.html'] = b'<a-scene></a-scene>'
+        (tmp / 'index.html').write_bytes(files['index.html'])
+        man['files']['index.html'] = hashlib.sha256(files['index.html']).hexdigest()
+        (tmp / 'MANIFEST.json').write_text(json.dumps(man), encoding='utf-8')
+        t.eq(_check(tmp)[0], 0, '--check: 属性が無ければ通る')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

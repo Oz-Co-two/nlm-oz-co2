@@ -5,7 +5,7 @@
 For those who have finished the [basic tutorial](tutorial.en.md). This tutorial explains faster ways to work,
 song analysis (tempo and structure), the checks before publishing a map, how to measure the difficulty (★), how to watch your replays, and how to respond to ranking review notes.
 
-> The screenshots show the English UI (v2.2.0-oz). The numbers (①, ②, …) in the screenshots match the tables in the text.
+> The screenshots show the English UI (v2.3.0-oz). The numbers (①, ②, …) in the screenshots match the tables in the text.
 
 ## Contents
 
@@ -27,6 +27,9 @@ song analysis (tempo and structure), the checks before publishing a map, how to 
 
 ## 1. Working faster
 
+(The keys here are those of **NLM original mode**. If you are used to ChroMapper, read
+[Coming from ChroMapper](#coming-from-chromapper-chromapper-mode) at the end of this chapter first.)
+
 ### Moving in time
 
 | Action | What it does |
@@ -35,6 +38,10 @@ song analysis (tempo and structure), the checks before publishing a map, how to 
 | **Shift + Ctrl + ← / →** | Move smoothly by 4 beats |
 | **Ctrl + ← / →** | Jump to the start / end of the song |
 | **.** (period) | Bring the view back to the playhead (the current beat) |
+| **Click or drag** the number scale or the spectrogram in the NLE | Move to that position. Dragging to the edge scrolls the view along |
+
+Moving the position on the number scale or the spectrogram during playback does not stop it (the sound pauses while you drag, then continues from where you let go).
+The same goes for jumping to the start, moving by 4 beats and jumping to markers.
 
 "**.**" is handy when the current beat has gone off screen while you moved the view in Camera-lock mode.
 In the 3D view it moves the view to the current beat while keeping the camera angle.
@@ -44,6 +51,7 @@ In the NLE it scrolls so that the current beat is in the center.
 
 Press the **"," (comma) key** to open a circular menu (pie menu) for choosing the snap (how far each step moves).
 You can switch to a finer snap only while placing 1/4-beat patterns, without moving the mouse to the toolbar.
+For triplets (rhythms that divide a beat into 3 or 6), use **1/3** or **1/6**.
 
 ![The snap pie menu of the "," key](images/tutorial-advanced-en/01-1-snap-pie.png)
 
@@ -59,14 +67,24 @@ This saves switching to Camera-lock mode.
 | Action | What it does |
 |---|---|
 | **F** | Swap the color (red ⇄ blue) |
-| **Alt + wheel** | Rotate the cut direction |
+| **Alt + wheel** | Rotate the cut direction by 45° |
+| **V / B** | Rotate the cut direction by 90° (V = counterclockwise, B = clockwise) |
 | **D** | Make them dot notes (no direction) |
 
 When the mouse is not over the selected notes, these change the color / direction of the note you are about to place (the brush), as before.
 
-**Alt + wheel** rotates only through the 8 arrow directions, without the dot.
+**Alt + wheel** and **V / B** rotate only through the 8 arrow directions, without the dot.
 So when you rotate several selected notes together, their relative directions (for example, left-right symmetry) are kept.
 Use the **D key** to make dot notes. Pressing D for the brush switches between the dot and the last arrow direction.
+
+### Flip after placing
+
+Every time you place a note, **the next direction for that hand (color) is automatically set to the opposite** (cut down, then up). It is on at first.
+Just placing notes one after another gives you a natural back-and-forth flow. To use another direction, adjust from there with **Alt + wheel** (45°) or **V / B** (90°).
+
+- A direction you set by hand stays until you place the next note
+- Red and blue each look at the previous note of their own hand. When you switch colors with **F**, you get the next direction for that hand
+- Toggle it with the **G key**, at the bottom of the **▾** list on the note button in the toolbar, or with "Flip after placing" in Preferences
 
 ### Fine-tuning the shape of arcs and chains
 
@@ -108,6 +126,62 @@ You can change the key assignments in the **Shortcuts** tab of **Preferences**.
 - Only keyboard actions can be changed (mouse and wheel actions cannot)
 - The floating shortcut lists on the screen show the keys you assigned
 - The assignments are saved with your preferences, so they are kept after restarting the app
+- Each control mode (NLM original / ChroMapper) has its own assignments; changing and resetting only affects the current mode
+
+### Coming from ChroMapper (ChroMapper mode)
+
+If you are used to **ChroMapper**, another map editor, you can use **ChroMapper mode**, which matches its keys and mouse controls.
+Choose it under "**Control mode**" at the top of **Preferences → Preferences…**; it switches immediately (you are also asked the first time you start NLM).
+
+!["Control mode" at the top of Preferences](images/tutorial-advanced-en/01-4-op-mode.png)
+
+- Key assignments and control settings are remembered separately for each mode. Switch back to **NLM original mode** and your previous assignments are still there.
+- Your map data does not change, so you can switch in the middle of your work.
+- The keys shown elsewhere in this tutorial are those of NLM original mode. For ChroMapper mode, see the tables below and the floating shortcut lists on the screen.
+- The mouse controls over the NLE, INFO and Music, and the NLE keys, are the same in both modes (these screens are specific to NLM).
+
+**Placing and editing (the 3D view at the bottom)**
+
+| Action | ChroMapper mode | NLM original mode |
+|---|---|---|
+| Note direction | **W / A / S / D** (two at once = diagonal), numpad. **F** for a dot | Alt + wheel, V / B. D for a dot |
+| Brush | **1** red, **2** blue, **3** bomb, **4** wall, **5** delete tool. **Alt + Q** toggles red ⇄ blue | W pie menu, F |
+| Left-click a placed object | **Replaces** it with the current brush | Selects it (replaces it if you changed the brush) |
+| Select / deselect | **Shift + left-click**. **Ctrl + Shift + left-click** for everything between. **Ctrl + left-drag** for a box | Left-click, Shift + left-click, left-drag |
+| Clear the selection | **Ctrl + A** | A |
+| Delete | **Shift + middle-click**, Delete, Backspace | Right-click, X, Delete |
+| Invert the color of a placed object | **Middle-click** (also lights, arcs and chains) | Select, then F |
+| Direction of a placed note | Over it: **Alt + wheel** (45°) or **Alt + W / A / S / D**. **Shift + Alt + wheel** for 5° steps | Select, then Alt + wheel |
+| Move an object | **Alt + left-drag** (inside the grid = cells, floor outside the grid = that time; turn the wheel while dragging to move in time), **Alt + right-drag** (time only), **Ctrl + arrows** (cells), **Shift + ↑ / ↓** (time) | Drag the arrows shown when it is selected (they also work in ChroMapper mode) |
+| Mirror | **M** left-right, **Shift + M** colors only, **Alt + M** in time | (right-click a clip in the NLE) |
+| Arc / chain | Select 2 or more of the same color, then **V** / **C** | Ctrl + R / Ctrl + T, C |
+| Arc curve | Over it: **Alt + wheel** (head), **Shift + wheel** (tail) | Select, then Alt / Ctrl + Alt + wheel |
+| Chain slices / squish | Over it: **Alt + wheel**, **Shift + wheel** | Select, then Shift / Ctrl + Alt + wheel |
+| Wall length / top / bottom | Over it: **Alt** / **Shift** / **Alt + Shift + wheel** | Select, S, then drag the squares |
+| Paste | **Ctrl + V** (at the playhead, placed right away), **Ctrl + Shift + V** (deletes what is already in the pasted range first) | Ctrl + V (position with the mouse) |
+| Place pie, wall size, rotate 90°, flip after placing | **E**, **R**, **Shift + Q / E**, **Shift + G** (off at first) | W, S, V / B, G |
+
+**Time, snap and camera**
+
+| Action | ChroMapper mode | NLM original mode |
+|---|---|---|
+| One step forward / back | **.** / **,**, → / ←, wheel | → / ←, wheel |
+| Start / end of the song | **;** (Home) / **End** | Ctrl + ← / → |
+| Go to a beat number / to an object's time | **G** / **Alt + Shift + left-click** on the object | Click the beat numbers |
+| Snap | **Ctrl + wheel** doubles / halves it, **Ctrl + Shift + wheel** steps through it, **X** swaps between two snaps (hold for the pie menu). Starts at 1/1 and remembers what you used | The "," pie menu |
+| Bookmarks (markers) | **B**, **[** / **]** | Ctrl + E, Ctrl + [ / ] |
+| Camera | **While holding the right button**: look with the mouse, move with W / A / S / D, Space = up, Ctrl = down. Turn the wheel to zoom | Middle-drag, Ctrl + wheel (middle-drag also works in ChroMapper mode) |
+| Save / recall a view | **Ctrl + F5-F8** / **F5-F8** (add Shift for four more) | — |
+| Reset the view | **Shift + J** (when you have lost your way) | Q twice |
+| Difficulty | **Ctrl + 1-5** (1-5 outside the 3D view) | 1-5 |
+| Playback | **Space**. Pausing snaps the playhead to the current snap. Hold it for 0.3 seconds or longer and release to return to where you started. Stops at the end of the song | Space (repeats from the start at the end of the song) |
+| Sound | **Alt + F1** hit sounds, **Alt + F2** metronome | The volume and metronome buttons |
+
+**LIGHTING**: **W** on, **A** flash, **S** off, **D** fade, **C** transition; **1 / 2 / 3** red, blue, white; hold **Z** / **X** for a value of 0 / half; **Alt + wheel** over a light changes its value (add Shift for steps of 1); **Ctrl + ← / →** moves it to the next lane of the same kind.
+Placing, selecting, deleting and inverting colors use the same mouse controls as notes. Over the 3D view in LIGHTING, X means "half value" and does not swap the snap.
+
+ChroMapper features that NLM does not have are not included (song speed, light propagation and LightID, precision placement, lane rotation, tracks, the node editor, the BPM tapper, UI modes, full screen, and so on).
+Walls are placed with NLM's three steps (width → height → depth), not ChroMapper's two clicks.
 
 <!-- chapter-nav -->
 > **Go to chapter:** [1. Working faster](#1-working-faster) ｜ [2. Displays that help placement](#2-displays-that-help-placement) ｜ [3. Making the most of the NLE](#3-making-the-most-of-the-nle) ｜ [4. Making several difficulties efficiently](#4-making-several-difficulties-efficiently) ｜ [5. Songs with tempo changes, and fixing beat offsets](#5-songs-with-tempo-changes-and-fixing-beat-offsets) ｜ [6. Analyzing the song (tempo and structure)](#6-analyzing-the-song-tempo-and-structure) ｜ [7. Advanced lighting](#7-advanced-lighting) ｜ [8. More about the INFO nodes](#8-more-about-the-info-nodes) ｜ [9. Checks before publishing](#9-checks-before-publishing) ｜ [10. Watching your replays (REPLAY)](#10-watching-your-replays-replay) ｜ [11. Responding to review notes](#11-responding-to-review-notes) ｜ [12. Customizing the settings](#12-customizing-the-settings) ｜ [13. Troubleshooting](#13-troubleshooting) ｜ [▲ Contents](#contents)
@@ -163,6 +237,8 @@ A chain is treated as one swing from its head to its tail, in the head's directi
 
 When you rotate selected notes with Alt + wheel or swap their color with F, nothing sounds while you rotate;
 they are checked together **when you deselect them**.
+
+When you open a project or switch difficulties, all notes of that difficulty are checked too, and the red frames and the lamp are shown (without the sound or a message).
 
 If you don't need the warning, turn off **Same-direction warning** in Preferences.
 
@@ -226,7 +302,7 @@ From top to bottom, these rows are shown.
 
 | No. | Row | What you can do |
 |---|---|---|
-| ① | Number scale (ruler) | Click or drag to move the playback position |
+| ① | Number scale (ruler) | Click or drag to move the playback position (the same works on the spectrogram below) |
 | ② | Tempo part band (purple) | Change the BPM partway through the song ([chapter 5](#5-songs-with-tempo-changes-and-fixing-beat-offsets)). In the image there is a ◆ at beat 12 |
 | ③ | Marker band | Move and rename markers ([chapter 1](#marking-sections-of-the-song-with-markers)) |
 | ④ | Notes lanes | Clips (colored bands) of notes, bombs, walls, arcs and chains |
@@ -254,7 +330,9 @@ How to copy content to another difficulty is explained in [chapter 4](#4-making-
 | **Drag the left / right edge** of a clip | Change its length |
 | **X / Delete** | Delete |
 
-Clips cannot overlap within the same lane.
+- Clips cannot overlap within the same lane
+- At the boundary between two adjacent clips, you grab **the edge of the clip on the side where the mouse is** (slightly left of the boundary = the right edge of the left clip; slightly right = the left edge of the right clip).
+  To move the boundary to the left, shorten the right edge of the left clip, then extend the left edge of the right clip
 
 ### Splitting and joining
 
@@ -321,7 +399,7 @@ Right-click an empty spot at the left end of the lanes to **add or remove a lane
 In the following cases, if the lanes where the clip would go are full, one lane is added at the top and the clip goes there (the existing clips move down one lane).
 
 - When you place notes and so on in the 3D view (when there is neither a clip to put them in at that beat nor room to create a one-bar clip)
-- When you drag a map or an asset clip from MEDIA into the NLE
+- When you drag a map or an asset clip from MEDIA into the NLE (for an asset: when neither the lane you drop it on nor any lane above is free; the outline shows "＋ New lane" while you drag)
 - When you paste clips in the NLE (the clips that will go into the added lane show "＋" before their names while you move them)
 
 If there are already 10 lanes, no lane is added and a message at the bottom of the screen tells you. An added lane is undone with Ctrl + Z together with the operation.
@@ -521,10 +599,20 @@ Split Music clips can be joined again by selecting two or more and pressing Ctrl
 
 Right-click a clip → "**📦 Save to assets**" to save its content as a reusable part.
 
-- Saved assets appear in the **MEDIA** list. Drag one onto a lane in the NLE to place it there as a clip (if there is no free space, a lane is added at the top)
-- You can use them in other projects and other songs
-- Right-click an asset in MEDIA to rename it
-- Assets are saved as `.nlmclip` files in the `asset` folder of the app
+- Saved assets appear in the **MEDIA** list (choose "Assets" in the catalog on the left to see only assets). Press **Show** in the message at the bottom of the screen when you save to open that place in MEDIA with the new asset selected
+  (if your search or filter hides it, the conditions are cleared)
+- In the list, you can tell assets apart by a small picture of the content, the number of objects and the length in beats. Notes have a purple frame and lights a yellow one. The picture of a note asset faces the same way as the 3D view (earlier notes at the bottom)
+  and shows only the first 8 rows; a light asset is shown as color bands with time running to the right. Hover to see the full name and the breakdown (notes, chains, arcs, bombs and walls)
+- Drag one onto a lane in the NLE to place it as a clip **at the beat and on the lane where you drop it**. If that lane is taken, it goes to the nearest free lane above
+  (if there is none above, a lane is added at the top). While you drag, a dotted outline shows where it will go
+- Place note assets on note lanes and light assets on light lanes
+- You can use them in other projects and other songs. Positions are stored in beats, so the pattern lands on the same beats even if the BPM is different
+- The length and the content stay exactly as they were in the clip you saved (objects hidden by trimming an edge stay hidden)
+- If you save with a name that already exists, nothing is overwritten: a number is added, as in "Chorus (2)"
+- Right-click an asset in MEDIA to rename it, delete it or open the folder it is in. You are asked before it is deleted (a deleted asset cannot be restored with Ctrl + Z; clips you have already placed stay as they are)
+- Assets are saved as `.nlmclip` files in the `asset` folder of the app. To use a `.nlmclip` file you got from someone else, right-click "Assets" in the catalog on the left → "**📁 Open folder**", put the file there,
+  then choose "**🔄 Reload**" in the same menu. You can also make folders inside `asset` to sort them
+- Assets are not shown while the filter has song conditions (★, BPM and so on)
 
 Saving rhythm patterns and light effects you use often as assets is handy when you start a new song.
 
@@ -580,7 +668,7 @@ The columns shown at first are: cover, song (with subtitle), artist, mapper, dif
 - **Length** is the length of the audio
 - **Download date** is the date that mods record in the song folder (if there is none, it is estimated from the folder dates)
 - Click a row to select it, **Ctrl + click** to add rows, and **Shift + click** to select a range
-- Items that are not songs (music files, images, asset clips) show only their name and kind
+- Of the items that are not songs, music files and images show only their name and kind. Asset clips also show the kind, the number of objects and the length in beats next to the name, and can be sorted by the length column
 - The view, columns, sort order and filter conditions are kept for the next start
 
 #### Sorting and columns
@@ -888,7 +976,8 @@ adding 200 ms of silence puts the first beat at 500 ms (on the line of beat 1).
 - You can only add silence (you cannot cut the start of the song)
 - The silence is written into the audio of song.egg itself when exporting, so ffmpeg is needed for the conversion ([chapter 13](#a-message-says-ffmpeg-was-not-found))
 - The song preview section (the part played on the song select screen) is corrected automatically for the added silence when exporting
-- When the time to the first note is short ("Hot start" in the map check), adding silence also gives you room
+- When the time to the first note is short ("Hot start" in the map check), adding silence also gives you room. Before you start mapping, you can add it
+  without losing the beat alignment with "② Add more silence" in the **Analyze song** dialog ([chapter 6](#confirming-the-tempo))
 
 ### Song volume (volume adjustment)
 
@@ -940,6 +1029,7 @@ You can also create NLE clips that follow the sections ([Creating clips from the
 - The analysis runs on your PC. The song is not sent to the internet
 - mp3, ogg, wav, flac and similar formats can be analyzed as they are. Formats such as m4a need ffmpeg ([chapter 13](#analyze-song-shows-an-error))
 - The results are **estimates** from the sound of the song. Check the BPM with the metronome and the structure by ear in the end
+  (if they are wrong, see [Fixing divisions that are off](#fixing-divisions-that-are-off))
 
 ### Starting the analysis
 
@@ -987,11 +1077,12 @@ If the estimated tempo differs from the current BPM and lead-in, a confirmation 
 |---|---|---|
 | ① | Suggested | The estimated BPM and lead-in |
 | ② | Current | The current BPM and lead-in |
-| ③ | Notes | That double and half the BPM follow the same beat flow, that the BPM was rounded to a whole number, how much the beats spread around the grid, the second BPM candidate, and so on |
+| ③ | Lead-in silence, step by step | What the lead-in in ① is made of (see below). The **Total** at the bottom is the same number as ① |
 | ④ | Beat shift | Shown when, from some point in the song, the beats are off the grid by a constant amount. Check by ear and fix it with a tempo part ([chapter 5](#using-tempo-parts)) if needed |
 | ⑤ | Tempo variation | Shown when the tempo differs between parts of the song (possibly a live recording or a changing tempo). The BPM of each part is listed too |
-| ⑥ | Possible off-beat | Shown when the strong hits sit half a beat off. Lists the lead-in of the suggestion (A) and of candidate B, shifted by half a beat |
-| ⑦ | Buttons | Apply suggestion / Apply B (half-beat shift) / Don't apply |
+| ⑥ | Possible off-beat | Shown when the strong hits sit half a beat off. Lists the lead-in of the suggestion and of candidate B, shifted by half a beat |
+| ⑦ | Notes | What applying changes, that double and half the BPM follow the same beat flow, that the BPM was rounded to a whole number, how much the beats spread around the grid, the second BPM candidate, and so on |
+| ⑧ | Buttons | Apply suggestion / Apply B (half-beat shift) / Don't apply |
 
 The image is a sample made for the explanation and shows every warning (④–⑥). With a normal song, warnings that don't apply are not shown.
 
@@ -1001,11 +1092,27 @@ The image is a sample made for the explanation and shows every warning (④–�
 | **Apply B (half-beat shift)** | Set the BPM to the suggested value and the lead-in to the value shifted by half a beat. When "possible off-beat" (⑥) is shown, NLM can't tell which one is on the beat, so compare both with the metronome and pick the one that fits |
 | **Don't apply** | Keep the current settings |
 
+**Lead-in silence, step by step** (③) shows two steps and their total. When there is a candidate B, it is listed next to the suggestion.
+
+| Row | Description |
+|---|---|
+| **① Align to the beat** | The silence that puts the first beat of the song on a beat line. Always included (usually less than one beat) |
+| **② Add more silence** | Added only when you check it. Use it when you want more room before the first note |
+| **Total lead-in silence** | ① + ②. This is the value that is set when you apply |
+| **First sound at** | How long it takes until the song starts playing with the total lead-in |
+
+- The length of ② is chosen by the time before the first sound: **at least 1.5 s** (the BeatLeader minimum), **at least 2 s** (recommended) or **Custom** (up to 30 s). The numbers in ② and the total change right away
+- ② is added in whole beats, so the beats stay aligned. If the song already starts with enough silence, nothing is added
+- The chosen length is remembered for next time, but the check for ② always starts off
+- If you check ② and apply after you have started mapping, the song moves away from your notes and lights by the number of beats added. Use it **before you start mapping**
+- When you already have notes or lights, ① uses the same beat position closest to your current lead-in so the song stays in sync with them (a note below ① says so)
+
 - Whichever you press, the structure is then analyzed with the BPM and lead-in at that point
 - Applying can be undone with **one Ctrl + Z**. Placed notes and lights stay on their beats (their timing against the song changes)
 - If the project has tempo parts, only the starting BPM and the lead-in change
 - Because this dialog can pop up in the middle of your work, the Enter key doesn't press any button (so that an Enter while editing doesn't apply it by accident). Esc means "Don't apply"
-- If the current settings are the same as the suggestion, no dialog appears; the bottom of the screen says "Tempo estimate: same as the current BPM and lead-in silence".
+- If the current settings are the same as the suggestion (also when the lead-in differs only by whole beats), no dialog appears; the bottom of the screen says so (for example "Tempo estimate: same as the current BPM and lead-in silence").
+  To use "② Add more silence" in that case, open "Tempo estimate…" in the band menu after the analysis (after applying, analyze the structure again with **Analyze again**).
   If the current settings follow the same beat flow as the suggestion (double or half the BPM, etc.), the dialog says so (you don't need to apply it)
 - For songs with few strong hits (such as quiet songs), the tempo can't be estimated, and the structure is analyzed with the current BPM and lead-in
 - You can open this dialog again later with "**Tempo estimate…**" in the band menu (and apply from there)
@@ -1044,6 +1151,7 @@ When the structure analysis started with [Analyze song] finishes and the band ap
 | ④ | Got it | Close the guide (Esc does the same). When it closes, **🧩 Create clips** at the left of the band glows for a moment to show where it is |
 
 - The guide never creates clips by itself. Check that the divisions match the song first, then press the button yourself
+- If the divisions don't match the song, see "[Fixing divisions that are off](#fixing-divisions-that-are-off)" below
 - It is also shown when you analyze again. It is not shown when you open saved results, stop the analysis, or get an error
 - Because the guide pops up at the end of the analysis, the Enter key doesn't close it
 
@@ -1094,6 +1202,31 @@ Then the band is dimmed and "⚠ The beat grid has changed. Please analyze again
 - **🧩 Create clips** at the left of the band is dimmed too, and pressing it doesn't create clips (analyze again first)
 - Press **Analyze again** to analyze with the current settings. Names you gave are carried over, as far as possible, to the sections at the same position
 - If you change the settings back to the values at the time of the analysis, the message disappears
+
+### Fixing divisions that are off
+
+The divisions of the band are **estimates** based on where the sound changes. They sometimes come **a little early (about 2 to 3 beats)** compared with the real change
+(the start of a bar, or where the vocals come in), and some divisions may be missing or unnecessary.
+The divisions of the band itself can't be moved, so fix them in one of these two ways.
+
+**When only the position of some divisions is wrong**, fix them as markers and then split a clip at the markers.
+
+1. Right-click the band → "**Export section starts as markers**"
+2. While listening to the song, **drag** the markers in the top row of the NLE (the marker band) to the right positions.
+   Right-click a marker you don't need → "**Delete marker**", and add missing ones with **Ctrl + E**
+3. Right-click an empty spot on a notes lane → "**Create empty clip**" to create a 16-beat clip, then drag its left and right edges so that it covers the whole song
+4. Right-click that clip → "**Cut at markers**". The clip is split at the corrected positions
+
+- Markers move by the current snap. Setting the snap to 1/1 makes it easier to line them up with the beats
+- Clips made this way don't get the names of the band or the automatic links between sections with the same number. Link repeats by selecting two clips and pressing **K** ([chapter 3](#linked-clips))
+- If only one or two divisions are wrong, you can also create the clips with **🧩 Create clips** first and then drag the edges of the clips.
+  The left edge of a linked child clip can't be moved, so [unlink it](#unlinking-and-deleting-clips) first
+
+**When the whole band is off**, the BPM or the lead-in doesn't match the song. Fix that first, then analyze again.
+
+1. Turn on the metronome and match the BPM and the lead-in to the song ([chapter 5](#5-songs-with-tempo-changes-and-fixing-beat-offsets))
+2. The band shows "⚠ The beat grid has changed. Please analyze again". Press **Analyze again**
+3. If the tempo dialog appears again and you want to keep the values you set, press **Don't apply**
 
 ### Saving the results
 
@@ -1285,7 +1418,7 @@ On the INFO screen (Tab over the NLE), the information of the exported song is d
 |---|---|---|
 | **Song info** | Pink | Song name, subtitle, artist, mapper |
 | **Cover image** | Blue | The cover on the song select screen (if its shape or size is not right, it can be [fixed when exporting](#fixing-the-cover-image)) |
-| **Settings** | Gray | Note colors, light colors, boost colors, stage, and the difficulty checks required for export |
+| **Settings** | Gray | Note colors, light colors, boost colors and stage ("Exported difficulties" is not a choice: difficulties with content are lit automatically) |
 | **Song Preview** | Green | The part played on the song select screen (start in seconds and length) |
 | **Export** | — | Output folder, output folder name and the export button |
 
@@ -1666,7 +1799,7 @@ The add-on plugin nlm-automodder (about 12 MB, Windows only) is needed. It is no
 
 - [ ] **Song info**: entered the song name, subtitle, artist and mapper (your mapper name)
 - [ ] **Exported difficulties**: no notes or lights are left in unfinished difficulties you won't publish
-  (every difficulty with content is exported, regardless of the checks on the Settings node)
+  (every difficulty with content is exported; see "Exported difficulties" on the Settings node of INFO)
 - [ ] **Cover image**: chose a square image of at least 256×256
 - [ ] **Preview section**: set the part played on the song select screen with the Song Preview node (and checked it with ▶ Preview)
 - [ ] **Start of the song**: at least 1.5 seconds before the first note (2 seconds or more is recommended)
@@ -2010,24 +2143,30 @@ So when you load notes for such a difficulty, the confirmation window shows a ch
 In **Preferences** in the menu, you can adjust how the app feels and looks.
 The settings are divided into six tabs.
 
-![Preferences. ① Tabs ② Reset to defaults ③ Note lanes ④ Song analysis](images/tutorial-advanced-en/12-1-settings.png)
+![Preferences. ① Tabs ② Reset to defaults ③ Note lanes ④ Flip after placing](images/tutorial-advanced-en/12-1-settings.png)
 
-The image shows the Application tab scrolled down.
+The Application tab can be scrolled down. The image above shows it partway down, and the next one shows the bottom.
 
-> Slider changes take effect after restarting the app (the Preview settings take effect when you open PREVIEW; Note lanes takes effect immediately).
+![The lower part of the Application tab. ⑤ Song analysis ⑥ Project backups](images/tutorial-advanced-en/12-1b-settings-lower.png)
+
+> Changes to the text size and camera speed sliders take effect after restarting the app (the Preview settings take effect when you open PREVIEW; the volumes and Note lanes take effect immediately).
 
 ### Application
 
 | Item | Content |
 |---|---|
-| 言語 / Language | Switch between Japanese and English |
+| Control mode | NLM original mode, or ChroMapper mode, which matches the controls to ChroMapper ([chapter 1](#coming-from-chromapper-chromapper-mode)). Switches immediately |
+| 言語 / Language | Auto (follows the Windows display language), Japanese, English, or an installed language pack. **Language packs…** lists the packs, installs one and exports a template for translators |
 | UI font size | The size of the text on screen (80–120%) |
 | Show shortcuts | Show or hide the floating shortcut windows by kind (Standard, NOTES, LIGHTING, NLE, INFO) |
 | Note lanes (③) | The number of notes lanes in the NLE (1–5; 1 at first). Applied to the current project immediately and used for new projects (it can't be reduced while the top lane has a clip). There are always three light lanes to start with ([chapter 3](#adding-lanes-lock-solo-and-mute)) |
 | Light color mode | How lights are colored ([chapter 7](#7-advanced-lighting)) |
 | Previous notes display | Whether to show the helper display of [chapter 2](#previous-notes-display) (also toggled with the H key) |
+| Beat lines on the floor | Choose which lines on the floor of the 3D view stand out: **Emphasize every beat** (the default; every 4th line is slightly stronger) or **Emphasize every 4 beats**. The LIGHTING floor follows the same setting. Takes effect immediately |
+| Flip after placing (④) | Whether to set the next direction for that hand to the opposite each time you place a note (on at first; also toggled with the G key. [Chapter 1](#flip-after-placing)) |
 | Same-direction warning | Whether to show the warning of [chapter 2](#same-direction-warning) |
-| Song analysis (④) | "**Ask whether to analyze when a song is loaded**" ([chapter 6](#when-you-load-a-song)) and "**Show the next steps when an analysis finishes**" ([chapter 6](#the-guide-after-the-analysis)). Both are on at first. If you turned them off with "Don't ask again" / "Don't show this again", turn them back on here |
+| Song analysis (⑤) | "**Ask whether to analyze when a song is loaded**" ([chapter 6](#when-you-load-a-song)) and "**Show the next steps when an analysis finishes**" ([chapter 6](#the-guide-after-the-analysis)). Both are on at first. If you turned them off with "Don't ask again" / "Don't show this again", turn them back on here |
+| Project backups (⑥) | "**Automatic backup**": how often a backup is made while you edit (off, or every 1, 2, 5 or 10 minutes; 2 at first). With a very heavy map it can take longer than the interval you chose (up to 5 minutes). No backup is made during playback, except that one is made after 3 times the interval (15 minutes at most) if you keep editing while the song plays. Backups made when you save are kept even when this is off. "**Keep for**": how long to keep backups (1, 3 or 6 months, 1 year, never delete; 6 months at first). Also shows their total size and opens their folder. To go back (after restoring from a crash, Ctrl + S overwrites the file you had open without asking where to save), see [chapter 9](tutorial.en.md#going-back-to-an-earlier-state-backups) of the basic tutorial |
 | Update check | Whether to check for a new version at startup (connects to GitHub) |
 
 Once you have learned the shortcuts, hiding the floating windows gives you more room on screen.
@@ -2037,6 +2176,7 @@ Instead of hiding them, you can also fold each window into a single line showing
 
 You can set the volume of master, music (the song), note hits and the metronome separately.
 When placing notes, turning up the note hit sound makes it easier to check the timing.
+You don't have to open Preferences: the button right above the vertical slider (master volume) at the right edge of the screen lets you change the same volumes, even during playback.
 
 These only change what you hear while editing. To change the volume of the exported song, use the volume adjustment on the Music row ([chapter 5](#song-volume-volume-adjustment)).
 
@@ -2058,6 +2198,7 @@ Try lowering them if your PC is slow, or if the glow is so bright that notes are
 | Item | Content |
 |---|---|
 | Rotation, zoom, pan | The speed of moving the view in the 3D view (50–150%) |
+| Zoom toward | The center of zooming with **Ctrl + wheel**: **Mouse position** (the default; zooms toward the point on the floor under the mouse) or **Playhead** (the red frame stays at the same place on the screen, so you don't lose sight of the current beat; when the frame is off the screen, it zooms toward the center of the screen). Takes effect immediately |
 | Invert 3D view wheel scroll | Reverse the direction you move in time when turning the wheel in the 3D view |
 | Invert 2D view (NLE / Music) wheel scroll | Reverse the direction you move in time when turning the wheel in the NLE and Music |
 
@@ -2082,8 +2223,9 @@ Settings for the MEDIA library ([chapter 3](#media-library-record-song-folders-t
 ### Reset to defaults
 
 **Reset to defaults** at the bottom left of Preferences returns all the settings here to their initial state.
-Projects, assets, plugins, the folders recorded in MEDIA and the location of the play records are not deleted
+Projects, project backups, assets, plugins, the folders recorded in MEDIA and the location of the play records are not deleted
 (the names shown in the catalog and the columns, sort order and filter of the detail view return to their initial state).
+The control mode is also reset, and NLM asks "Which controls do you want to use?" again.
 
 <!-- chapter-nav -->
 > **Go to chapter:** [1. Working faster](#1-working-faster) ｜ [2. Displays that help placement](#2-displays-that-help-placement) ｜ [3. Making the most of the NLE](#3-making-the-most-of-the-nle) ｜ [4. Making several difficulties efficiently](#4-making-several-difficulties-efficiently) ｜ [5. Songs with tempo changes, and fixing beat offsets](#5-songs-with-tempo-changes-and-fixing-beat-offsets) ｜ [6. Analyzing the song (tempo and structure)](#6-analyzing-the-song-tempo-and-structure) ｜ [7. Advanced lighting](#7-advanced-lighting) ｜ [8. More about the INFO nodes](#8-more-about-the-info-nodes) ｜ [9. Checks before publishing](#9-checks-before-publishing) ｜ [10. Watching your replays (REPLAY)](#10-watching-your-replays-replay) ｜ [11. Responding to review notes](#11-responding-to-review-notes) ｜ [12. Customizing the settings](#12-customizing-the-settings) ｜ [13. Troubleshooting](#13-troubleshooting) ｜ [▲ Contents](#contents)
@@ -2124,7 +2266,7 @@ Some "Required" items in the export node's checklist have a ✕.
 | CustomLevels folder | Choose Beat Saber's CustomLevels with "Select output folder" |
 | Folder name | Enter the output folder name (letters and numbers only) |
 | Audio (song.egg) | Load the song |
-| Difficulty (1+ selected) | Check at least one difficulty on the Settings node |
+| Notes or lights (either is enough) | Place notes or lights in at least one difficulty (only bombs, walls, arcs or chains is also fine) |
 
 ### A message says ffmpeg was not found
 
@@ -2166,6 +2308,7 @@ If it still sounds wrong, check "**Force re-convert song.egg**" on the export no
 ### Keys do nothing
 
 - Shortcuts apply to **the area under the mouse** (3D view, NLE, PREVIEW, etc.). Put the mouse over the area you want to operate, then press the key
+- The keys differ between the control modes (NLM original / ChroMapper). Check the current mode under "Control mode" at the top of **Preferences** ([chapter 1](#coming-from-chromapper-chromapper-mode))
 - If you changed shortcut assignments, check them in the **Shortcuts** tab of **Preferences**. **Reset all to default** returns them to the defaults
 - Note operations in the 3D view do not work if the lane is **locked** ([chapter 3](#adding-lanes-lock-solo-and-mute))
 - While **Edit only** is on, notes outside the Edit only lane can't be edited ([chapter 3](#edit-only)). The bottom left of the 3D view shows something like "✎ Edit only: Notes 2"
@@ -2179,6 +2322,7 @@ The following are not part of Ctrl + Z.
 
 - Switching Edit only ([chapter 3](#edit-only))
 - Changes in Preferences
+- Deleting or renaming an asset in MEDIA (NLM asks before deleting)
 - An operation cancelled with **Cancel** in "Choose the next parent" (redo doesn't bring it back either; [chapter 3](#unlinking-and-deleting-clips))
 
 Save with Ctrl + S before big changes to be safe.
@@ -2261,6 +2405,13 @@ There are no notes or other objects at that beat ([chapter 11](#jumping-to-a-not
 
 **Preferences → Reset to defaults** returns all preferences — screen ratio, volume, camera speed, shortcuts and so on — to their initial state.
 Projects and assets are not deleted.
+
+### After updating, the sound is louder, or the note direction changes by itself
+
+Some defaults changed in v2.3.0-oz. You can go back to the old settings.
+
+- **The sound is louder**: all four default volumes (master, music, note sounds, metronome) are now 100 instead of 50 (this only affects you if you have never changed anything in Preferences). Set all four to 50 in **Preferences → Volume** (or with the button just above the slider on the right edge) to get the old loudness
+- **The next direction flips each time you place a note**: "Flip after placing" is now on by default. Turn it off with the **G key** or with the item of the same name in Preferences ([chapter 1](#flip-after-placing))
 
 ### "Estimate difficulty" shows an error
 

@@ -816,6 +816,7 @@ class _ViewerHTTP(http.server.ThreadingHTTPServer):
     届くか決まらない。ANP の 2026-11-15 のスキャン F1）"""
     allow_reuse_address = False
     daemon_threads = True
+    request_queue_size = 128   # 受付待ちの列（serve.py の _MainServer と同じ理由）
     main_port = 0
     store = None
 

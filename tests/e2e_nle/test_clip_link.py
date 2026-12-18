@@ -334,6 +334,25 @@ def test_unlink_keeps_copy_and_kid_trim(t):
     t.no_errors()
 
 
+def test_kid_shared_edge(t):
+    '''子（右）が親（左）と隣り合う境目: 左側からは親の右端をトリムできる（子も同じ中身のまま）・右側は子の左端＝帯で断る'''
+    ed = open_nle(t, "rich")
+    a = clips(ed, "n")[0]
+    b = _dup(ed, a, 16)
+    t.eq((b["beat"], b["track"]), (16, a["track"]), "同じレーンで隣り合う")
+    _link_two(ed, a, b)
+    y = lane_y(ed, "n", a["track"])
+    ed.drag(scr(ed, 16)["x"] + 2, y, scr(ed, 18)["x"], y)
+    wait_until(ed, "(window._dbgApp.links().band||{}).kind==='kid'", label="右側＝子の左端は帯")
+    _hide_toast(ed)
+    t.eq([(c["beat"], c["len"]) for c in _cur(ed)], [(0, 16), (16, 16)], "どちらも変わらない")
+    ed.drag(scr(ed, 16)["x"] - 2, y, scr(ed, 12)["x"], y, steps=12)
+    wait_until(ed, f"window._dbgApp.nle().clips.find(c=>c.id==={json.dumps(a['id'])}).len===12", label="左側＝親の右端のトリム")
+    t.eq([(c["beat"], c["len"]) for c in _cur(ed)], [(0, 12), (16, 16)], "親だけが縮む")
+    t.eq([bool(c["link"]) for c in _cur(ed)], [True, True], "リンクはそのまま")
+    t.no_errors()
+
+
 def test_delete_parent_choose_next_and_make_parent(t):
     '''親を消すと残り2つ以上なら次の親を選ぶ（Undoで元に戻る）／右クリック「これを親にする」／子を消して1つになったらリンクは消える'''
     ed = open_nle(t, "rich")

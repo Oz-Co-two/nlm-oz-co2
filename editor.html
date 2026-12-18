@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- CSP（2026-09-28）: 読み込んだファイル由来の文字列にスクリプトを仕込まれても実行させない二重の守り。
      インラインの<script>・onclick等のHTML属性ハンドラは禁止。下のimportmapだけはハッシュで許可しているので、
-     importmapの中身を変えたら sha256 を計算し直すこと（1行のまま。CLAUDE.md参照）。
+     importmapの中身を変えたら sha256 を計算し直すこと（1行のまま。CLAUDE.md の「exe版とサーバーの守り」・docs/開発メモ/exe版とサーバーの守り.md の「セキュリティの約束事」参照）。
      frame-src は REPLAY の窓（BL のリプレイアプリ）だけ: serve.py が本体と別のオリジン（http://localhost:<番号>）で出す＝本体の画面・合言葉に触れない。
      [::1] は CSP に書けないので名前は localhost（2026-11-22・js/replay/replay-pane.js） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-gyM8IlLg3c96u8jtdTOgQbXLfuEy0YdYltcVSXhsDxA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src http://localhost:* http://127.0.0.1:*">
@@ -24,6 +24,8 @@
 <link rel="stylesheet" href="css/review.css">
 <link rel="stylesheet" href="css/help.css">
 <link rel="stylesheet" href="css/replay.css">
+<link rel="stylesheet" href="css/backup.css">
+<link rel="stylesheet" href="css/opmode.css">
 </head>
 <body>
 <div id="bootCover"></div>
@@ -38,6 +40,7 @@
     <div class="mbMenu" id="mFileMenu">
       <button data-act="new"><span data-i18n="menu.new">新規</span><span class="mkey"></span></button>
       <button data-act="open"><span data-i18n="menu.open">開く…</span><span class="mkey" data-key="open"></span></button>
+      <button data-act="openbackup"><span data-i18n="menu.openBackup">バックアップから開く…</span><span class="mkey"></span></button>
       <hr>
       <button data-act="save"><span data-i18n="menu.save">保存</span><span class="mkey" data-key="save"></span></button>
       <button data-act="saveas"><span data-i18n="menu.saveAs">名前を付けて保存…</span><span class="mkey" data-key="saveAs"></span></button>
@@ -111,8 +114,8 @@
         <div class="pvbody on" id="bodyPv">
           <div id="pv4host" style="position:absolute;inset:0;display:none;z-index:2;"></div>
           <div id="pvVis">
-            <button id="pvVisNotes" class="tbi on" data-i18n-t="tb.visNotes" title="ノーツ表示"></button>
-            <button id="pvVisLights" class="tbi on" data-i18n-t="tb.visLights" title="ライト表示"></button>
+            <button id="pvVisNotes" class="tbi on" data-i18n-t="tb.visNotes" title="ノーツ表示/非表示"></button>
+            <button id="pvVisLights" class="tbi on" data-i18n-t="tb.visLights" title="ライト表示/非表示"></button>
             <button id="pvVisStruct" class="tbi on" data-i18n-t="tb.visStruct" title="構造物表示"></button>
             <button id="pvVisAmbient" class="tbi" data-i18n-t="tb.visAmbient" title="環境ライト（構造物を明るく＝動きを確認しやすく）"></button>
           </div>
@@ -136,7 +139,7 @@
               <div id="libSrc" style="display:none"></div>
             </div>
             <div id="libSideSplit" data-i18n-t="lib.sideSplitTip" title="ドラッグでカタログの幅を変える（ダブルクリックで元の幅）"></div>
-            <div id="libMain"><div id="libGrid"></div><div id="libTable" style="display:none"></div></div>
+            <div id="libMain"><div id="libGrid"></div><div id="libTable" style="display:none"></div><div id="libEmpty" style="display:none"></div></div>
           </div>
           <div class="row" style="display:none"><button id="saveBtn"></button><button id="exportBtn"></button>
             <button id="saveAsBtn"></button><button id="openProjBtn"></button></div>
@@ -183,7 +186,7 @@
           <div id="swingLamp" class="dirtyLamp swingLamp" data-i18n="ui.swingLamp" data-i18n-t="ui.swingLampT" title="点灯中＝同じ向きが続いているノーツ（赤枠）があります。クリックでその位置へ移動。向きを直すと消えます（環境設定でOFF可）">同じ向き</div>
         </div>
         <div id="musicBar">
-          <div id="diffBar" data-i18n-t="ui.diffBar" title="難易度（クリック=切替・選択中をもう一度クリック=メニュー。1〜5キーでも切替）"></div>
+          <div id="diffBar" data-i18n-t="ui.diffBar" data-hk="@diff" title="難易度（クリック=切替・選択中をもう一度クリック=メニュー。{key}でも切替）"></div>
           <div id="njsField" class="bfField" data-i18n-t="ui.njs" title="ノーツ飛来速度 NJS（難易度別・‹›=±1・Shift+‹›=±0.1・値クリック=手打ち）"><span class="bfA" data-k="dn">‹</span><span class="bfLbl" data-i18n="ui.njsL">飛来速度 (NJS)</span><span class="bfV">16</span><span class="bfA" data-k="up">›</span></div>
           <div id="offField" class="bfField" data-i18n-t="ui.offset" title="飛来オフセット（難易度別・‹›=±0.01・Shift+‹›=±0.001・値クリック=手打ち）"><span class="bfA" data-k="dn">‹</span><span class="bfLbl" data-i18n="ui.offsetL">オフセット</span><span class="bfV">0.000</span><span class="bfA" data-k="up">›</span></div>
           <div id="leadInField" class="bfField" data-i18n-t="ui.leadIn" title="曲の先頭に無音を追加（ms・書き出し時にsong.eggへ実際に反映されます）。‹›=±10ms・Shift+‹›=±1ms・値クリック=手打ち"><span class="bfA" data-k="dn">‹</span><span class="bfLbl" data-i18n="ui.leadInL">無音追加</span><span class="bfV">0 ms</span><span class="bfA" data-k="up">›</span></div>
@@ -228,7 +231,7 @@
       </div>
       <div id="vmcol">
         <div id="vmTop">
-          <div id="vmFader"><div id="vmDb">-6.0</div><input id="vol" type="range" min="0" max="100" value="50"><div id="volTip"></div></div>
+          <div id="vmFader"><button id="volPanelBtn" class="tbi" type="button" data-i18n-t="vol.btnTip" title="音量の調整"></button><div id="vmDb">0.0</div><input id="vol" class="vFader" type="range" min="0" max="100" value="100"><div id="volTip"></div></div>
           <canvas id="vmcv"></canvas>
         </div>
       </div>
@@ -245,24 +248,24 @@
       </div>
       <div id="maintb">
         <div id="tbgDiff" style="display:none"><select id="diff"></select></div><!-- 内部状態のみ（表示は#diffBarの5ボタン） -->
-        <div class="tbg" id="camModeInd" data-i18n-t="ui.camModeTip" title="Q=配置/カメラ固定モード切替"><span id="camModeLbl">配置モード</span></div>
-        <div class="tbg"><span id="tbSnapIcon" class="tbi" style="pointer-events:none"></span><button id="tbSnapBtn" class="tbi snapNum" data-i18n-t="tb.snap" title="スナップ"><span id="tbSnapLabel">1/2</span><span class="snapCaret">▼</span></button>
+        <div class="tbg" id="camModeInd" data-i18n-t="ui.camModeTip" data-hk="camMode" title="{key}=配置/カメラ固定モード切替"><span id="camModeLbl">配置モード</span></div>
+        <div class="tbg"><span id="tbSnapIcon" class="tbi" style="pointer-events:none"></span><button id="tbSnapBtn" class="tbi snapNum" data-i18n-t="tb.snap" data-hk="snapPie" title="スナップ（{key} を押し続ける=パイメニュー）"><span id="tbSnapLabel">1/2</span><span class="snapCaret">▼</span></button>
           <div class="tbpanel" id="tbSnapPanel"><div id="snaps"></div></div></div>
         <div class="tbg tbgNoteGrp" id="tbgNote">
           <!-- セレクトツールは廃止（ヘルバ様指定）: 配置済みノーツをクリック=選択・空きをクリック=配置・Shiftドラッグ=範囲選択 -->
           <div id="tbNoteWrap" style="position:relative;display:flex;align-items:center;">
-            <button id="tbModeNote" class="tbi tbmode tbnotedrop" data-i18n-t="tb.mNote" title="ノーツ（クリックで向き選択）"></button>
+            <button id="tbModeNote" class="tbi tbmode tbnotedrop" data-i18n-t="tb.mNote" data-hk="notePie" title="ノーツ（クリックで向き選択・{key} を押し続けても切替）"></button>
             <div class="tbpanel" id="tbDirPanel"></div>
           </div>
-          <button id="tbModeBomb" class="tbi tbmode" data-i18n-t="tb.mBomb" title="ボム"></button>
-          <button id="tbModeWall" class="tbi tbmode" data-i18n-t="tb.mWall" title="壁"></button>
+          <button id="tbModeBomb" class="tbi tbmode" data-i18n-t="tb.mBomb" data-hk="notePie" title="ボム（{key} を押し続けても切替）"></button>
+          <button id="tbModeWall" class="tbi tbmode" data-i18n-t="tb.mWall" data-hk="notePie" title="壁（{key} を押し続けても切替）"></button>
         </div>
         <div class="tbg tbgNoteGrp" id="tbgColor">
           <button id="tbColSw" class="colSw" data-i18n-t="tb.colSwChroma" title="現在の配置色（クリックでカラーパレット）"></button>
         </div>
         <div class="tbg tbgNoteGrp" id="tbgArcChain">
-          <button id="tbArcBtn" class="tbi" data-i18n-t="tb.arc" title="アーク（A）"></button>
-          <button id="tbChainBtn" class="tbi" data-i18n-t="tb.chain" title="チェーン（C）"></button>
+          <button id="tbArcBtn" class="tbi" data-i18n-t="tb.arc" data-hk="noteArc" title="アーク（同色ノーツ2個以上で {key}）"></button>
+          <button id="tbChainBtn" class="tbi" data-i18n-t="tb.chain" data-hk="noteChain" title="チェーン（同色ノーツ2個以上で {key}）"></button>
         </div>
         <!-- LIGHTING: NOTES側と同じ横並びボックス（ヘルバ様指定・旧・縦ドロップダウン廃止） -->
         <div class="tbg tbgLightGrp" id="tbgLBehav" style="display:none">
@@ -275,7 +278,7 @@
           <button class="tbi lbBehavItem" data-b="4" data-i18n-t="pie.lTrans" title="トランジション"><span class="lbIco"></span></button>
         </div>
         <div class="tbg tbgLightGrp" id="tbgLColor" style="display:none">
-          <button id="lcChromaSw" class="colSw" data-i18n-t="ui.chromaSwTip" title="現在のクロマ色（クリックでピッカー）"></button>
+          <button id="lcChromaSw" class="colSw" data-i18n-t="ui.chromaSwTip" title="クロマの色を選ぶ（選択中のライトに適用）"></button>
           <span id="lcColsHost" style="display:inline-flex;align-items:center;gap:4px;"></span>
         </div>
         <div class="tbg tbgLightGrp" id="tbgLAuto" style="display:none">
@@ -289,6 +292,7 @@
       <!-- 単独編集（Edit only）: 他のレーンのノーツをクリックした時の帯（文言はJSで入れる）と、3Dの左下の「✎ 単独編集: Notes n」 -->
       <div id="eoBand"><span class="eoMsg"></span><button class="eoSw"></button><button class="eoOff"></button><button class="eoKeep"></button></div>
       <div id="eoInd"><span class="eoIndMain"></span><span class="eoIndNote"></span></div>
+      <div id="delToolInd" data-i18n="ui.delTool" data-hk="delTool">消す道具（{key} でやめる）</div><!-- ChroMapper モードの 5 -->
       <div id="chainCpSlide" style="position:absolute;display:none;z-index:9;flex-direction:column;gap:4px;
         background:rgba(20,20,26,.88);border:1px solid #3a3a46;border-radius:8px;padding:5px 10px;font:11px sans-serif;color:#cfd6de;">
         <div style="display:flex;align-items:center;gap:6px;">
@@ -306,12 +310,12 @@
       <div id="arcEditSlide" style="position:absolute;display:none;z-index:9;flex-direction:column;gap:4px;
         background:rgba(20,20,26,.88);border:1px solid #3a3a46;border-radius:8px;padding:5px 10px;font:11px sans-serif;color:#cfd6de;">
         <div style="display:flex;align-items:center;gap:6px;">
-          <span data-i18n="ui.arcMuL" style="min-width:32px;">mu</span>
+          <span data-i18n="ui.arcMuL" style="min-width:32px;">頭曲率</span>
           <input class="muR" type="range" min="0.1" max="3" step="0.01" style="width:120px;accent-color:#56ffc1;">
           <span class="muV" style="min-width:30px;text-align:right;color:#8fffd8">1.00</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          <span data-i18n="ui.arcTmuL" style="min-width:32px;">tmu</span>
+          <span data-i18n="ui.arcTmuL" style="min-width:32px;">尾曲率</span>
           <input class="tmuR" type="range" min="0.1" max="3" step="0.01" style="width:120px;accent-color:#ffb84d;">
           <span class="tmuV" style="min-width:30px;text-align:right;color:#ffd9a0">1.00</span>
         </div>
@@ -341,6 +345,8 @@
   </div>
 </div>
 <div id="ctxmenu"></div>
+<!-- 個別の音量（右のフェーダーの上のボタン・2026-12-17）。中身は js/audio/volume-panel.js -->
+<div id="volPanel"></div>
 <!-- お知らせは再生バー（画面下の中央）より上に出す＝表示中も再生ボタン等を押せる（以前は bottom:18px で重なり、曲の読込直後の約4秒押せなかった） -->
 <div id="errToast" style="position:fixed;left:50%;bottom:62px;transform:translateX(-50%);display:none;z-index:200;
   background:#3a1216;border:1px solid #ff4d5e;border-radius:8px;padding:9px 14px;color:#ffb3bb;font-size:13px;max-width:70%"></div>
@@ -360,10 +366,16 @@
     <button class="setTab" data-tab="keys" data-i18n="set.tabKeys">ショートカット編集</button>
     <button class="setTab" data-tab="media" data-i18n="set.tabMedia">MEDIA</button>
   </div>
-  <div class="t" style="color:#c9a24a;margin:2px 0 14px;font-size:12.5px" data-i18n="set.applyOnRestart">※ スライダーの変更は再起動（リロード）後に反映されます</div>
+  <div class="t" style="color:#c9a24a;margin:2px 0 14px;font-size:12.5px" data-i18n="set.applyOnRestart">※ 文字サイズとカメラ速度のスライダーは、再起動（リロード）後に反映されます</div>
   <div class="setPanel on" data-panel="app">
+    <!-- 操作のモード（2026-12-17・js/input/op-dialogs.js） -->
+    <div class="row opModeRow"><div class="t" data-i18n="set.opMode">操作モード</div>
+      <label><input type="radio" name="opModeSel" value="nlm"><span class="t" data-i18n="op.nlm">NLM オリジナルモード</span></label>
+      <label><input type="radio" name="opModeSel" value="cm"><span class="t" data-i18n="op.cm">ChroMapper モード</span></label>
+      <div class="t setNote" data-i18n="set.opModeHint">キーの割り当てと、3D ビューのマウス・ホイールの操作を、まとめて切り替えます（すぐ効きます）。ChroMapper モードでは、止めた位置を分割にそろえる・曲の終わりで止まる・「置いたら向きを反転」は初めオフ・ズームの中心は再生ヘッド、になります。キーの割り当てなどの操作の設定は、モードごとに別々に覚えます（戻せば元どおり）。譜面のデータは変わりません</div></div>
     <div class="slRow"><div class="t" data-i18n="set.lang">言語 / Language</div>
-      <select id="langSel"><option value="ja">日本語</option><option value="en">English</option></select></div>
+      <select id="langSel"><option value="auto">自動</option><option value="ja">日本語</option><option value="en">English</option></select>
+      <button id="langPackBtn" type="button" data-i18n="set.langPack" data-i18n-t="set.langPackTip" title="言語パック（画面の訳のファイル）の一覧・インストール・訳す人に渡すひな形">言語パック…</button></div>
     <div class="slRow"><div class="t"><span data-i18n="set.fontsize">文字サイズ</span> <span id="uiVal">100</span>%</div>
       <input id="uiSpd" type="range" min="80" max="120" value="100"></div>
     <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.showkeys">ショートカット表示</div>
@@ -377,27 +389,31 @@
     <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.chromaMode">ライト配色モード</div>
       <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:5px;flex-wrap:wrap"><input id="chromaMode" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.chromaOn">Chroma（各ライト自由色・要Mod）</span><span class="t" style="color:#8a8a92;font-size:11px" data-i18n="set.chromaHint">OFF＝バニラ配色（Mod無しでも全員に見える）</span></label></div>
     <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.auxPrev">直前ノーツ表示</div>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:5px;flex-wrap:wrap"><input id="auxPrevShow" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.auxPrevOn">枠の左右に直前のノーツを表示（Hキーでも切替）</span></label></div>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:5px;flex-wrap:wrap"><input id="auxPrevShow" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.auxPrevOn" data-hk="auxPrev">枠の左右に直前のノーツを表示（{key} キーでも切替）</span></label></div>
+    <div class="slRow"><div class="t" data-i18n="set.beatLine">床の拍の線</div>
+      <select id="beatLineSel"><option value="beat" data-i18n="set.beatLineBeat">1 拍ごとを濃く</option><option value="bar" data-i18n="set.beatLineBar">4 拍ごとを濃く</option></select></div>
+    <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.autoFlip">置いたら向きを反転</div>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:5px;flex-wrap:wrap"><input id="autoFlipChk" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.autoFlipOn">ノーツを置くたびに、その手（色）の次の向きを逆向きにする（ショートカット・ツールバーの向きの一覧でも切替）</span></label></div>
     <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.swingWarn">同じ向きの連続の警告</div>
       <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:5px;flex-wrap:wrap"><input id="swingWarnOn" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.swingWarnOn">置いたノーツが前後と同じ向き（差45°以内）なら赤枠・ランプ・音で知らせる</span></label></div>
     <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.anaAsk">曲の解析</div>
       <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:5px;flex-wrap:wrap"><input id="anaAskOn" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.anaAskOn">曲を読み込んだ時に、解析するか聞く</span></label>
       <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:3px;flex-wrap:wrap"><input id="anaGuideOn" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.anaGuideOn">解析が終わったら、次の手順を案内する</span></label></div>
+    <!-- プロジェクトの控え（2026-12-17・js/project/backup.js） -->
+    <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.bak">プロジェクトのバックアップ</div>
+      <div class="setBak"><span class="t" data-i18n="set.bakAuto">自動バックアップ</span>
+        <select id="bakAuto"><option value="0" data-i18n="set.bakAuto0">オフ</option><option value="1" data-i18n="set.bakAuto1">1 分ごと</option><option value="2" data-i18n="set.bakAuto2" selected>2 分ごと</option><option value="5" data-i18n="set.bakAuto5">5 分ごと</option><option value="10" data-i18n="set.bakAuto10">10 分ごと</option></select>
+        <span id="bakAutoNote" class="t setState" data-i18n="set.bakAutoOff" hidden>異常終了した時に戻せるのは、最後に保存した所までです</span></div>
+      <div class="setBak"><span class="t" data-i18n="set.bakKeep">残す期間</span>
+        <select id="bakKeep"><option value="1" data-i18n="set.bak1">1 か月</option><option value="3" data-i18n="set.bak3">3 か月</option><option value="6" data-i18n="set.bak6">6 か月</option><option value="12" data-i18n="set.bak12">1 年</option><option value="0" data-i18n="set.bak0">削除しない</option></select>
+        <span id="bakTotal" class="t setState"></span><button id="bakOpenDir" type="button" data-i18n="set.bakOpen">フォルダを開く</button></div>
+      <div class="t setNote" data-i18n="set.bakHint">保存した時と、編集中は「自動バックアップ」の間隔で、プロジェクトのバックアップを残します。期間を過ぎたバックアップと、古くて細かいバックアップは自動で消えます。戻す時は「ファイル」のメニューの「バックアップから開く…」から</div></div>
     <div class="row" style="margin-top:9px"><div class="t" data-i18n="set.updateCheck">更新の確認</div>
       <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:5px;flex-wrap:wrap"><input id="updateCheckOn" type="checkbox" checked style="width:auto"><span class="t" data-i18n="set.updateCheckOn">起動時に、本体と取り込み済みのプラグインの新しい版があるか確認する（GitHub に接続します）</span></label></div>
   </div>
-  <div class="setPanel" data-panel="vol">
-    <div class="slRow"><div class="t"><span data-i18n="set.volMaster">マスター音量</span> <span id="volMVal">50</span>%</div>
-      <input id="volM" type="range" min="0" max="100" value="50"></div>
-    <div class="slRow"><div class="t"><span data-i18n="set.volMusic">ミュージック音量</span> <span id="volMuVal">50</span>%</div>
-      <input id="volMu" type="range" min="0" max="100" value="50"></div>
-    <div class="slRow"><div class="t"><span data-i18n="set.volNotes">ノーツ音音量</span> <span id="volNVal">50</span>%</div>
-      <input id="volN" type="range" min="0" max="100" value="50"></div>
-    <div class="slRow"><div class="t"><span data-i18n="set.volMetro">メトロノーム音量</span> <span id="volMtVal">50</span>%</div>
-      <input id="volMt" type="range" min="0" max="100" value="50"></div>
-  </div>
+  <div class="setPanel" data-panel="vol" id="volRows"></div><!-- 行は js/audio/volume-panel.js の VOL_ROWS の表から作る（右のフェーダーの上のボタンのポップアップと同じ表） -->
   <div class="setPanel" data-panel="preview">
-    <div class="t" style="color:#8a8a92;font-size:11px;margin-bottom:6px" data-i18n="set.pvHint">previewの見た目を微調整（100%＝既定値）。Previewを開くと反映されます</div>
+    <div class="t" style="color:#8a8a92;font-size:11px;margin-bottom:6px" data-i18n="set.pvHint">previewの見た目を微調整（100%＝既定値）</div>
     <div class="slRow"><div class="t"><span data-i18n="set.pvBloomStr">Bloom 強度</span> <span id="pvBloomStrVal">100</span>%</div>
       <input id="pvBloomStr" type="range" min="0" max="200" value="100"></div>
     <div class="slRow"><div class="t"><span data-i18n="set.pvBloomRad">Bloom 半径</span> <span id="pvBloomRadVal">100</span>%</div>
@@ -417,6 +433,8 @@
       <input id="rotSpd" type="range" min="50" max="150" value="100"></div>
     <div class="slRow"><div class="t"><span data-i18n="set.zoom">ズーム</span> <span id="zoomVal">100</span>%</div>
       <input id="zoomSpd" type="range" min="50" max="150" value="100"></div>
+    <div class="slRow"><div class="t" data-i18n="set.zoomAt" data-hk="@zoom">ズームの中心（{key}）</div>
+      <select id="zoomAtSel"><option value="mouse" data-i18n="set.zoomAtMouse">マウスの位置</option><option value="head" data-i18n="set.zoomAtHead">再生ヘッド</option></select></div>
     <div class="slRow"><div class="t"><span data-i18n="set.pan">パン</span> <span id="panVal">100</span>%</div>
       <input id="panSpd" type="range" min="50" max="150" value="100"></div>
     <label class="slRow" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input id="invert3DScroll" type="checkbox"><span data-i18n="set.invertScroll">3Dビューのホイール操作（時間移動）を反転</span></label>
@@ -424,6 +442,7 @@
   </div>
   <div class="setPanel" data-panel="keys">
     <div class="t" style="color:#c9a24a;margin-bottom:8px" data-i18n="set.keysHint">キーの割り当てを変更できます。「変更」を押して、割り当てたいキー（修飾キー可）を押してください。マウス/ホイール操作は変更できません（参考表示）。</div>
+    <div id="keysModeNow" class="t"></div>
     <div id="keyEditBody"></div>
     <div style="margin-top:10px"><button id="keysResetAll" data-i18n="set.keysResetAll" style="background:#3a2226;border:1px solid #5a3038;color:#ff8a94">全て既定に戻す</button></div>
   </div>
@@ -449,6 +468,7 @@
 </div></div>
 
 <script src="./js/settings-mirror.js"></script>
+<script src="./js/i18n-boot.js"></script>
 <script type="importmap">{ "imports": { "three":"./js/vendor/three/three.module.js", "three/addons/":"./js/vendor/three/addons/" }}</script>
 <script type="module" src="./js/main.js?v=chain-head-center-arrow"></script>
 

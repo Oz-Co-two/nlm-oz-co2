@@ -1,5 +1,6 @@
 // BeatLeader の審査の人が手で書く「拍 - コメント」の指摘（.txt・Discord の本文の貼り付け）を読む／同じ形で書き出す（2026-10-27）。
-// DOM を使わない純粋な関数だけ。画面（タイムラインの印・3D の選択・一覧・mapCheckJump）への組み込みはまだ（CLAUDE.md「審査の指摘の .txt」）。
+// DOM を使わない純粋な関数だけ。画面へは review-data.js（保存の形・飛ぶ先）・review-panel.js（一覧と画面）と editor-app.js の reviewJump・drawReviewMarks
+// （飛ぶ・タイムラインの印）で組み込んである（docs/開発メモ/審査の指摘.md「審査の指摘の .txt を読む・書き出す」）。
 //
 // 実物の書き方（審査の人 9人・.txt 19件と Discord の本文 192件の調べ）:
 //   - 1行に1件。多い順に「拍 - 文」「拍 文」（区切りなし）「拍: 文」。AutoModder の書き出しの形と同じ物は 0件＝全部手書き。

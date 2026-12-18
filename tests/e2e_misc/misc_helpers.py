@@ -288,11 +288,12 @@ def mirror_json(ed):
 
 
 def clean_prefs(ed):
-    """環境設定のテスト後始末: localStorage の bsnm_* と サーバー側のミラー(config/settings.json)を「初回起動時＝settings.default.json」の状態に戻す。
+    """環境設定のテスト後始末: localStorage の bsnm_* と サーバー側のミラー(config/settings.json)を「初回起動時＝settings.default.json」の状態に戻す
+    （操作のモードだけは NLM を入れておく＝無いと、次に開いた時に「どちらで操作しますか」が出る）。
     ミラーが変更のまま残ると、次のテストのページ読み込みで settings-mirror.js が localStorage へ流し込んで設定が持ち越される。
     localStorage は Storage の元のメソッドで直接書く（ミラーの予約保存を起こさない＝予約済みの保存が後で走っても同じ内容）"""
     ed.js("""(async()=>{
-      const defs=await (await fetch('config/settings.default.json?v='+Date.now(),{cache:'no-store'})).json();
+      const defs=await (await fetch('config/settings.default.json?v='+Date.now(),{cache:'no-store'})).json(); defs.bsnm_opMode='nlm';
       for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k&&k.indexOf('bsnm_')===0) Storage.prototype.removeItem.call(localStorage,k); }
       for(const k in defs) Storage.prototype.setItem.call(localStorage,k,defs[k]);
       await fetch('__settings/save',{method:'POST',headers:{'Content-Type':'application/json','X-NLM-Request':'1'},body:JSON.stringify({data:defs})});

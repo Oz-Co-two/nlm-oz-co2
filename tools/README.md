@@ -14,10 +14,12 @@ MP3を渡して、(1) 曲中でテンポが変わるか、(2) NLMに設定する
   同フォルダの `ca-bundle.pem`(pip同梱certifi + Windows証明書ストアにある、そのソフトのルート証明書)を置くこと。
   `--trusted-host` は検証を切るので使わない。
   `pip.ini` をbashの `printf` で書くと `\U` が壊れる。ヒアドキュメント(引用符付き)かエディタで書く。
-- 実行は `.venv/Scripts/python tools/<script>.py <mp3>`。出力はUTF-8(スクリプト側で設定済み)。
-- `tempo_leadin.py`・`analyze_structure.py` は `.venv-build`（Python 3.14・librosa 1.0）でも同じ結果で動く（下の「librosa の版を上げる時」）。
+- 実行は `.venv-build/Scripts/python.exe tools/<script>.py <mp3>`（`.venv/Scripts/python` でも動く）。出力はUTF-8(スクリプト側で設定済み)。
+- `tempo_leadin.py`・`analyze_structure.py` は `.venv-build`（Python 3.14・librosa 1.0.1）でも同じ結果で動く（下の「librosa の版を上げる時」）。
   この2つの計算は本体に同梱する `song_analysis/`（NLM の「曲を解析」・serve.py の `/__analysis/*`）にあり、tools の2つは表示だけ（2026-10-19）。
   計算を直す時は `song_analysis/tempo.py`・`song_analysis/structure.py` を直す。tools のモジュールの定数を書き換えると song_analysis にも効く。
+- ほかの `analyze_tempo.py`・`tempo_drift.py`・`beat_grid_check.py`・`chords_to_truth.py` も `.venv-build` で動く（2026-12-05 に `tools/fixtures/basic.wav` で
+  動かして確かめた。`chords_to_truth.py` は読み込みと `--help` だけ）。スクリプトの頭の使い方と `tempo_leadin.py` の「次の一手」の表示は `.venv` のまま。
 
 ## 進め方(別の曲でもこの順)
 
@@ -27,7 +29,7 @@ MP3を渡して、(1) 曲中でテンポが変わるか、(2) NLMに設定する
 
 1. **`tempo_leadin.py` でBPMと無音追加を出す**（一番最初にこれを実行する）:
    ```
-   .venv/Scripts/python tools/tempo_leadin.py <音源ファイル>
+   .venv-build/Scripts/python.exe tools/tempo_leadin.py <音源ファイル>
    ```
    BPM の系統（2倍・半分を除いた値）→ 精密化 → 無音追加、まで自動で行う。裏拍の疑い・途中の段差・
    テンポの揺れ（ライブ録音など）も知らせる（後述）。
@@ -39,7 +41,7 @@ MP3を渡して、(1) 曲中でテンポが変わるか、(2) NLMに設定する
 
 ### tempo_leadin.py — BPMと無音追加(まずこれを実行)
 ```
-.venv/Scripts/python tools/tempo_leadin.py <音源ファイル> [--lo 75] [--hi 180]
+.venv-build/Scripts/python.exe tools/tempo_leadin.py <音源ファイル> [--lo 75] [--hi 180]
 ```
 （2026-10-19 に作り直した。前の方式は同じアーティストの62曲で外れが多かった＝下の「テンポの推定の作り直し」）
 1. **系統を決める**: 打楽器成分の打点の強さの流れを16秒ずつ区切って周期の強さを測り、曲全体で平均する。BPM の候補ごとに
@@ -75,7 +77,7 @@ BPMは80〜160に折り返して2倍・半分の誤認を無視している(譜�
 
 ### beat_grid_check.py — 1拍ごとのズレ計測(決め手になる手法)
 ```
-.venv/Scripts/python tools/beat_grid_check.py <音源ファイル> --bpm 83.94 --lead-ms 250
+.venv-build/Scripts/python.exe tools/beat_grid_check.py <音源ファイル> --bpm 83.94 --lead-ms 250
 ```
 グリッド拍k = 元音源上の `k*60/BPM - lead` の前後±0.2秒で、パーカッシブ成分のオンセットが
 最大の点を打点として、ズレ(打点−グリッド)をmsで出す。**正=音が遅い、負=音が先**。
@@ -157,8 +159,8 @@ BPM（作者が複数いる曲は全員一致）・利用者が耳で確かめ�
 起こすものではない。BPM と無音追加が決まった後に使う（拍の目盛りに合わせて測るため）。
 
 ```
-.venv/Scripts/python tools/analyze_structure.py <音源> --nlmf <プロジェクト.nlmf>
-.venv/Scripts/python tools/analyze_structure.py <音源> --bpm 84 --lead-ms 260 [--out <出力.html>] [--truth <正解.json>] [--unit 2]
+.venv-build/Scripts/python.exe tools/analyze_structure.py <音源> --nlmf <プロジェクト.nlmf>
+.venv-build/Scripts/python.exe tools/analyze_structure.py <音源> --bpm 84 --lead-ms 260 [--out <出力.html>] [--truth <正解.json>] [--unit 2]
 ```
 
 - `--nlmf` は BPM・無音追加・テンポパート・Music の配置（`audioPosAtBeat` と同じ計算）とマーカーを読む。
@@ -287,7 +289,7 @@ BPM（作者が複数いる曲は全員一致）・利用者が耳で確かめ�
 
 ### librosa の版を上げる時（2026-10-19 に 0.11 → 1.0 で確かめた方法）
 
-NLM に同梱する解析は `.venv-build`（Python 3.14）の librosa 1.0 で動く。解析を作った `.venv` は Python 3.9・librosa 0.11。
+NLM に同梱する解析は `.venv-build`（Python 3.14）の librosa 1.0.1 で動く。解析を作った `.venv` は Python 3.9・librosa 0.11。
 1.0 で結果が変わらないことを次の方法で確かめた（版を上げる時も同じことをする）:
 - **途中の値**: 同じ音源で、読み込んだ音・打楽器/調波成分・打点の強さ・CQT・MFCC・音の大きさを両方の版で保存して比べる。
   1.0 は音・CQT・音の大きさが完全に同じ、打点の強さと MFCC が浮動小数の丸めの差だけ（最大 1e-7 割・MFCC 1.5e-5）。
@@ -296,6 +298,12 @@ NLM に同梱する解析は `.venv-build`（Python 3.14）の librosa 1.0 で�
 - **構成**: 正解のある38曲＋1曲の一括採点（特徴は版ごとに測り直した別のキャッシュで）→ 曲ごとの採点・細かい区切り（区間とグループ）が全曲同じ。
   セクションの段 ±4拍 73%・合う 48%・グループ 58%・サビの候補 20/38、細かい区切り 85%・38%・56%、利用者のマーカーの曲 ±1拍 68%・グループ 74%。
 - librosa 1.0 は audioread を使わない（libsndfile で読めない形式はエラー）。NLM は ffmpeg で WAV にしてから読む（`song_analysis/service.py`）。
+- **2026-12-13**（librosa 1.0.0→1.0.1・numpy 2.5.4→2.5.5・scikit-learn 1.9.1→1.10.0・soxr 1.1.0→1.2.0 ほか）: 上げた部品を入れた別の venv と
+  `.venv-build` で同じ台本を流して比べた（計算のスレッドは両方 1）。
+  - 途中の値: 読み込んだ音（soxr のリサンプル）・調波成分・CQT・MFCC・音の大きさは完全に同じ。打楽器成分とその打点の強さだけ丸めの差
+    （最大で相対 2e-7〜6e-6。librosa 1.0.1 の HPSS が打楽器のマスクを `1 − 調波のマスク` で出すようになった＝式は同じ）。
+    `song_analysis.hpss` と `effects.harmonic`・`percussive` が1ビット同じなのは 1.0.1 でも同じ。
+  - テンポ 63/63 曲・構成 39/39 曲（特徴・区切り・グループ・セクション・名前・採点）が全部同じ。
 
 ### 試して効かなかったこと（同じ道をたどらないために）
 
@@ -343,6 +351,8 @@ Pythonから使う場合（検証スクリプトの書き方）はファイル�
   起動時にそこへ初期値（`config/settings.default.json`）＋`Editor.TEST_SETTINGS` を書く（`bsnm_anaAsk='0'`＝曲を読み込んでも「曲を解析しますか？」を
   出さない。撮影・検証で曲を読むたびに出ないように）。その画面を撮る時は `localStorage.removeItem('bsnm_anaAsk')` してから曲を読む。
   `bsnm_anaGuide='0'` も同じ（解析が終わっても「次にやること」の案内を出さない。撮る時は `localStorage.removeItem('bsnm_anaGuide')` してから解析する）。
+  `bsnm_autoFlip='0'`＝「置いたら向きを反転」をオフ（既定はオン・撮影・検証でノーツを置いた時の向きが前のまま）。
+  `bsnm_opMode='nlm'`＝起動の時の「どちらで操作しますか」を出さない（NLM オリジナルモード）。
 - serve.py は合言葉（`X-NLM-Token`）を求める。ページは `ed.url()`（合言葉 `#k=…` 付き）で開けばアプリが自動で付ける。
   Python から直接サーバーへ要求する時は `headers={"X-NLM-Token": ed.token}` を付ける。補助タブ（`new_tab`）は自動で付く。
 - `ed.errors()` でページ内の例外・console.errorを回収できる。検証の最後に空であることを確認する。
@@ -410,7 +420,7 @@ BeatLeader でランクになった譜面（審査を通った版）にBL評価�
 
 ## 審査の指摘の .txt を実物で確かめる（review_txt_check.py）
 
-`js/review/review-txt.js`（BeatLeader の審査の人が手で書く「拍 - 文」の指摘を読む部品・CLAUDE.md「審査の指摘の .txt」）を、手元に集めた実物でまとめて読む。
+`js/review/review-txt.js`（BeatLeader の審査の人が手で書く「拍 - 文」の指摘を読む部品・docs/開発メモ/審査の指摘.md「審査の指摘の .txt」）を、手元に集めた実物でまとめて読む。
 読み方を直した時に、直す前と後で読み落としが増えていないかを見る。
 
 ```
@@ -440,6 +450,10 @@ basic.wav を読み込み、実際のクリック・キー入力でノーツや�
   画面の文言を変えた時は、この表（lang/en.json と同じ文言）も直す。
 
 - 赤枠と番号は撮影直前にページへ重ねた印。対象はCSSセレクタで指定しているので、配置が多少変わっても追従する。
+- 撮影の間は、3D をいつも元の細かさで描かせる（`SHARP_JS`）。アプリは重い時に 3D の細かさを自動で下げるので、PC が混んでいると粗い絵になっていた（2026-12-17）。
+- 「置いたら向きを反転」は、撮影の環境ではオフ（`TEST_SETTINGS`）。見える所（06・12-1）だけ、初めて使う人と同じオンの表示にして撮る。
+- 撮り直した後は、絵の中身が変わっていない物（ダイアログの後ろの暗い 3D だけが違う・日時だけが違う）を `git checkout` で戻す（差分を太らせない）。
+- README の絵（`docs/images/NLM-1.1.jpg`・`NLM-editor-en.png`）は、この道具では撮れない（合成の見本曲と譜面で撮った物。素材は git の管理外）。
 - ファイル/フォルダ選択は差し替えてある（音源=basic.wav、画像=その場で描いたカバー、出力先・保存先=ブラウザ内の仮想フォルダOPFS）。
   書き出し・保存は実際に行われ、書き出し結果に `Info.dat`・`song.egg` が無ければ失敗として止まる（ffmpegが必要）。
 - 3Dビュー内のノーツ・ライトの位置は `_dbgApp.cellScreen` / `objScreen` / `lightLaneScreen` で取っている。
@@ -494,7 +508,8 @@ basic.wav に赤青のノーツを置き、マーカー・テンポパート・�
   （名前を付けた「サビ」を親にしたリンクを作るため）。
   新規作成のノーツのレーンが1本なので、単独編集（03-2b・03-2c）は溝の右クリックで一番上にレーンを足してから撮り、Ctrl+Z で戻す。
   「曲を解析しますか？」（06-1b）と解析後の案内（06-3b）は、基本編と同じく `analysis_helpers.ask_on`/`guide_on` で出し、撮った後に `'0'` へ戻す。
-  11-1（環境設定）は「曲の解析」のチェックを表示だけオンにし、欄をスクロールして撮る。
+  12-1・12-1b（環境設定）は「曲の解析」「置いたら向きを反転」のチェックを表示だけオンにし、欄を途中まで・一番下までスクロールして撮る。
+  01-4（操作モードの行）も、同じ環境設定の画面の一番上で撮る（モードは切り替えない）。
 - 3章の「曲データを読み込んだ時の知らせ」（03-9〜03-11）も別の起動で撮る（読み込むと音源・BPM・環境・クリップが変わるため）。
   03-9（読み込み中の画面）は 0.25 秒より早く終わると出ないので、合成の譜面（`_BULK_GATE_JS`。`tests/_lib/e2e_helpers.py` の `synth_load_js` と同じ作り）
   の Expert の .dat を読む所で止めて撮る。03-11（3D プレビューに無い環境の ⚠）は同じ読み込み（環境 Weave）の後に撮り、説明はツールチップ
@@ -528,7 +543,7 @@ basic.wav に赤青のノーツを置き、マーカー・テンポパート・�
 
 `python tools/build_and_deploy.py`（venvのPythonでも通常のPythonでも可。ビルド自体は`.venv-build`を使う）。
 PyInstallerでビルド後、配布フォルダ`NLM-app/`の`exe`と`_internal`だけを差し替える
-（`asset/` `config/`は触らない。`lang/`はソースの`*.json`で上書きし、旧版は退避に含める）。旧版は`_backup_before_update_日時/`へ退避し、新しい順に5個だけ残して古いものは自動削除する。
+（`asset/` `config/` `lang/`は触らない。`lang/`は利用者の言語パックの置き場＝同梱の訳は写さない。前にこの道具が写した`lang/ja.json`・`lang/en.json`のうち同梱と同じ中身の物だけ消す・`lang/`は退避に含める）。旧版は`_backup_before_update_日時/`へ退避し、新しい順に5個だけ残して古いものは自動削除する。
 アプリが起動中なら警告して終了するので、画面を閉じてから再実行する。`--skip-build`で既存の`dist/`を反映のみ、`--no-backup`で退避なし。
 
 - **`python`コマンドが反応しない場合**: 環境によっては`python`がMicrosoft Storeの実体のない
@@ -547,6 +562,8 @@ PyInstallerでビルド後、配布フォルダ`NLM-app/`の`exe`と`_internal`�
 （`app_update.py`）が最新リリースから読むファイルで、zip の SHA-256・サイズと、`CHANGELOG.md`/`CHANGELOG.en.md` の
 各版の太字の見出し（更新のお知らせに出る）が入る。APP_VERSION・ビルド結果・CHANGELOG の先頭の版が揃っていないと止まる。
 **リリースには zip と update.json の両方を添付すること**（update.json が無いと、旧版のアプリに更新が知らされない）。
+始めにコミット済みの HEAD、zip を作る前にビルド結果、最後に作った物（zip・update.json・LGPL の zip）を下の「公開の検査」に通し、
+止める当たりがあれば一覧を出して止まる（作った物は消す。`--lgpl-only` は作った LGPL の zip だけを調べる）。合わせて約 15 秒。
 
 `python tools/lang_history.py` — 公開した版（git のタグ `v*-oz` と原作 0.8 beta）の訳のうち、今の同梱と文が違う物の表
 `lang/history/released.json` を作り直す（`--check` は足りない物の一覧を出すだけ）。exe の隣の訳がこの表の文（＝昔の同梱の文そのまま）なら
@@ -557,3 +574,134 @@ serve.py は使わない＝同じキーのまま直した文が今の利用者�
 （更新内容の絞り込み・SHA-256 照合・改ざん/zip slip の拒否・差し替え・失敗時の復元・利用者データを触らないこと・更新後の片付け・CHANGELOG の日英の対応）。
 本物の exe の差し替え役は `NonLinearMapper.exe --apply-update --target <配布フォルダ> --pid 0 --lang ja --no-launch`
 （`<配布フォルダ>/_update/new/NonLinearMapper/` に置いた exe から起動する）で単体で試せる。
+
+## 公開のコミットを作る（make_public.py）
+
+`python tools/make_public.py [--body-file <ファイル>]` — 公開版（GitHub の master に出す物）の「<版> 公開」のコミットと注釈つきのタグ `<版>` を、手元の
+`public` ブランチに作る（2026-12-09 から。それまでは `git commit-tree master^{tree} -p public` を手で打っていた）。中身は master の木そのまま。
+版は `js/constants.js` の APP_VERSION（CHANGELOG の日英の先頭の版と違えば止まる）・作者とタグを付けた人は GitHub の noreply のアドレス・コミットの文の 2 行目からは
+`--body-file` の中身（公開の中身の説明と Co-Authored-By など）。公開の検査（下の節）を master に流し、止める当たりがあれば止まる。
+public の先頭が同じ版の「公開」なら作り直す（まだ push していない時だけ）。push はしない（最後に送るコマンドを出す）。`--check` は作らずに検査だけ。
+
+- **GitHub で訳の PR をマージした後**（GitHub の master が手元の public より先に進む）: 先に `git fetch github` をしてから作る。github/master が public より先なら、
+  進んだ分で変わったファイルが master に入っているか（同じ・または 3 方向の `git merge-file` で GitHub の変更を含む）を見て、入っていなければ止まって一覧を出す
+  （取り込み忘れで訳を消さない）。入っていれば親を github/master にする（push は先へ進むだけ）。github/master が public と食い違っている・もう GitHub に出した版を
+  作り直そうとした時も止まる。取り込んだ上でわざと違えたファイルは `--keep-dev <場所>`。`git fetch github` をしていない時は前と同じ動き（push が弾かれたら fetch してから作り直す）。
+- **`--source <枝>`**: master にまだ公開しない大きな作業が入っている時に、公開版を元にした別の枝から先に出す（中身・公開の検査・取り込み忘れの確かめが全部その枝になる）。
+  版と変更履歴は作業フォルダの物を読むので、その枝を開いている作業フォルダで流す（違えば止まる）。出した後は、その枝を master へ取り込む（次の公開で中身が戻らないように）。
+- 道具はネットワークに触らない（fetch・push は人がする）。テストは `tests/unit_py/test_make_public.py`（一時の git のリポジトリ）。
+
+### 訳の PR を取り込む手順（2026-12-09・CONTRIBUTING.md）
+
+訳（言語パック）の Pull Request は GitHub の上でそのままマージする（出した人に「Merged」が付き、GitHub の貢献者の一覧に載る）。マージの前に見るのは 2 つだけ:
+自動の確かめ（Language pack check・`.github/workflows/langpack.yml`）が緑・「Files changed」が `lang/<記号>.json` と `TRANSLATORS.md` だけ
+（ワークフローは PR の側の物が動く＝`.github/` などを書き換えた PR は確かめが緑でもマージしない）。訳の中身は読まない・質問しない（CONTRIBUTING.md の 4 節）。
+
+GitHub でマージすると GitHub の master が手元の public より先に進む。公開版の中身は開発の master の木から作るので、次の公開の前に取り込む:
+
+1. `git fetch github`（道具はネットワークに触らない＝人がする）。何が変わったかは `git diff --stat public github/master`。
+2. 開発の master で `git checkout github/master -- lang/<記号>.json TRANSLATORS.md`（変わった物を写す）。
+3. `python tools/i18n/packcheck.py --base HEAD lang/<記号>.json`（新しい言語は 80% 以上。開発の master で文が増えて割合だけで落ちた時は、そのまま取り込んでよい＝
+   受け付けた時の決まりで通っている）→ `python tools/i18n/langcheck.py` → テスト（`run_tests.py --changed`）→ コミット。写した物は直さない。
+   - `lang/en.json` の直し（公開した英語の文を同じキーのまま直した）を取り込んだ時は、langcheck が「公開した版の訳のうち released.json に無い文」で落ちる＝
+     `python tools/lang_history.py` で表を作り直して一緒にコミットする（exe の隣の古い写しの英語が、直した英語に勝たないように）。
+   - 新しい言語は、その版から「同梱」になる（`lang/<記号>.json` が exe に入る）。言語の選びの並びを前提にしたテスト（e2e_misc/test_prefs.py・test_langpack.py）も見る。
+4. 次の公開の `make_public.py`（上の節）: github/master の上に作る。取り込み忘れがあれば止まる。
+5. 変更履歴（CHANGELOG.md・CHANGELOG.en.md）とリリースノートに、新しい言語と訳した人を 1 行（例「한국어（ko）の訳が入った（訳: 名前）」）。
+
+GitHub の設定（持ち主がする事・最初に 1 回）:
+
+- リポジトリの Settings → Actions → General で Actions を使えるようにする（ワークフローは外の Action を使わないので、どの許し方でも動く）。
+  「Fork pull request workflows from outside collaborators」は既定の「Require approval for first-time contributors」のままでよい＝初めての人の PR は、
+  PR の画面の「Approve and run workflows」を押すまで確かめが動かない。
+- Workflow permissions は既定（読むだけ）のままでよい（ワークフローの中でも `contents: read` だけにしている）。
+- ワークフローと CONTRIBUTING.md・TRANSLATORS.md・PR のひな形は、公開版（public）に入って GitHub の master に出てから効く（それまでの PR では動かない）。
+
+### 訳の確かめ（langcheck.py・packcheck.py）
+
+- `python tools/i18n/langcheck.py` — 同梱の訳（lang/ja.json・en.json）をアプリの決まり（langpack.py）で確かめ、日本語を直した時の英語の見直しを挙げる。
+  `--review`（見直しが要るキー）・`--mark-checked [キー…]`（英語を確かめた印）・`--defaults`（コードの既定の文と ja.json の違い）・`--unused`（使っていないかもしれない m: 等のキー）。
+  rules の `test_langcheck` が毎回同じ確かめを流す。落とす物と知らせるだけの物は docs/開発メモ/メニューと表示言語.md「訳の確かめの道具」。
+- `python tools/i18n/packcheck.py lang/<記号>.json` — 言語パック 1 つを、訳の PR と同じ見方で確かめる（`--update`・`--base <ref>`・`--changed <ref>`。使い方は道具の冒頭・
+  CONTRIBUTING.md の 3 節）。GitHub Actions は取り込む先の側のこの道具を流す。
+
+## 公開の検査（public_check.py）
+
+公開は master の中身（tree）をそのまま GitHub へ出す手順で、公開から外すファイルの一覧は無い＝**git が管理している物は全部が公開される**。
+その中に PC の中の場所・ユーザー名・メール・サーバーの場所・鍵などが紛れていないかを探す。
+**探す値そのもの（ユーザー名・サーバーのホスト名・メール等）は、道具・許す一覧・テスト・文書に書かない**（どれも公開される）。道具が動いた時に PC から読む。
+
+```
+.venv-build/Scripts/python.exe tools/public_check.py                 コミット済みの HEAD（公開される中身そのもの）
+.venv-build/Scripts/python.exe tools/public_check.py --rev <rev>     別の版
+.venv-build/Scripts/python.exe tools/public_check.py --worktree      作業中のファイル（管理している物と、まだ足していない .gitignore に無い物。コミットの前に）
+.venv-build/Scripts/python.exe tools/public_check.py --dir <場所>    git と関係ないフォルダ・ファイル（何度でも。例: --dir dist/NonLinearMapper）
+    --compare <rev>   当たりがその版の同じファイルにもある＝［公開済み］／無い＝［新しい］の印（既定は public があれば public。--no-compare で付けない）
+    --out <ファイル>  全部の当たり（許した物・中を見ていない物も）を UTF-8 で書く。画面は種類ごとに上位 30 件
+```
+
+- 終了コード: 0＝止める当たり無し・1＝あり・2＝使い方・環境の誤り（git が無い・許す一覧が壊れている・利用者の言葉の一覧が管理に入っている）。
+- 画面・`--out` には値を出さず `[ユーザー名]` のように種類で出す（出力を人に見せても値は漏れない）。最後に毎回「この道具では見つからない物」を出す。
+- かかる時間（2026-12 の手元）: HEAD・作業中で約 1〜2 秒、ビルド結果（約 300MB・入れ物の中も読む）で約 6 秒、配布の zip で約 4 秒。
+- いつも流れる所: `rules` のテスト（作業中のファイル。止める当たりがあれば落ちる＝tests/README.md「対応表」）と `make_release.py`（上の節）。
+  公開の前に人が中身を読んで確かめる手順は別（この道具では見つからない物を見る）。
+
+### 探す物
+
+| 区分 | 何を | どこで | 当たると |
+|---|---|---|---|
+| A. PC から読む値 | ユーザーのフォルダの名前（ホームのフォルダ名・`USERNAME`）・ホームフォルダの場所・PC の名前（`COMPUTERNAME`・ホスト名）・リポジトリを置いた場所・公開先（github.com）でない remote の URL・ホスト・利用者名・場所（`~/.ssh/config` の別名なら本当のホスト名・利用者名も）・git の `user.email`（local と global。`noreply` を含む物は除く） | 全部のファイル（バイナリも）とファイルの名前。UTF-8・UTF-16LE・CP932 のバイト列で、大文字小文字を問わない | 止める（許す一覧では消せない） |
+| B. 利用者の言葉 | `tools/public_check.local.txt` の言葉（下） | A と同じ | 止める（消せない） |
+| C. 形 | 家の中の IP（192.168.*・10.*・172.16〜31.*）・`Users\<名前>`（名前が置き字・例でない物）・UNC（`\\<名前>\`。名前が server・`?`・`.`・.invalid 等の例でない物）・鍵らしい物（秘密鍵の PEM・GitHub／AWS／Slack／Anthropic／Google の API キーの形） | テキストのファイル（鍵だけはバイナリと写しも見る）。写し（copies）と許す一覧そのものは見ない | 止める（許す一覧で消せる） |
+| C. 形（見るだけ） | ドライブから始まる場所・メールアドレス（例に取っておかれた example・.invalid 等は出さない） | 同じ | 数と上位を出すだけ（許す一覧に入れると出なくなる） |
+| D. 置いてはいけないファイル | `CLAUDE.local.md`・`CLAUDE.local.*.md`・`.claude/` の下（`.claude/rules/` 以外）・`.env`・`*.pem`・`*.key`・鍵のファイル（`id_rsa*`・`id_ed25519*`・`*.ppk`・`*.pfx`・`*.p12` 等）・**`.gitignore` の決まりに当たるのに管理されている物**（`git check-ignore --no-index`。決まりは作業フォルダの .gitignore と全体の除外） | ファイルの名前 | 止める（許す一覧で消せる） |
+
+- 短すぎる値（3 字以下）・ありふれた値（user・admin・localhost 等）は探さない（数だけ出す）。英数字で始まる・終わる値は、前後が英数字の所では当たりにしない（別の語の一部を拾わない）。
+- 場所の値は `\` と `/` の書き方・コードの中の `\\`・Git Bash の `/c/…` の形も探す。A・B の値の入った場所（`Users\<名前>` 等）は A・B の当たりにまとめる。
+- `--dir` は A・B とファイルの名前だけ（形・置いてはいけないファイルは見ない）。zip（入れ子も）・tar・gzip・bzip2・xz の中も読む（どのモードでも）。
+  読めない入れ物（PyInstaller の exe の中の圧縮された部分・7z・rar・cab・msi・PDF・鍵の掛かった zip）は「中を見ていない物」に数と例を出す。
+
+### 利用者の言葉の一覧（tools/public_check.local.txt）
+
+- **git の管理外**（.gitignore 済み）。実在の名前・アカウント名・曲名・住んでいる所など、PC から読めない物を 1 行 1 語で書く。`#` から後ろは注釈・空行は無視。
+  UTF-8（Shift_JIS も読める）。無くても動く（その時は PC から読む値と形だけ）。
+- 管理に入っていたら（index にある・調べる版や比べる版の中にある・ファイルがあるのに .gitignore で外されていない）、**何も調べずに終了コード 2 で止まる**（中身が公開されるため）。
+- `-値` の行: PC から読んだ値のうち、ありふれた言葉の物を単独の語では探さない。例えば PC から読んだ値が英語のふつうの言葉で、同梱の部品（DLL の説明文など）に
+  その言葉が出るだけの時。その値を含む場所（ホームフォルダ・`Users\<名前>`）は探し続ける。値はこの一覧にだけ書ける（許す一覧には書けない）。
+
+### 許す一覧（tools/public_check_allow.json）
+
+- 形（C）と置いてはいけないファイル（D）の見かけの当たりを、理由つきで許す。この一覧も公開される。**A・B は許せない**（書いても使わず注意に出る）。
+- `allow`: `{"path": "<glob>", "kind": "<種類>", "text": "<当たった字に含まれる字>", "why": "<なぜ公開してよいか>"}`。path は git のパス（`**` と `*`）、
+  kind は `ip`・`users`・`unc`・`key`・`drive`・`email`・`file`・`ignored`。text を省くと、そのファイルのその種類を全部許す（D の text はパスと比べる）。
+- `copies`: `{"path": "<glob>", "why": "…"}`＝他人の作った物の写し（形の検査をしない。A・B・D・鍵は見る）。今は `replay-viewer/blreplay/**`・`js/vendor/**`・`fonts/**`。
+- **入れてよいのは、中身を読んで公開して困らないと言い切れる物だけ**（例の値・テストの偽の値・ライセンス文の作者のアドレス）。迷う物は入れずに人に聞く。
+- why の無い行・どの当たりにも使われなかった行・当たるファイルの無い copies は「注意」に出る（古くなった行に気づくため）。
+
+### この道具では見つからない物
+
+道具が通っても終わりではない。公開の前に人の目で見る（画面の最後にも毎回出る）。
+
+- 画像（スクリーンショット・図・アイコン）に写った字（PC の中の場所・ユーザー名・曲名・人の名前）
+- 一覧に無い実在の曲名・人の名前・アカウント名（利用者の言葉の一覧に足すと次から探す）
+- 他人の文章の写し（Discord・審査の指摘・メールなど）と、その許しの有無
+- 意味の上での個人の事情（住んでいる所・勤め先・予定・体の事など、決まった字の形が無い物）
+- 値の書き換え（一部だけ・ローマ字と仮名の違い・URL エンコード・Base64・エスケープ・UTF-16 の BE 等）
+- 圧縮された中身のうち読めない物（exe の中の圧縮された部分・PDF・画像や音の中の圧縮された説明・7z／rar 等）
+- git の履歴とコミットの説明・作者名とメール（公開は 1 コミットにまとめる手順。まとめずに push すると履歴も出る）
+- 公開の後に足される物（GitHub のリリースの添付・リリースノート・Issue・Discussions）
+
+### 公開の前の確認（AI が中身を読む・公開の前に 1 回）
+
+道具は決まった字と形しか探せない。上の「この道具では見つからない物」は、GitHub へ出す前に 1 回、AI（Claude）が中身を読んで確かめる
+（2026-12-05・利用者の決定: プログラムで確かめられる物は毎回・中身を読む確認は公開の前だけ。普段の作業・開発用のリモートへの push ではしない）。
+
+- いつ: 版を上げて全テストと `make_release.py` が通った後、GitHub へ push する前。
+- 範囲: 前の公開（`public`）から変わった・足されたファイル（`git diff --stat public master`）と、その回に外へ出す文。
+  - テキスト: 足された行を読む。新しいファイルは全部を読む。
+  - 画像（`docs/images/`・`guide/` などで変わった・足された物）: 絵として開いて見る（写った場所・ユーザー名・曲名・人の名前）。
+  - その回のリリースノートと告知文（投稿文と画像）。
+  - 他人の作った物の写し（`replay-viewer/blreplay/` など）は、写しを上げた回だけ見る（出典と指紋＝`blreplay_fetch.py --check`）。
+- 見る物: 「この道具では見つからない物」の一覧（画像に写った字・一覧に無い実在の名前・他人の文章の写し・個人の事情・値の書き換え）。
+- 見つけたら: 直して流し直す。次から道具で探せる言葉は `tools/public_check.local.txt` に足す。迷う物は利用者に聞く。
+- 記録: 見た範囲（どの版からどの版・ファイルの数・見た画像の数）と結果を `dist/release/public-check/<版>.md`（git の管理外）に残す。

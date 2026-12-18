@@ -27,6 +27,17 @@
   "note": "INFOの作業面のノードの文字が表示範囲の端で切れるのは、作業面を動かせるため異常ではない"
  },
  {
+  "kind": "文字の切れ",
+  "a": "#libGrid div.libName",
+  "screens": [
+   "asset_grid",
+   "asset_drop",
+   "asset_menu",
+   "asset_delete"
+  ],
+  "note": "アセットのカードの名前は2行まで出し、それより長い時は…で省略する（全文はツールチップ）"
+ },
+ {
   "kind": "文字の省略(…)",
   "a": "#libGrid div.libName",
   "screens": [
@@ -58,5 +69,13 @@
    "mapcheck_bl_stars"
   ],
   "note": "R5.A の欄が見える所まで一覧をスクロールして撮るので、一覧の上下の端の行が見切れる（スクロールする一覧として異常ではない）"
+ },
+ {
+  "kind": "文字の省略(…)",
+  "a": "#dirtyDlg span.bkName",
+  "screens": [
+   "backup_open"
+  ],
+  "note": "「バックアップから開く」のプロジェクトの名前は、ファイル名が長い時に…で省略する（全文はツールチップ）"
  }
 ]

@@ -1,6 +1,6 @@
 # NLM開発サーバー: キャッシュ無効ヘッダ付き（Chromeの古いファイル使い回しを根絶）
 # ＋ アセット(asset/)クリップの保存/改名/削除API（ローカル専用。Tauri化時はネイティブ書込みへ置換）
-import hmac, http.server, json, math, os, posixpath, re, secrets, shutil, subprocess, sys, tempfile, threading, time
+import errno, hmac, http.server, json, math, os, posixpath, re, secrets, shutil, subprocess, sys, tempfile, threading, time
 from urllib.parse import unquote, urlsplit, parse_qs
 from rating_plugin import RatingPlugin, PluginError
 from automodder_plugin import AutoModderPlugin, PluginError as AutoModderError
@@ -10,6 +10,9 @@ from song_details import SongDetails
 from beatsaver_api import BeatSaverLookup
 from song_analysis.service import AnalysisService, AnalysisError, MAX_UPLOAD as ANALYSIS_MAX_UPLOAD
 from replays import ReplayStore, ReplayError, KEEP_MAX as REPLAY_KEEP_MAX, EGG_MAX as REPLAY_EGG_MAX, stop_viewers
+from langpack import LangPacks, LangError, MAX_FILE as LANG_MAX_FILE
+from project_backup import BackupStore, BackupError, MAX_BODY as BACKUP_MAX_BODY
+from native_paths import _path_kind
 
 # BASE_DIR = Webコンテンツの置き場（読み取り専用でよい）。exe化(PyInstaller)ではバンドル展開先を渡す。
 # DATA_DIR = 書き込み対象（config/settings.json と asset/*.nlmclip）。exe化では exe と同居のユーザー書込み可フォルダを渡す。
@@ -20,9 +23,19 @@ ASSET_DIR = os.path.join(DATA_DIR, 'asset')                     # 素材は NLM/
 ASSET_SEED_DIR = os.path.join(BASE_DIR, 'asset')               # バンドル同梱の見本クリップ（DATA_DIR に無い時のフォールバック）
 CONFIG_DIR = os.path.join(DATA_DIR, 'config')
 SETTINGS_FILE = os.path.join(CONFIG_DIR, 'settings.json')        # 個人の環境設定(bsnm_*)をファイル保存（localStorageの喪失対策）
-LANG_DIR = os.path.join(DATA_DIR, 'lang')                       # 翻訳(lang/*.json)は exe隣を優先＝ユーザーが編集/言語追加できる
-LANG_SEED_DIR = os.path.join(BASE_DIR, 'lang')                  # バンドル同梱の翻訳（exe隣に無い時のフォールバック）
-OPEN_FILE = os.environ.get('NLM_OPEN_FILE') or ''              # ダブルクリックで開くファイル（app.pyが%1から設定）。ネイティブパスなので保存もここへ書き戻せる
+LANG_DIR = os.path.join(DATA_DIR, 'lang')                       # exe の隣の lang/（利用者の言語パックの置き場・langpack.py）
+LANG_SEED_DIR = os.path.join(BASE_DIR, 'lang')                  # 同梱の訳（アプリの中の lang/）
+# 初めて起動した人か（起動した時に、config/ に設定・記録のファイルが 1 つも無い）。操作のモードを聞く画面の文を変えるためだけに使う（/__update/status の firstRun）。
+# settings.default.json は同梱の初期値なので数えない（python serve.py では同じフォルダにある）
+def _first_run():
+    try:
+        return not any(n.endswith('.json') and n != 'settings.default.json' for n in os.listdir(CONFIG_DIR))
+    except OSError:
+        return True
+
+
+FIRST_RUN = _first_run()
+OPEN_FILE = os.environ.get('NLM_OPEN_FILE') or ''              # ダブルクリックで開くファイル（app.pyが%1から設定）。ネイティブパスなので保存もここへ書き戻せる（PROJECTS の保存先の 1 つ）
 
 # 本体の自動更新（app_update.py）。exe 版では DATA_DIR＝exe の隣＝差し替える配布フォルダ
 UPDATER = Updater(BASE_DIR, DATA_DIR, bool(getattr(sys, 'frozen', False)))
@@ -75,63 +88,82 @@ def _help_open_file(path):
         import webbrowser, pathlib
         webbrowser.open(pathlib.Path(path).as_uri())
 
-# ---- 翻訳の合成（/lang/*.json） ----
-# 同梱版を土台に exe隣の版（DATA_DIR/lang）をキー単位で重ねる。exe隣の lang/ は初回の起動で写した後は更新されない
-# （ユーザー編集を守るため）ので、丸ごと差し替えだと旧版の lang/ を持つ利用者には新機能の訳が欠ける（アップデート時の互換対策 2026-09-27）。
-# ただし exe隣の文が「公開した版の同梱の文そのまま」（lang/history/released.json の表＝tools/lang_history.py が作る）なら使わない
-# （2026-10-28）。そうしないと、同じキーのまま直した文が今の利用者に届かない。利用者が書き換えた文は表に無いので今までどおり優先する。
-_lang_old_cache = None
+# ---- 言語パック（画面の言語・langpack.py・2026-12-09） ----
+# 同梱の訳（アプリの中の lang/）と利用者のパック（exe の隣の lang/・開発は lang.local/）を、読む時にキー単位で重ねる（利用者の場所へは写さない）。
+# 言語は 環境変数 NLM_LANG → 画面が送る設定 bsnm_lang（無い・auto＝自動）→ OS の表示言語（ja・en）。重ね方と守りは langpack.py。
+# 画面は起動の頭で /__lang/dict を同期で読み（js/i18n-boot.js）、言語の一覧・インストール・ひな形・フォルダを開くは /__lang/*（_lang）。
+LANGS = LangPacks(BASE_DIR, DATA_DIR)
 
 
-def _lang_old():
-    """{ファイル名: {キー: {公開した版にあった、今と違う文…}}}（読めなければ空＝今までどおり exe隣の文を全部使う）"""
-    global _lang_old_cache
-    if _lang_old_cache is None:
-        out = {}
-        try:
-            with open(os.path.join(LANG_SEED_DIR, 'history', 'released.json'), 'r', encoding='utf-8') as f:
-                files = json.load(f).get('files')
-            for name, m in (files.items() if isinstance(files, dict) else ()):
-                if isinstance(m, dict):
-                    out[name] = {k: {s for s in v if isinstance(s, str)} for k, v in m.items() if isinstance(v, list)}
-        except Exception:
-            out = {}
-        _lang_old_cache = out
-    return _lang_old_cache
+# ---- プロジェクトの控え（project_backup.py・2026-12-17） ----
+# exe の隣の backup/ に、保存した中身・未保存の編集の自動の控え・上書きする前の古い中身を置く（/__backup/*＝_backup）。残す期間は環境設定 bsnm_bakKeep。
+# 動いている回の印（落ちた後の「バックアップから戻しますか」）は app.py が track_runs を呼んだ時だけ
+def _backup_keep():
+    with _settings_lock:
+        with open(SETTINGS_FILE, encoding='utf-8') as f:
+            return json.load(f).get('bsnm_bakKeep')
 
 
-def _read_lang(path):
-    try:
-        with open(path, 'r', encoding='utf-8') as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else None
-    except Exception:
-        return None   # 壊れたファイルは無視して他方を使う
+BACKUPS = BackupStore(DATA_DIR, keep=_backup_keep)
 
 
-def _merge_lang(name):
-    """/lang/<name> の中身（同梱・exe隣のどちらにも無ければ None）"""
-    seed = _read_lang(os.path.join(LANG_SEED_DIR, name)) if os.path.isfile(os.path.join(LANG_SEED_DIR, name)) else None
-    user = None
-    if os.path.normcase(os.path.abspath(LANG_DIR)) != os.path.normcase(os.path.abspath(LANG_SEED_DIR)):   # dev は同じフォルダ
-        p = os.path.join(LANG_DIR, name)
-        user = _read_lang(p) if os.path.isfile(p) else None
-    if seed is None and user is None:
-        return None
-    merged = dict(seed or {})
-    old = _lang_old().get(name, {})
-    for k, v in (user or {}).items():   # 後勝ち＝ユーザー側の訳が優先
-        if k in merged and isinstance(v, str) and v != merged[k] and v in old.get(k, ()):
-            continue   # 昔の同梱の文そのまま（初回の起動で写した物）＝今の同梱の文を使う
-        merged[k] = v
-    return merged
+def _open_folder(path):
+    """フォルダをエクスプローラーで開く（ShellExecute・media_library と同じ）"""
+    if os.name == 'nt':
+        os.startfile(path)   # noqa: S606（langpack の利用者のパックのフォルダ・プロジェクトの控えのフォルダ・asset/ の中のフォルダだけ）
+    else:
+        import webbrowser, pathlib
+        webbrowser.open(pathlib.Path(path).as_uri())
 
+
+_CLIP_NAME_MAX = 100   # アセットのファイル名の長さ（拡張子と連番を除く）。長い名前のクリップも保存できるように切る（Windows の 255 文字・フォルダを含めた 260 文字の上限）。中の名前はそのまま
 
 def _safe(name):
-    # ファイル名を安全化（パストラバーサル・不正文字の除去）。ディレクトリ部は捨てる
+    # 名前 → アセットのファイル名（拡張子なし）。安全化（パストラバーサル・不正文字の除去）。ディレクトリ部は捨てる
     name = os.path.basename(str(name or ''))
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip().strip('.')
-    return name or 'clip'
+    name = re.sub(r'\.nlmclip$', '', re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(), flags=re.I)
+    return name[:_CLIP_NAME_MAX].strip().strip('.') or 'clip'
+
+_asset_lock = threading.Lock()   # アセットの保存・改名・削除は1つずつ（続けて保存した時に、同じ番号の名前へ2つ書かないように）
+
+def _asset_file(rel):
+    """一覧のアセット（asset/ からの相対パス。サブフォルダの区切りは /）の実際の場所。asset/ の外へ出る物・.nlmclip でない物は None（2026-12-17）。
+    以前はファイル名だけを見ていて、サブフォルダの中のアセットを消す・改名すると、直下にある同じファイル名の別のアセットが消えた"""
+    parts = str(rel or '').split('/')
+    if not parts[-1].lower().endswith('.nlmclip') or any(p.strip('. ') == '' or re.search(r'[:\\\x00-\x1f]', p) for p in parts):
+        return None
+    p = os.path.join(ASSET_DIR, *parts)
+    root, real = os.path.realpath(ASSET_DIR), os.path.realpath(p)
+    return p if real.startswith(root + os.sep) else None   # リンク（ジャンクション）の先は触らない
+
+_ASSET_DEPTH = 8   # asset/ の中のフォルダを何段まで見るか（暴走防止）
+
+def _asset_list():
+    """MEDIA の一覧のための asset/ の中の全部のファイル [{rel, sig}]（2026-12-17）。rel＝asset/ からの相対パス（区切りは /）・並びは名前の順（フォルダも混ぜて）。
+    sig＝大きさと更新時刻（画面は前と同じ物を読み直さない・絵を作り直さない）。同じフォルダ（リンクの輪）は 1 回だけ"""
+    out, seen = [], set()
+
+    def walk(folder, rel, depth):
+        real = os.path.normcase(os.path.realpath(folder))
+        if real in seen:
+            return
+        seen.add(real)
+        with os.scandir(folder) as it:
+            entries = sorted(it, key=lambda e: e.name.lower())
+        for e in entries:
+            try:
+                e.name.encode('utf-8')   # 名前を送れない（壊れた文字の）物は飛ばす
+                if e.is_dir():
+                    if depth < _ASSET_DEPTH:
+                        walk(e.path, rel + e.name + '/', depth + 1)
+                    continue
+                st = e.stat()   # Windows ではフォルダを読んだ時の値＝1つずつ開かない（数百個でも速い）
+            except (OSError, UnicodeError):
+                continue
+            out.append({'rel': rel + e.name, 'sig': '%d-%d' % (st.st_size, st.st_mtime_ns)})
+
+    walk(ASSET_DIR, '', 0)
+    return out
 
 # ---- アクセス制御（2026-09-28） ----
 # 待ち受けは127.0.0.1のみだが、それだけでは「普段のブラウザで開いた悪意あるサイトが127.0.0.1へ要求を送る」
@@ -196,14 +228,315 @@ def _write_text_atomic(path, text):
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         f.write(text)
+    _retry_denied(lambda: os.replace(tmp, path))
+
+
+def _retry_denied(fn):
+    """fn を、拒まれている間（ほかのソフトが開いている等）は少し待ってやり直す（約 1 秒で諦めて PermissionError）"""
     for i in range(20):
         try:
-            os.replace(tmp, path)
-            return
+            return fn()
         except PermissionError:
             if i == 19:
                 raise
             time.sleep(0.05)
+
+
+# ---- 利用者の .nlmf への上書き（/__project/save＝PROJECTS.save・2026-12-17）。仕組みと理由は docs/開発メモ/プロジェクトと保存.md「サーバーが書く .nlmf の書き方」 ----
+class SaveError(Exception):
+    """書けなかった訳（画面へ種類で返す・JS が訳す）。half のほかは、元のファイルは元の中身のまま:
+    bad-request（中身がおかしい）・no-space（空き容量）・denied（読み取り専用・権限・ほかのソフトが使っている）・write-failed・half（その場で書く途中で失敗した）"""
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+_SAVE_TMP_RE = re.compile(r'~nlm-[0-9a-f]{16}\.tmp')   # 上書きの時に、同じフォルダに作る一時ファイル
+_SAVE_TMP_OLD = 600.0        # 落ちて残った一時ファイルを片付けるまで（秒。書いている途中の物は、時刻が新しい・開いているので消えない）
+_SAVE_PARSE_MAX = 8 * 1024 * 1024   # ここまでの中身は JSON として全部読んで確かめる（40MB では 1 秒を超え、その間ほかの要求も止まる＝大きい物は両端だけ）
+_save_lock = threading.Lock()
+
+
+def _disk_full(e):
+    return e.errno in (errno.ENOSPC, errno.EDQUOT) or getattr(e, 'winerror', None) in (39, 112, 1295)   # ハンドル・ディスクがいっぱい・割り当ての上限
+
+
+def _project_bytes(b):
+    """保存の要求 → ファイルに書くバイト列（改行は今までの open(…, 'w') と同じ変換）。本文が無い・空・JSON の物でなければ bad-request"""
+    text = b.get('text') if isinstance(b, dict) else None
+    if not isinstance(text, str) or text[:1] != '{' or text[-1:] != '}':
+        raise SaveError('bad-request')
+    try:
+        if len(text) <= _SAVE_PARSE_MAX and not json.loads(text):
+            raise SaveError('bad-request')
+        return text.replace('\n', os.linesep).encode('utf-8')
+    except (ValueError, RecursionError):   # 組にならないサロゲート（UnicodeEncodeError）も
+        raise SaveError('bad-request')
+
+
+def _copy_props(src, st, dst):
+    """置き換えで変わって困る物を、元のファイル src（st＝その os.stat）から一時ファイル dst へ写す: 作った日時・隠し／システム／検索の対象外の属性・
+    そのファイルだけに付けたアクセス権（DACL。フォルダから受け継いだ権限だけのふつうのファイルでは何もしない）。写せない所（NAS など）では、新しいファイルの物になる"""
+    if os.name != 'nt':
+        return
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL('kernel32')
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    k.SetFileTime.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 3
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k.CreateFileW(dst, 0x100, 7, None, 3, 0, None)   # FILE_WRITE_ATTRIBUTES・共有は全部・ある物だけ
+    if h and h != wintypes.HANDLE(-1).value:
+        n = st.st_birthtime_ns // 100 + 116444736000000000   # 1601 年からの 100 ナノ秒
+        k.SetFileTime(h, ctypes.byref(wintypes.FILETIME(n & 0xffffffff, n >> 32)), None, None)
+        k.CloseHandle(h)
+    if st.st_file_attributes & 0x2006:
+        k.SetFileAttributesW(ctypes.c_wchar_p(dst), wintypes.DWORD(st.st_file_attributes & 0x2006 | 0x20))
+    adv = ctypes.WinDLL('advapi32')
+    adv.GetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    adv.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p]
+
+    def dacl(p):
+        n = wintypes.DWORD()
+        adv.GetFileSecurityW(p, 4, None, 0, ctypes.byref(n))   # 4＝DACL_SECURITY_INFORMATION。まず要る大きさを聞く
+        buf = ctypes.create_string_buffer(n.value or 1)
+        return buf if n.value and adv.GetFileSecurityW(p, 4, buf, n, ctypes.byref(n)) else None
+    a, b = dacl(src), dacl(dst)
+    if a and b and a.raw != b.raw:
+        if a.raw[3] & 0x04:   # 「受け継いだ物を含む」の印（SE_DACL_AUTO_INHERITED）は、頼む印（…_REQ）も付けないと落ちる
+            a[3] = a.raw[3] | 0x01
+        adv.SetFileSecurityW(dst, 4, a)
+
+
+def _overwrite(path, data):
+    """その場で上書きする（置き換えられない所だけ）。先に長さを足りるだけ伸ばす＝空きが足りなければ、元の中身に触る前に分かる"""
+    with open(path, 'r+b') as f:
+        size = f.seek(0, 2)
+        if len(data) > size:
+            try:
+                f.truncate(len(data))
+            except OSError:
+                f.truncate(size)
+                raise
+        try:
+            f.seek(0)
+            f.write(data)
+            f.truncate()
+            f.flush()
+            os.fsync(f.fileno())
+        except OSError:
+            raise SaveError('half')
+
+
+def _write_project(path, data, kept):
+    """利用者のファイル path の中身を data にする（書けなければ SaveError）。書き終えるまで元のファイルには触らない: 同じフォルダの一時ファイルに
+    書き終えて（fsync）から置き換える＝途中で落ちても・空きが足りなくても・NAS が切れても、元の中身が残る（前は空にしてから書いていて、0 バイトになった）。
+    置き換えられない時（フォルダに新しいファイルを作れない・ほかのソフトが開いている）は、kept（元の中身の控えが取れている）の時だけ、その場で上書きする"""
+    if os.path.islink(path):   # リンクは残して、先のファイルを書き替える
+        path = os.path.realpath(path)
+    tmp, made = os.path.join(os.path.dirname(path), '~nlm-%s.tmp' % secrets.token_hex(8)), False
+    try:
+        try:
+            _retry_denied(lambda: open(path, 'r+b').close())   # 書いてよいファイルか（中身には触らない）。置き換えだけだと、書き込みを禁じたファイルも替えられる
+            st = os.stat(path)
+        except FileNotFoundError:
+            st = None   # 開いた後に消された・動かされた＝作り直す
+        except PermissionError:
+            raise SaveError('denied')
+        if st is None or (st.st_nlink <= 1 and not getattr(st, 'st_file_attributes', 0) & 0x4000):   # ハードリンク（別の名前の方が古いまま残る）・暗号化したファイルは、置き換えずにその場で
+            try:
+                f = open(tmp, 'xb')
+            except OSError as e:
+                if _disk_full(e):
+                    raise
+            else:
+                made = True
+                with f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+                if st is not None:
+                    _copy_props(path, st, tmp)
+                try:
+                    _retry_denied(lambda: os.replace(tmp, path))
+                    made = False
+                    return _clean_save_tmp(os.path.dirname(path))
+                except PermissionError:
+                    pass
+        if st is None or not kept:
+            raise SaveError('write-failed')
+        _overwrite(path, data)
+    except OSError as e:
+        raise SaveError('no-space' if _disk_full(e) else 'write-failed')
+    finally:
+        if made:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _clean_save_tmp(folder):
+    """書いている途中で落ちて残った一時ファイルを片付ける（この形の名前の、古いふつうのファイルだけ）"""
+    try:
+        with os.scandir(folder) as it:
+            for e in it:
+                if _SAVE_TMP_RE.fullmatch(e.name) and e.is_file(follow_symlinks=False) and time.time() - e.stat(follow_symlinks=False).st_mtime > _SAVE_TMP_OLD:
+                    os.remove(e.path)
+    except OSError:
+        pass
+
+
+def _in_map_dir(path):
+    """そのファイルが譜面のフォルダ（同じ所に Info.dat がある）の中にあるか。サーバーが書く保存先（PROJECTS）の置き場所の注意に使う"""
+    try:
+        return os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(path)), 'Info.dat'))
+    except OSError:
+        return False
+
+
+# ---- サーバーが書く保存先（PROJECTS・/__project/*・2026-12-18）。仕組みと理由は docs/開発メモ/プロジェクトと保存.md「サーバーが書く保存先」 ----
+# この回に開いた・保存先に選んだプロジェクトのファイルの場所を、サーバーだけが持つ。場所が入るのは 3 つの道だけ: ダブルクリックで渡されたファイル（OPEN_FILE）・
+# exe のネイティブのファイル選び（app.py の pick_project_open／pick_project_save＝利用者が選んだ物）・落ちた回の印（recover＝前の回にここが書いた物を確かめて）。
+# 画面（JS）へは id（起動ごとの乱数・同じ場所はいつも同じ id）と名前・フォルダの名前だけを渡し、画面は id で「読む・書く・置き場所を見る」を頼む＝JS から場所を受ける口は無い
+PROJECT_EXTS = ('.nlmf', '.bslm', '.bsnm')
+_PROJ_ID_RE = re.compile(r'[0-9a-f]{24}')
+_PROJ_PATH_MAX = 4096   # 落ちた回の印から読む場所の長さ（Windows の長いパスの上限より小さい物だけ）
+
+
+class ProjectFiles:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._by_id, self._by_key = {}, {}   # id → {path, sig: [大きさ, 更新時刻 ns]（最後に開いた・書いた時）, check}・字面（normcase(abspath)）→ id
+        self.may_touch = lambda p: _path_kind(p) == 'local'   # 落ちた回の印の場所に触ってよいか。exe は app.py が _NativeAccess.may_touch に替える（UNC は、このPCで選んだ・ダブルクリックした物だけ）
+
+    def add(self, path, expect=None):
+        """場所 path を表に入れて id を返す（同じ場所なら前と同じ id）。expect＝落ちた回の印の [大きさ, 更新時刻]＝次に書く前に、ファイルが今もそれかを確かめる（check）。
+        expect の無い時（ファイル選びで選んだ・ダブルクリック）は確かめを外す＝利用者が選んだ（前からあるファイルなら、上書きの確認はファイル選びが出す）"""
+        p = os.path.abspath(path)
+        k = os.path.normcase(p)
+        with self._lock:
+            tid = self._by_key.get(k)
+            if tid is None:
+                tid = secrets.token_hex(12)
+                self._by_key[k], self._by_id[tid] = tid, {'path': p, 'sig': None, 'check': False}
+            e = self._by_id[tid]
+            if expect is not None:
+                e['sig'], e['check'] = list(expect), True
+            else:
+                e['check'] = False
+        return tid
+
+    def _get(self, tid):
+        if not isinstance(tid, str) or not _PROJ_ID_RE.fullmatch(tid):
+            raise SaveError('bad-request')
+        with self._lock:
+            e = self._by_id.get(tid)
+        if e is None:
+            raise SaveError('not-found')
+        return e
+
+    @staticmethod
+    def _now(path):
+        """今の [大きさ, 更新時刻 ns]（無い・ふつうのファイルでない・読めない＝None）"""
+        try:
+            if not os.path.isfile(path):
+                return None
+            st = os.stat(path)
+        except OSError:
+            return None
+        return [st.st_size, st.st_mtime_ns]
+
+    def info(self, tid):
+        """画面へ渡す名前・フォルダの名前（置き場所の注意の文）・譜面のフォルダの中か"""
+        p = self._get(tid)['path']
+        return {'name': os.path.basename(p), 'folder': os.path.basename(os.path.dirname(p)), 'mapDir': _in_map_dir(p)}
+
+    def read(self, tid):
+        """開く: 中身の文字（先頭の BOM は「開く…」の File.text() と同じく読み飛ばす）。読んだ時の大きさ・更新時刻を覚える（落ちた回の印に入れる）。
+        読めない → OSError・文字として読めない → ValueError"""
+        e = self._get(tid)
+        with open(e['path'], 'r', encoding='utf-8-sig') as f:
+            text = f.read()
+            st = os.fstat(f.fileno())
+        with self._lock:
+            e['sig'], e['check'] = [st.st_size, st.st_mtime_ns], False
+        return text
+
+    def place(self, tid):
+        """保存の前の確かめ: 名前・フォルダの名前・譜面のフォルダの中か・changed（落ちた回から戻した保存先が、その時から変わった＝黙って上書きしない）"""
+        e = self._get(tid)
+        return {'ok': True, **self.info(tid), 'changed': bool(e['check'] and self._now(e['path']) != e['sig'])}
+
+    def save(self, tid, data, song=None, overwrite=False):
+        """書く（_write_project）→ {name, mapDir}。書く前に、上書きする古い中身を控える（before）。落ちた回から戻した保存先が、その時から変わっていれば
+        書かずに changed（overwrite＝画面で「上書きする」を選んだ）。書けなければ SaveError"""
+        e = self._get(tid)
+        path = e['path']
+        with _save_lock:
+            if e['check'] and not overwrite and self._now(path) != e['sig']:
+                raise SaveError('changed')
+            # 上書きする前の古い中身を控える（project_backup.py・どれかの控えと同じなら書かない）。前は同じフォルダの .bak だったが、
+            # 譜面のフォルダに置いていると、公式エディタで保存した時に .nlmf と一緒に消えることがあるようだ。控えられなくても保存は続ける（その場で上書きするのは、控えが取れた時だけ）
+            kept = False
+            try:
+                with open(path, 'rb') as f:
+                    old = f.read(BACKUP_MAX_BODY + 1)
+                if old:
+                    BACKUPS.put('before', os.path.basename(path), song, old.removeprefix(b'\xef\xbb\xbf'))
+                kept = True
+            except Exception:
+                pass
+            _write_project(path, data, kept)
+            now = self._now(path)
+            with self._lock:
+                e['sig'], e['check'] = now, False
+        return {'name': os.path.basename(path), 'mapDir': _in_map_dir(path)}
+
+    def folder_of(self, tid):
+        """ファイル選びを開く場所（今の保存先のフォルダ。分からない・無い時は ''）。app.py から"""
+        try:
+            d = os.path.dirname(self._get(tid)['path'])
+        except SaveError:
+            return ''
+        return d if self.may_touch(d) and os.path.isdir(d) else ''
+
+    def mark_file(self, tid):
+        """落ちた回の印に入れる保存先 {path, size, mtime}（最後に開いた・書いた時の物）。分からなければ None"""
+        try:
+            e = self._get(tid)
+        except SaveError:
+            return None
+        with self._lock:
+            sig = e['sig']
+        if not sig or len(e['path']) > _PROJ_PATH_MAX:   # 長すぎる場所は入れない（recover が読まない・印は 64KB までしか読まない）
+            return None
+        return {'path': e['path'], 'size': sig[0], 'mtime': sig[1]}
+
+    def recover(self, raw):
+        """落ちた回の印の file → 画面へ返す元のファイルの様子 {state, name[, target, folder, mapDir]}（場所は返さない）か None（形が違う・触ってはいけない場所）。
+        印は前の回にここが書いた物だが、ファイル由来として確かめる（形・長さ・種類・may_touch・あるか・大きさと更新時刻）。
+        state: ok＝その時のまま（表に入れて id を返す＝戻すとそこへ上書きする。次に書く前にもう一度確かめる）・changed＝大きさか更新時刻が違う・missing＝無い"""
+        if not isinstance(raw, dict):
+            return None
+        p, size, mt = raw.get('path'), raw.get('size'), raw.get('mtime')
+        if not (isinstance(p, str) and len(p) <= _PROJ_PATH_MAX and _path_kind(p) and os.path.splitext(p)[1].lower() in PROJECT_EXTS
+                and type(size) is int and size >= 0 and type(mt) is int and mt >= 0):
+            return None
+        if not self.may_touch(p):   # 確かめる前に（UNC は触っただけで接続・認証が起きる）
+            return None
+        name = os.path.basename(p)
+        now = self._now(p)
+        if now is None:
+            return {'state': 'missing', 'name': name}
+        if now != [size, mt]:
+            return {'state': 'changed', 'name': name}
+        tid = self.add(p, expect=[size, mt])
+        return {'state': 'ok', 'target': tid, **self.info(tid)}
+
+
+PROJECTS = ProjectFiles()
 
 
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
@@ -270,24 +603,26 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if not self._access_ok():
             return self._deny()
-        # ダブルクリックで開くファイルの取得（起動時にフロントが読み、そのプロジェクトを開く）
+        # ダブルクリックで開くファイルの取得（起動時にフロントが読み、そのプロジェクトを開く）。保存先（PROJECTS）の id を返す＝保存は /__project/save へ id で（場所は返さない）
         if self.path.split('?', 1)[0] == '/__openarg':
             ok = bool(OPEN_FILE) and os.path.isfile(OPEN_FILE)
             obj = {'ok': ok}
             if ok:
+                obj['name'] = os.path.basename(OPEN_FILE)
                 try:
-                    with open(OPEN_FILE, 'r', encoding='utf-8') as f:
-                        obj['text'] = f.read()
-                    obj['name'] = os.path.basename(OPEN_FILE)
-                    obj['path'] = OPEN_FILE
-                except Exception as e:
-                    obj = {'ok': False, 'error': str(e)}
+                    tid = PROJECTS.add(OPEN_FILE)
+                    obj['text'] = PROJECTS.read(tid)
+                    obj.update(target=tid, **PROJECTS.info(tid))
+                except (OSError, ValueError) as e:   # 種類で返す（JS が訳す）: broken＝文字として読めない・read-failed
+                    obj.update(ok=False, error='read-failed' if isinstance(e, OSError) else 'broken')
             return self._reply(200, obj)
-        # 翻訳は「同梱版を土台に exe隣の版で上書き」してキー単位で合成して返す（_merge_lang）
         lp = unquote(self.path.split('?', 1)[0])
+        if lp.startswith('/__lang/'):   # 言語パック（今の言語の辞書）。詳細は _lang
+            return self._lang()
+        # /lang/<記号>.json はその言語だけの訳（利用者のパックが同梱に勝つ・キー単位・langpack.py の file_dict。審査の指摘の英語の書き出しが読む）
         m = re.fullmatch(r'/lang/([A-Za-z0-9_-]+\.json)', lp)
         if m:
-            merged = _merge_lang(m.group(1))
+            merged = LANGS.file_dict(m.group(1))
             if merged is not None:
                 return self._reply(200, merged)
         if lp == '/config/settings.json':   # 保存（__settings/save）と同じ鍵の中で読む＝保存の途中を返さない
@@ -296,7 +631,7 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def list_directory(self, path):
-        # フォルダ一覧はアセット(asset/)の走査にだけ使う。それ以外（アプリ本体のフォルダ等）は見せない
+        # フォルダ一覧はアセット(asset/)だけ（画面の一覧は 2026-12-17 から /__asset/list）。それ以外（アプリ本体のフォルダ等）は見せない
         p = os.path.normcase(os.path.abspath(path))
         for root in (ASSET_DIR, ASSET_SEED_DIR):
             r = os.path.normcase(os.path.abspath(root))
@@ -498,7 +833,7 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         act = self.path[len('/__update/'):]
         try:
             if act == 'status':
-                return self._reply(200, UPDATER.status())
+                return self._reply(200, {**UPDATER.status(), 'firstRun': FIRST_RUN})
             if act == 'check':
                 return self._reply(200, UPDATER.check())
             if act == 'download':
@@ -526,7 +861,7 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         except ValueError:
             b = None
         b = b if isinstance(b, dict) else {}
-        lang = 'en' if b.get('lang') == 'en' else 'ja'
+        lang = 'ja' if b.get('lang') in (None, '', 'ja') else 'en'   # ページは日本語と英語だけ（ほかの言語の画面は英語のページ）
         if act == 'open':
             doc = HELP_DOCS.get(b.get('doc')) if isinstance(b.get('doc'), str) else None
             if not doc:
@@ -544,6 +879,122 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
             if not _NO_OPEN:
                 _help_open_file(path)
             return self._reply(200, {'ok': True, 'opened': name})
+        return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
+
+    def _lang(self):
+        # 言語パック（langpack.py）。JS から受け取るのは設定の言語の記号・入れるパックのファイル名と中身・ひな形の言語の記号だけ
+        # （場所は受け取らない＝書くファイルの名前は記号から作る）。エラーは種類で返す（JS が訳す）
+        act = self.path.split('?', 1)[0][len('/__lang/'):]
+        qs = parse_qs(urlsplit(self.path).query)
+        q1 = lambda k: (qs.get(k) or [''])[0]
+        try:
+            if self.command == 'GET':
+                if act == 'dict':   # 今の言語の辞書と一覧（?lang=<設定の bsnm_lang>・無い＝自動）
+                    return self._reply(200, LANGS.dict_reply(q1('lang')))
+                return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
+            if act == 'install':   # 本体＝パックのファイルの中身・?name=<選んだファイルの名前>（記号＝名前の .json の前）
+                n = self._content_length()
+                if n > LANG_MAX_FILE:
+                    self._discard(n)
+                    raise LangError('too-big')
+                res = LANGS.install(q1('name'), self._raw_body())
+                res['status'] = LANGS.status(q1('lang'))
+                return self._reply(200, res)
+            if self._content_length() > 64 * 1024:
+                self._discard(self._content_length())
+                return self._reply(200, {'ok': False, 'error': 'bad-request'})
+            try:
+                b = self._body()
+            except ValueError:
+                b = None
+            b = b if isinstance(b, dict) else {}
+            if act == 'status':
+                return self._reply(200, LANGS.status(b.get('lang')))
+            if act == 'template':
+                return self._reply(200, LANGS.template(b.get('code')))
+            if act == 'open':   # パックのフォルダをエクスプローラーで開く（NLM_NO_OPEN=1 は開かない＝テスト・開く物は応答の opened）
+                d = LANGS.open_dir()
+                if not _NO_OPEN:
+                    _open_folder(d)
+                return self._reply(200, {'ok': True, 'opened': d})
+        except LangError as e:
+            return self._reply(200, {'ok': False, 'error': e.code})
+        return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
+
+    def _project(self):
+        # サーバーが書く保存先（PROJECTS）。JS から受け取るのは保存先の id（サーバーが付けた物）・中身・曲名・「上書きする」を選んだかだけ（場所は受け取らない）。
+        # エラーは種類で返す（JS が訳す。SaveError の種類＋changed・not-found）。本文の形が違う物は 400
+        act = self.path.split('?', 1)[0][len('/__project/'):]
+        try:
+            b = self._body()
+        except ValueError:
+            b = None
+        if not isinstance(b, dict):
+            return self._reply(400, {'ok': False, 'error': 'bad-request'})
+        try:
+            if act == 'save':   # 書く {target, text, song, overwrite} → {ok, name, mapDir}
+                data = _project_bytes(b)
+                return self._reply(200, {'ok': True, **PROJECTS.save(b.get('target'), data, b.get('song'), b.get('overwrite') is True)})
+            if act == 'read':   # 開く（exe の「開く…」で選んだ物）{target} → {ok, text, name, folder, mapDir}
+                info = PROJECTS.info(b.get('target'))
+                try:
+                    return self._reply(200, {'ok': True, 'text': PROJECTS.read(b.get('target')), **info})
+                except (OSError, ValueError) as e:   # /__openarg と同じ種類: read-failed・broken（文字として読めない）
+                    return self._reply(200, {'ok': False, 'error': 'read-failed' if isinstance(e, OSError) else 'broken', 'name': info['name']})
+            if act == 'place':   # 保存の前・書き出しの後 {target} → {ok, name, folder, mapDir, changed}
+                return self._reply(200, PROJECTS.place(b.get('target')))
+        except SaveError as e:
+            return self._reply(400 if e.code == 'bad-request' else 200, {'ok': False, 'error': e.code})
+        return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
+
+    def _backup(self):
+        # プロジェクトの控え（project_backup.py）。JS から受け取るのは控えの id（サーバーが付けた物）・種類・プロジェクトの名前・曲名・中身・
+        # 保存先の id（PROJECTS・落ちた回の印に場所を入れる）だけ（場所は受け取らない）。エラーは種類で返す（JS が訳す）
+        act = self.path.split('?', 1)[0][len('/__backup/'):]
+        n = self._content_length()
+        try:
+            if act == 'put':   # 本体＝.nlmf の文字（UTF-8）。?m=<JSON {kind,name,song,target}>（target＝今の保存先の id・自動の控えの時だけ使う）
+                if n > BACKUP_MAX_BODY:
+                    self._discard(n)
+                    raise BackupError('too-large')
+                data = self._raw_body()
+                try:
+                    m = json.loads((parse_qs(urlsplit(self.path).query).get('m') or [''])[0])
+                except ValueError:
+                    m = None
+                if not isinstance(m, dict):
+                    raise BackupError('bad-request')
+                file = PROJECTS.mark_file(m.get('target')) if m.get('kind') == 'auto' else None   # 落ちた回の印に入れる元のファイル（戻した時にそこへ上書きできるように）
+                return self._reply(200, BACKUPS.put(m.get('kind'), m.get('name'), m.get('song'), data, file=file))
+            if n > 64 * 1024:
+                self._discard(n)
+                raise BackupError('too-large')
+            try:
+                b = self._body()
+            except ValueError:
+                b = None
+            b = b if isinstance(b, dict) else {}
+            if act == 'list':
+                return self._reply(200, BACKUPS.list())
+            if act == 'status':
+                return self._reply(200, BACKUPS.status())
+            if act == 'read':   # 控えの中身（.nlmf のバイト列）
+                return self._reply_bytes(BACKUPS.read(b.get('id')), 'application/octet-stream')
+            if act == 'open':   # 控えのフォルダをエクスプローラーで開く（NLM_NO_OPEN=1 は開かない＝テスト・開く物は応答の opened）
+                d = BACKUPS.open_dir()
+                if not _NO_OPEN:
+                    _open_folder(d)
+                return self._reply(200, {'ok': True, 'opened': d})
+            if act == 'pending':   # 起動の時: 前の回が未保存のまま落ちていたら、聞く内容（元のファイルの様子は PROJECTS.recover が確かめる・場所は返さない）
+                return self._reply(200, BACKUPS.pending(check_file=PROJECTS.recover))
+            if act == 'answer':   # 聞いた回の事は二度と聞かない
+                return self._reply(200, BACKUPS.answer())
+            if act == 'mark':   # 控えから開いた＝その控えをこの回の印に（target＝戻した後の保存先の id・無ければ保存先なし）
+                return self._reply(200, BACKUPS.mark(b.get('id'), file=PROJECTS.mark_file(b.get('target'))))
+            if act == 'clear':   # 未保存の編集が無くなった
+                return self._reply(200, BACKUPS.clear())
+        except BackupError as e:
+            return self._reply(200, {'ok': False, 'error': e.code})
         return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
 
     def _reply_bytes(self, data, ctype):
@@ -752,22 +1203,8 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
                 with _settings_lock:
                     _write_text_atomic(SETTINGS_FILE, json.dumps(b.get('data', {}), ensure_ascii=False, indent=1))
                 return self._reply(200, {'ok': True})
-            if self.path == '/__openarg/save':   # ダブルクリックで開いたファイルへ保存を書き戻す（同じ.nlmfへ上書き）
-                if not OPEN_FILE:
-                    return self._reply(400, {'ok': False, 'error': 'no open file'})
-                b = self._body()
-                # 上書き前に1世代バックアップ（事故保険）
-                try:
-                    if os.path.isfile(OPEN_FILE):
-                        with open(OPEN_FILE, 'r', encoding='utf-8') as f:
-                            old = f.read()
-                        with open(OPEN_FILE + '.bak', 'w', encoding='utf-8') as f:
-                            f.write(old)
-                except Exception:
-                    pass
-                with open(OPEN_FILE, 'w', encoding='utf-8') as f:
-                    f.write(b.get('text', ''))
-                return self._reply(200, {'ok': True, 'name': os.path.basename(OPEN_FILE)})
+            if self.path.startswith('/__project/'):   # サーバーが書く保存先（ダブルクリック・exe のファイル選び・落ちた後の復活）。詳細は _project
+                return self._project()
             if self.path.split('?', 1)[0] == '/__convert/toOgg':   # 書き出し時: OGG以外の音源をsong.egg用にOGG Vorbisへ変換（ffmpeg利用・無ければエラー返却）
                 return self._convert_to_ogg()
             if self.path.startswith('/__update/'):   # 本体の自動更新。詳細は app_update.py
@@ -782,51 +1219,66 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
                 return self._help()
             if self.path.startswith('/__replay/'):   # REPLAY の窓（BeatLeader のリプレイ）。詳細は _replay
                 return self._replay()
+            if self.path.startswith('/__lang/'):   # 言語パック（一覧・インストール・ひな形・フォルダを開く）。詳細は _lang
+                return self._lang()
+            if self.path.startswith('/__backup/'):   # プロジェクトの控え。詳細は _backup
+                return self._backup()
             os.makedirs(ASSET_DIR, exist_ok=True)
+            if self.path == '/__asset/list':   # MEDIA の一覧（中身は画面が /asset/<場所> で読む）
+                return self._reply(200, {'ok': True, 'files': _asset_list()})
+            if self.path == '/__asset/open':   # フォルダをエクスプローラーで開く。name（一覧のアセット）があればその物のあるフォルダ・無ければ asset/（NLM_NO_OPEN=1 は開かない＝テスト・開く物は応答の opened）
+                b = self._body()
+                d = ASSET_DIR
+                if isinstance(b, dict) and b.get('name') is not None:
+                    p = _asset_file(b['name'])
+                    if not p or not os.path.isfile(p):
+                        return self._reply(200, {'ok': False, 'error': 'notFound'})
+                    d = os.path.dirname(p)
+                if not _NO_OPEN:
+                    _open_folder(d)
+                return self._reply(200, {'ok': True, 'opened': d})
             if self.path == '/__asset/save':
                 b = self._body()
-                name = _safe(b.get('name', 'clip'))
-                if not name.lower().endswith('.nlmclip'):
-                    name += '.nlmclip'
-                # 同名が既存なら連番付与＝既存クリップを黙って上書きしない（監査 2026-07-14）
-                if os.path.exists(os.path.join(ASSET_DIR, name)):
-                    base = re.sub(r'\.nlmclip$', '', name, flags=re.I)
-                    i = 2
-                    while os.path.exists(os.path.join(ASSET_DIR, '%s (%d).nlmclip' % (base, i))):
+                base, data = _safe(b.get('name', 'clip')), b.get('data', {})
+                with _asset_lock:
+                    # 同名が既存なら連番付与＝既存クリップを黙って上書きしない（監査 2026-07-14）。中の名前（MEDIA に出る名前）にも同じ番号を付ける
+                    name, i = base + '.nlmclip', 1
+                    while os.path.exists(os.path.join(ASSET_DIR, name)):
                         i += 1
-                    name = '%s (%d).nlmclip' % (base, i)
-                with open(os.path.join(ASSET_DIR, name), 'w', encoding='utf-8') as f:
-                    json.dump(b.get('data', {}), f, ensure_ascii=False)
-                return self._reply(200, {'ok': True, 'name': name})
+                        name = '%s (%d).nlmclip' % (base, i)
+                    if i > 1 and isinstance(data, dict):
+                        data['name'] = '%s (%d)' % (data.get('name') or base, i)
+                    _write_text_atomic(os.path.join(ASSET_DIR, name), json.dumps(data, ensure_ascii=False))
+                return self._reply(200, {'ok': True, 'name': name, 'label': data.get('name') if isinstance(data, dict) else None})
             if self.path == '/__asset/rename':
                 b = self._body()
-                src = _safe(b.get('from', ''))
+                sp = _asset_file(b.get('from', ''))
                 newlabel = str(b.get('to', '')).strip()
-                dst = _safe(newlabel)
-                if not dst.lower().endswith('.nlmclip'):
-                    dst += '.nlmclip'
-                sp = os.path.join(ASSET_DIR, src)
-                dp = os.path.join(ASSET_DIR, dst)
-                # 別クリップと同名になる改名は拒否＝黙って潰さない（監査 2026-07-14）
-                if os.path.abspath(sp) != os.path.abspath(dp) and os.path.exists(dp):
-                    return self._reply(200, {'ok': False, 'error': 'exists'})   # 文言はJS側で訳す（msg.assetNameExists）
-                if os.path.isfile(sp):
+                dst = _safe(newlabel) + '.nlmclip'
+                with _asset_lock:
+                    if not sp or not os.path.isfile(sp):
+                        return self._reply(200, {'ok': False, 'error': 'notFound'})   # 文言はJS側で訳す（msg.assetNotFound）
+                    dp = os.path.join(os.path.dirname(sp), dst)
+                    # 別クリップと同名になる改名は拒否＝黙って潰さない（監査 2026-07-14）。大文字・小文字だけの変更は同じファイルなので通す
+                    if os.path.exists(dp) and not os.path.samefile(sp, dp):
+                        return self._reply(200, {'ok': False, 'error': 'exists'})   # 文言はJS側で訳す（msg.assetNameExists）
+                    os.rename(sp, dp)   # 先にファイルの名前（できなければ何も変わらない）、次に中の名前
                     try:
-                        with open(sp, 'r', encoding='utf-8') as f:
+                        with open(dp, 'r', encoding='utf-8') as f:
                             data = json.load(f)
                         data['name'] = re.sub(r'\.nlmclip$', '', newlabel, flags=re.I)
-                        with open(dp, 'w', encoding='utf-8') as f:
-                            json.dump(data, f, ensure_ascii=False)
-                        if os.path.abspath(sp) != os.path.abspath(dp):
-                            os.remove(sp)
-                    except Exception:
-                        os.replace(sp, dp)
+                        _write_text_atomic(dp, json.dumps(data, ensure_ascii=False))
+                    except (ValueError, TypeError):
+                        pass   # 中身を読めないファイルは、ファイルの名前だけ変える
                 return self._reply(200, {'ok': True, 'name': dst})
             if self.path == '/__asset/delete':
                 b = self._body()
-                p = os.path.join(ASSET_DIR, _safe(b.get('name', '')))
-                if os.path.isfile(p):
-                    os.remove(p)
+                p = _asset_file(b.get('name', ''))
+                if not p:
+                    return self._reply(200, {'ok': False, 'error': 'notFound'})
+                with _asset_lock:
+                    if os.path.isfile(p):
+                        os.remove(p)
                 return self._reply(200, {'ok': True})
             return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
         except Exception as e:
@@ -835,6 +1287,10 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 class _MainServer(http.server.ThreadingHTTPServer):
     """本体のサーバー。止める時（shutdown・server_close）に、この本体の REPLAY の窓の viewer（replays.py・最初の open で待ち始めた
     別の番号のサーバー）も止める＝app.py から起動した時も python serve.py 単体の時も同じ"""
+    # 受付待ちの列。既定の 5 だと、PC が混んで受付が遅れた時に画面の読み込み（同時に 6 本＋ウイルス対策ソフトの中継）があふれ、Windows が接続を断る
+    # ＝JS が 1 つでも読めないと起動が暗い画面で止まる（2026-12-17・docs/開発メモ/exe版とサーバーの守り.md「受付待ちの列」）
+    request_queue_size = 128
+
     def shutdown(self):
         stop_viewers(self.server_address[1])
         super().shutdown()

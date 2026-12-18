@@ -1,0 +1,37 @@
+# Language pack check for translation pull requests (CONTRIBUTING.md, tools/i18n/packcheck.py).
+# 訳の Pull Request の自動の確かめ（CONTRIBUTING.md・tools/i18n/packcheck.py・docs/開発メモ/メニューと表示言語.md「訳の Pull Request の受け付け」）。
+# - pull_request だけ（pull_request_target は使わない）・権限は contents: read だけ・秘密の値を使わない。
+# - 外の Action を使わない（actions/checkout も使わず git で取る＝第三者の部品を増やさない）・Python は実行環境に入っている python3。
+# - 外から来た字（PR の題・ブランチ名など）をシェルに埋め込まない（式の展開を使わない・使うのは GitHub が決める既定の環境変数 GITHUB_SHA 等だけ）。
+# - 確かめの道具とパックを読む決まり（langpack.py）は PR の側でなく、取り込む先（merge commit の 1 つ目の親＝base）の物を使う
+#   （PR で道具を書き換えても効かない）。ただしこのファイル自体は PR の側の物が動く＝マージの前に Files changed を見る（tools/README.md）。
+name: Language pack check
+
+on:
+  pull_request:
+    paths:
+      - 'lang/**'
+      - 'TRANSLATORS.md'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check language packs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the pull request (merged with the base) and the base
+        run: |
+          set -eu
+          git init -q pr
+          cd pr
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch -q --no-tags --depth=2 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git worktree add -q --detach ../base HEAD^1
+          git log -1 --format='Checking %H (merge of the pull request into %P)'
+      - name: Check the language packs (if this fails, read the FAIL lines below)
+        working-directory: pr
+        run: python3 ../base/tools/i18n/packcheck.py --changed HEAD^1 --base HEAD^1

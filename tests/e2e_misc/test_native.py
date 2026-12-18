@@ -1,6 +1,6 @@
 """exe版（pywebview）だけのネイティブ経路を、ページ内の偽の window.pywebview.api で通すテスト。
 実際の絶対パスで出力フォルダ・カバー画像・音源を扱い、プロジェクトに保存したパスから次回はダイアログ無しで自動接続する
-（CLAUDE.md「WebView2 / File System Access API の重大な制約」4番）。偽物は app.py の Api と同じ許可範囲で動き、
+（docs/開発メモ/exe版とサーバーの守り.md「WebView2 / File System Access API の重大な制約」4番）。偽物は app.py の Api と同じ許可範囲で動き、
 呼ばれた関数と引数を記録する（misc_helpers.install_fake_pywebview）。song.egg の変換（ffmpeg）は偽物にして呼ばれ方だけ確かめる
 （実際の変換は ffmpeg がある環境だけ別テストで通す）。"""
 import copy

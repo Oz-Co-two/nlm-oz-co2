@@ -8,6 +8,105 @@ For basic usage, see the [tutorial](docs/tutorial.en.md), the [advanced tutorial
 <!-- Format: one "## v1.2.3-oz" heading per version. Top-level bold items ("- **...**") are the headlines shown in the in-app
 update notice (tools/make_release.py puts them into update.json). Keep the same versions and the same number of headlines as CHANGELOG.md. -->
 
+## v2.3.0-oz
+
+- **If you are updating: some defaults and behaviors have changed (volume, flip after placing, clicking notes, and more)**
+  - **Volume**: all four default volumes (master, music, note sounds, metronome) are now 100 instead of 50. If you have never changed anything in Preferences,
+    NLM will sound much louder after the update, and the song plays at its original loudness (if you have, your current values are kept).
+    If your music volume is above 50, the song will also sound louder than before. Set all four to 50 in Preferences → Volume to get the old default loudness.
+  - **Flip after placing**: after you place a note, the next direction for that hand (color) is automatically set to the opposite. This is on by default.
+    Turn it off with the **G** key or in Preferences if you don't want it.
+  - **Clicking a placed note**: if you change the color, direction or type first and then click a placed note, it is replaced with the new one.
+    If you change nothing, clicking selects the note as before.
+  - **Assets**: an asset goes into the lane you drop it on, and keeps the length of the clip you saved (it used to be rounded up to a multiple of 4 beats).
+  - **Difficulty checkboxes in INFO**: these are now an "Exported difficulties" display. Difficulties with content light up automatically; there is nothing to choose.
+  - The first time you start this version, NLM asks once "Which controls do you want to use?". Choose "NLM original mode" to keep the controls you are used to.
+- **Added ChroMapper mode (keys and mouse controls that follow ChroMapper)**
+  If you are used to ChroMapper, you can map with the same habits: W / A / S / D for direction, 1-5 for brushes, left-click to replace, middle-click to invert the color,
+  hold the right button to fly the camera, and more.
+  - Switch any time with "Control mode" at the top of Preferences. Key assignments and control settings are remembered separately for each mode, and your map data is not changed.
+  - The on-screen shortcut lists, the shortcut editor and the keys shown in tooltips follow the current mode.
+  - The table of controls, and the ChroMapper features NLM does not have, are in the [advanced tutorial](docs/tutorial-advanced.en.md#coming-from-chromapper-chromapper-mode).
+    This is not an official ChroMapper feature or a derivative of it.
+- **Projects are now backed up automatically, so you can go back to an earlier state**
+  NLM keeps a backup of your project in the `backup/` folder of the app when you save, and every 2 minutes while you edit.
+  - Choose a date with "Open from backup…" in the File menu. Opening a backup does not change the original file.
+  - If NLM crashed or the PC lost power, NLM asks at the next start whether to restore from the backup (exe version).
+  - After restoring, the file you had open becomes the save location again, so Ctrl+S overwrites it without asking where to save (if it was changed elsewhere in the meantime, NLM asks first).
+  - Backups are deleted automatically after 6 months. The interval while editing (1, 2, 5 or 10 minutes, or off) and how long to keep them can be changed
+    under "Project backups" in Preferences.
+  - NLM no longer creates a `.bak` file next to a `.nlmf` opened by double-clicking (existing ones are not deleted).
+- **Fixed unsaved edits being treated as saved and possibly lost**
+  - Edits made after opening a project but before the song and other files finished loading were treated as already saved.
+  - Edits made while a save was still being written (more likely in slow places such as a NAS) were treated as already saved too.
+  - In both cases "UNSAVED" did not light up and there was no confirmation when closing. Now they stay unsaved and are included in the next save.
+  - Closing the window with × right after an edit (within about half a second) closed it without asking whether to save, and that edit was lost (app version).
+  - Opening another project just before a save was written could write the previous project's contents into the newly opened file.
+  - If the app crashed or the disk filled up while saving a `.nlmf` opened by double-clicking, the file could end up empty. Now the original contents are kept. NLM also tells you when a file you open is empty or damaged.
+  - You can now save a project without any clips (for example, when you have only loaded and analyzed a song).
+  - When NLM can tell that the place you chose to save is inside an exported map's folder, it lets you know and suggests another place
+    (it seems that saving that map in Beat Saber's official editor can delete the `.nlmf`).
+- **Assets (saving and reusing clips) are easier to use, with several fixes**
+  - The MEDIA list shows a small picture of the contents, the number of objects and the length. The frame color tells notes (purple) from lights (yellow).
+  - Drag an asset to the NLE and it goes into the lane you drop it on, or the nearest free lane above if that one is occupied. A dotted outline shows where it will go before you drop it.
+  - "Show" in the message after saving opens that place in MEDIA. NLM now asks before deleting an asset.
+  - Right-click "Assets" in the catalog for "Open folder" and "Reload". Put a `.nlmclip` someone gave you in the folder and use it right away.
+  - Fixed: deleting an asset in a subfolder deleted a different asset with the same name in the main folder / notes hidden by shortening a clip reappeared when the asset was placed /
+    saving several assets in a row listed the same one many times / deleted samples came back at the next start / assets with long names could not be saved /
+    placing a broken file could make a saved project impossible to open.
+- **NLM can now be used in more languages (language packs)**
+  Install a language pack made by a translator to use NLM in languages other than Japanese and English.
+  - Install one with [Language packs…] next to "言語 / Language" in Preferences. Text that is not translated yet is shown in English.
+  - The first language now follows the Windows display language (Japanese on Japanese Windows, otherwise English). If you changed anything in Preferences in an earlier version, your current language is kept.
+  - If you want to make a translation, see [Export template] in the same window and [How to make a language pack](docs/language-packs.en.md).
+    Translations to be included in the official app are welcome too ([CONTRIBUTING.md](CONTRIBUTING.md)).
+- **You can move the playback position without stopping, and the timeline is easier to read**
+  - Clicking or dragging the ruler during playback no longer stops it: playback continues from where you let go. The same goes for jumping to the start, by 4 beats or to markers, and for clicking the section band.
+  - You can also click and drag on the spectrogram to move the playback position, and the red playhead line now extends over the spectrogram.
+  - Dragging to the edge scrolls the view along (the playhead used to go off-screen).
+  - Beat numbers no longer overlap when a long song is zoomed out.
+  - At the border between two adjacent clips, NLM grabs the edge of the clip on the mouse's side (it used to be always the clip created later).
+- **Improved how the 3D view looks and how notes are placed and moved**
+  - The bottom of the placement frame now sits on the floor, so it is easier to see which beat line it is on.
+  - Every beat line on the floor is now clearly visible. To emphasize only every 4 beats as before, use "Beat lines on the floor" in Preferences.
+  - Ctrl + wheel can zoom toward the mouse position or the playhead (the current beat): choose in Preferences under "Zoom toward". The default is the mouse position, as before.
+  - The arrows for moving a selected note can be grabbed even when there is another note next to it, and clicking slightly off an arrow no longer places a new note.
+  - You can now place a note in an empty cell even when a note further back overlaps it on the screen.
+  - The same-direction warning is now also shown when you open a project or switch difficulties (red frames and the lamp only, no sound). It used to appear only when you placed a note, and was gone after reopening.
+  - Fine angle adjustments of notes in loaded maps are now shown in the 3D view too (they used to appear only in exports and PREVIEW).
+- **Added controls for placing notes faster (flip after placing, rotate by 90°, triplets)**
+  - Flip after placing: each time you place a note, the next direction for that hand is set to the opposite (cut down, then up). Adjust from there with Alt + wheel (45°) or V / B (90°). Toggle it with the G key.
+  - V / B rotate the direction by 90°. Over a selected note, they rotate all selected notes.
+  - Added 1/3 and 1/6 beats (triplets) to the snap.
+- **All volumes can be changed from the right edge of the screen**
+  Press the button above the slider at the right edge to show sliders for master, music, note hits and metronome. You can adjust them during playback.
+  - The volumes in Preferences also take effect immediately (some used to need a restart).
+  - Music volume at 100 now plays the song at its original loudness (it used to be quieter even at 100).
+  - The dB value on the right slider now matches the actual loudness. Also fixed Space and other keys not working after touching the slider.
+- **When analyzing a song, you can add silence before the first sound at the same time**
+  Check "Add more silence" in the tempo dialog to make sure there is enough time before the sound starts (1.5 seconds, 2 seconds, or your own value).
+  Silence is added in whole beats, so the beats stay aligned.
+  - A table shows what the lead-in is made of (aligning to the beat, extra silence, and the total).
+- **Maps with only notes or only lights can now be exported**
+  A map with just notes or just lights exports as it is. You also used to have to check at least one difficulty in INFO; now difficulties with content are included automatically.
+- **Fixed problems with PREVIEW and colors**
+  - In maps whose tempo changes partway, notes and lights in PREVIEW ran ahead of the music. PREVIEW now also follows right away when you change the BPM.
+  - After more than 512 edits, further edits did not show up in PREVIEW.
+  - PREVIEW sometimes kept the old colors after you changed the note or light colors.
+  - Undoing another action with Ctrl + Z could also change the boost colors, or colors you had changed later.
+  - The color picker could run off the bottom of the screen.
+- **Other fixes**
+  - In the shortcut editor, some actions did not respond to keys combined with Ctrl, Alt or Shift (deselect, delete, lane lock and others).
+  - Pressing Delete or Space while Preferences was open deleted notes or started playback behind it. Esc now closes Preferences.
+  - When the PC was busy, NLM could get stuck on a dark screen at startup.
+  - Opening a map or project with a chain that has an enormous number of links froze the screen.
+  - When you kept rotating selected notes, the NLE showed a direction from partway through.
+  - Error messages could appear in the same green frame as success messages.
+  - In a narrow window, the "UNSAVED" lamp overlapped the volume slider.
+- **Security updates (REPLAY and bundled components)**
+  - Removed a feature that loads a script from an outside site (an inspection tool for developers) from the REPLAY screen (the BL replay app).
+  - Updated the bundled components, including Python 3.14.11 (with OpenSSL 3.5.10). Nothing changes in how you use NLM.
+
 ## v2.2.0-oz
 
 - **Added "REPLAY" to the top-left pane (watch your BeatLeader replays inside NLM)**

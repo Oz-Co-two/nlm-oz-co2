@@ -46,14 +46,26 @@ def actions():
 
 
 def cheat_sheet_ids():
-    """早見表（KEYS_COMMON〜KEYS_NODE）の操作に書いた {id}"""
-    return set(re.findall(r"\{(\w+)\}", _between(read("js/runtime/editor-app.js"), "const KEYS_COMMON=[", "const ACTIONS=[")))
+    """早見表（KEYS_COMMON〜KEYS_NODE と、ChroMapper モードの CM_SHEET_*）の操作に書いた {id}"""
+    s = _between(read("js/runtime/editor-app.js"), "const KEYS_COMMON=[", "const ACTIONS=[") + read("js/input/cm-keys.js").split("export const CM_SHEET_COMMON", 1)[1]
+    return set(re.findall(r"\{(\w+)\}", s))
+
+
+def cm_key_ids():
+    """ChroMapper モードの割り当ての表（js/input/cm-keys.js の CM_KEYS）の id"""
+    return set(re.findall(r"\b(\w+): \[K\(", _between(read("js/input/cm-keys.js"), "export const CM_KEYS = {", "\n};")))
 
 
 def handled_action_ids():
     """キーの処理で判定している id（hit(e,'id')・effBind('id')・ピの閉じ方の eq('id')）"""
     s = "".join(p.read_text(encoding="utf-8") for p in js_files())
-    return set(re.findall(r"\b(?:hit|effBind|eq)\(\s*(?:\w+\s*,\s*)?'(\w+)'\s*\)", s))
+    out = set(re.findall(r"\b(?:hit|effBind|eq)\(\s*(?:\w+\s*,\s*)?'(\w+)'\s*\)", s))
+    # ChroMapper モードの入力（js/input/cm-input.js）: is('id')・['id', '種類'] の並び・表（LIGHT_KEYS・MOVES・cm-keys.js の DIR_IDS）のキー
+    cm = read("js/input/cm-input.js")
+    out |= set(re.findall(r"\bis\('(\w+)'\)", cm)) | set(re.findall(r"\['(\w+)', '\w+'\]", cm))
+    for text, name in ((cm, "LIGHT_KEYS"), (cm, "MOVES"), (read("js/input/cm-keys.js"), "DIR_IDS")):
+        out |= set(re.findall(r"\b(\w+): ", _between(text, f"const {name} = {{", "};")))
+    return out
 
 
 def menu_key_ids():

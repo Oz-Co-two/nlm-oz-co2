@@ -8,6 +8,7 @@
 - to_edit_cam: Q でカメラ固定モードへ（俯瞰。範囲選択・ライトの拍を選んだ配置に使う）
 - drag_box: 左ドラッグでの範囲選択 / wheel: ホイール1刻み / pie_pick: パイメニュー（押したまま向けて離す）
 - drag_handle: ギズモのつまみを画面上の向きにドラッグ（_dbgApp.gizmoScreen の座標）
+- render_3d・pixel・pixel_near: 3Dビューを実際に描かせて、画面の1画素の色を読む（3Dの見た目の確かめ）
 - to_light_mode / light_lane / place_light / light_at: LIGHTING の切替・レーン上の画面座標・配置・検索
 """
 import math
@@ -176,6 +177,33 @@ def wheel(ed, x, y, dy, **mods):
 def frames(ed, n=2):
     """描画のフレームを n 回待つ"""
     ed.js("new Promise(r=>{let k=%d;const f=()=>(--k>0?requestAnimationFrame(f):r(0));requestAnimationFrame(f);})" % n)
+
+
+def render_3d(ed):
+    """3Dビューを実際に描かせる（テストは既定で描画を省いている＝nlmtest.LIGHT_RENDER_JS。画素を読むテストで、開いた後に1回呼ぶ）"""
+    from nlmtest import RENDER_3D_JS
+    ed.js(RENDER_3D_JS)
+    frames(ed, 3)
+
+
+def pixel(ed, x, y):
+    """画面の (x,y) の色 (R,G,B)。3Dビューは先に render_3d を呼ぶ（スクリーンショットの1画素をページ内で読む）"""
+    r = ed.call("Page.captureScreenshot", format="png", clip=dict(x=round(x), y=round(y), width=1, height=1, scale=1))
+    return tuple(ed.js("""(async()=>{const b=await createImageBitmap(await (await fetch('data:image/png;base64,%s')).blob());
+      const c=document.createElement('canvas'); c.width=c.height=1; const g=c.getContext('2d'); g.drawImage(b,0,0); return [...g.getImageData(0,0,1,1).data].slice(0,3);})()""" % r["data"]))
+
+
+def pixel_near(ed, x, y, want, tol=40, timeout=4.0):
+    """画面の (x,y) の色が want に近い（各色の差が tol 未満）か。3Dビューは解像度を自動で変えた直後に1回だけ透明になるので、少しの間読み直す。
+    返す値＝(合ったか, 最後に読んだ色)"""
+    import time
+    end = time.time() + timeout
+    while True:
+        got = pixel(ed, x, y)
+        ok = max(abs(a - b) for a, b in zip(got, want)) < tol
+        if ok or time.time() > end:
+            return ok, got
+        ed.wait(0.1)
 
 
 def drag_handle(ed, axis, sign, dist_px=None, to=None, steps=10):

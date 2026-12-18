@@ -1,7 +1,6 @@
 {
- "bsnm_lang": "ja",
  "bsnm_uiscale": "1",
- "bsnm_vol": "{\"m\":50,\"mu\":50,\"n\":50,\"mt\":50}",
+ "bsnm_vol": "{\"m\":100,\"mu\":100,\"n\":100,\"mt\":100}",
  "bsnm_pv4": "{\"str\":100,\"rad\":100,\"thr\":100,\"amb\":100,\"ems\":100,\"refl\":100}",
  "bsnm_chroma": "0",
  "bsnm_libsz": "5",

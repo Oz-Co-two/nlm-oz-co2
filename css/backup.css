@@ -1,0 +1,53 @@
+/* プロジェクトの控え（js/project/backup.js）と、置き場所の注意（js/project/save-place.js）の画面・環境設定の行（2026-12-17）。枠・ボタンは #dirtyDlg（css/base.css）の様式 */
+#dirtyDlg.bakDlg{width:820px;max-width:calc(100vw - 40px);box-sizing:border-box;}
+#dirtyDlg .bkTitle{font-size:16px;font-weight:800;margin-bottom:6px;}
+#dirtyDlg .bkLead{color:#c4c4cc;font-size:12px;line-height:1.6;margin-bottom:10px;}
+#dirtyDlg .bkEmpty{padding:28px 12px;text-align:center;color:#b8b8c0;border:1px dashed #44444c;border-radius:8px;margin-bottom:14px;line-height:1.6;}
+#dirtyDlg .bkEmpty.bad{color:#ff9aa5;}
+#dirtyDlg .bkBody{display:flex;gap:10px;height:min(380px,calc(100vh - 260px));min-height:120px;margin-bottom:14px;}
+#dirtyDlg .bkProjs{flex:0 0 232px;overflow-y:auto;border:1px solid #3a3a42;border-radius:6px;padding:4px;}
+#dirtyDlg .bkProj{display:block;width:100%;text-align:left;background:none;border:none;border-radius:5px;padding:6px 8px;margin-bottom:2px;}
+#dirtyDlg .bkProj:hover{background:#34343c;}
+#dirtyDlg .bkProj.on{background:#4a3a86;}
+#dirtyDlg .bkProj span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#dirtyDlg .bkProj .bkName{font-weight:700;font-size:12.5px;line-height:1.5;}
+#dirtyDlg .bkProj .bkSub{color:#a9adb8;font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums;}
+#dirtyDlg .bkProj.on .bkSub{color:#d8d0f5;}
+#dirtyDlg .bkList{flex:1;min-width:0;overflow-y:auto;border:1px solid #3a3a42;border-radius:6px;}
+#dirtyDlg .bkList table{width:100%;border-collapse:collapse;font-size:12.5px;}
+#dirtyDlg .bkList th{position:sticky;top:0;background:#2e2e35;color:#a9adb8;font-weight:700;text-align:left;padding:5px 8px;white-space:nowrap;font-size:11.5px;}
+/* 日時・種類・大きさは中身の幅（言語で長さが違う＝幅を決めると、英語の AM/PM が切れて朝と夜が見分けられなかった）。残りが曲名で、長ければ … */
+#dirtyDlg .bkList th:nth-child(3){width:100%;}
+#dirtyDlg .bkList td:nth-child(3){max-width:0;}
+#dirtyDlg .bkList :is(th,td):nth-child(-n+2){padding-right:18px;}
+#dirtyDlg .bkList td{padding:5px 8px;border-top:1px solid #34343b;color:#d6d6de;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;}
+#dirtyDlg .bkList .num{text-align:right;}
+#dirtyDlg .bkList tr[data-id]{cursor:pointer;}
+#dirtyDlg .bkList tr[data-id]:hover td{background:#30303a;}
+#dirtyDlg .bkList tr.on td{background:#4a3a86;color:#fff;}
+#dirtyDlg .bkKind.k-auto{color:#9fb4d8;}
+#dirtyDlg .bkKind.k-before{color:#d8c49f;}
+#dirtyDlg .ddBtns .bkDir{margin-right:auto;}
+#dirtyDlg .ddBtns button:disabled{opacity:.45;cursor:default;}
+/* 落ちた後の「バックアップから戻しますか」・置き場所の注意 */
+#dirtyDlg.bakRec,#dirtyDlg.placeDlg{max-width:520px;}
+#dirtyDlg.bakRec .bkAsk,#dirtyDlg.placeDlg .plHead{font-size:14.5px;font-weight:700;margin-bottom:10px;}
+#dirtyDlg .bkInfo{border:1px solid #3a3a42;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.8;}
+#dirtyDlg .bkInfo div{display:flex;gap:12px;}
+#dirtyDlg .bkInfo span{flex:0 0 92px;color:#a9adb8;}
+#dirtyDlg .bkInfo b{min-width:0;overflow-wrap:anywhere;}
+#dirtyDlg .bkNote,#dirtyDlg .plNote{color:#b8b8c0;font-size:12px;line-height:1.6;margin-bottom:8px;overflow-wrap:anywhere;}
+#dirtyDlg.bakRec .ddBtns{margin-top:14px;}
+#dirtyDlg.placeDlg .ddMsg{overflow-wrap:anywhere;}
+#dirtyDlg.placeDlg .plBody{margin-bottom:10px;}
+#dirtyDlg.placeDlg .ddBtns{margin-top:12px;}
+/* 環境設定の「プロジェクトの控え」の行 */
+#settingsBox .setBak{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:5px;}
+#settingsBox .setBak>.t:first-child{min-width:5.2em;}
+#settingsBox .setBak select{width:auto;}
+#settingsBox .setBak [hidden]{display:none;}
+#settingsBox .setBak #bakAutoNote{color:#f3d77a;}
+#settingsBox .setBak button{padding:4px 12px;font-size:12px;}
+#settingsBox .setBak .setState{margin-top:0;}
+#dirtyDlg .bkNote.bkSave{color:#dde1e8;border-left:3px solid #4c9a70;padding-left:8px;}   /* 戻した後の保存先（元のファイルへ上書き） */
+#dirtyDlg .bkNote.bkSave.pick{border-left-color:#7a7f8c;}   /* 保存する時に場所を選ぶ */
