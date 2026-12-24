@@ -107,9 +107,9 @@
 
   .mlNext:hover,.mlNext:hover svg{color:#e8e8e8;}
 
-  /* 左上の窓（MEDIA・PREVIEW・REPLAY の3つ・2026-11-22）: ［TAB］の後に3つを同じ順に並べ、今の物だけ大きい字で紫の枠（オンエアの印のように）。
-     ほかの2つは小さい灰色の字で、押すとその画面へ直接移る（editor-app.js の setPvModeLabel） */
-  .modeLabel .mlTab{margin-left:2px;}
+  /* 画面を並べた見出し（左上の窓＝MEDIA・PREVIEW・REPLAY・2026-11-22／下の列＝NLE・打点・INFO・2026-12-13）: ［TAB］の後に画面を同じ順に並べ、
+     今の物だけ大きい字で紫の枠（オンエアの印のように）。ほかは小さい灰色の字で、押すとその画面へ直接移る（editor-app.js の setModeSetLabel） */
+  .mlNext.mlTab{margin-left:2px;}
   .mlSet{display:flex;align-items:center;gap:5px;}
   .mlCur{padding:0 8px;line-height:30px;border:1.5px solid var(--accent);border-radius:7px;background:rgba(129,96,227,.18);
     box-shadow:0 0 8px rgba(129,96,227,.45);}
@@ -121,7 +121,8 @@
   .tbi.snapNum{width:auto;padding:0 7px;gap:6px;font-size:12.5px;font-weight:600;}
   .tbi.tbAuto{width:auto;padding:0 9px;font-size:12px;font-weight:600;white-space:nowrap;}   /* LIGHTINGの「自動ライト」（文字のボタン） */
 
-  #tbSnapLabel{min-width:38px;text-align:center;display:inline-block;}
+  #tbSnapLabel{min-width:38px;text-align:center;display:inline-block;white-space:nowrap;}
+  #tbSnapLabel[data-w]::after{content:attr(data-w);display:block;height:0;overflow:hidden;visibility:hidden;}   /* 打点のデータがある間は「打点・1/16」の幅（editor-app.js の syncSnapUI） */
 
    /* flex:0=伸びずにコンテンツ幅（幅を短く・ヘルバ様指示） */
   .bfField{display:flex;align-items:center;flex:0 0 auto;box-sizing:border-box;background:#2b2b2b;border:1px solid #1d1d1d;border-radius:8px;padding:0 3px;

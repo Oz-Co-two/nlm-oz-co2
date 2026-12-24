@@ -8,6 +8,45 @@ For basic usage, see the [tutorial](docs/tutorial.en.md), the [advanced tutorial
 <!-- Format: one "## v1.2.3-oz" heading per version. Top-level bold items ("- **...**") are the headlines shown in the in-app
 update notice (tools/make_release.py puts them into update.json). Keep the same versions and the same number of headlines as CHANGELOG.md. -->
 
+## v3.0.0-oz
+
+- **If you are updating: the wheel over the NLE and the lane heights and counts have changed**
+  - **Wheel over the NLE**: the wider the view, the farther one notch moves (it stops on beat lines). Hold Shift to move one snap at a time.
+    To go back to the old behavior, choose "Same as the snap" for "Wheel step in the NLE" in Preferences. The wheel over the 3D view moves the same amount as before.
+  - **Lane height**: lanes now always have the same height (it used to change with the size of the pane and the number of lanes). Change it with the slider at the top left of the NLE. Projects with many lanes scroll vertically inside the NLE.
+  - **Lanes in a new project**: new projects start with 2 note lanes and 1 light lane (they used to have 1 and 3). The lanes in your saved projects do not change.
+  - **Tab key**: over the NLE, it now switches NLE → ONSETS → INFO in turn. Click a name in the heading to go straight to that view.
+- **You can now place notes while jumping from onset to onset, where the sounds start (ONSETS)**
+  NLM splits the song into four parts (vocals, drums, bass and other) and picks up the onsets, which are candidate timings for notes. You decide where each note goes and in what direction.
+  - Click **ONSETS** in the NLE heading and choose the parts and amounts for each section of the song. At first, each section has one part on: vocals where there is singing, otherwise drums, and so on.
+  - Choose "Onsets" as the snap, and the wheel over the 3D view and ← / → jump to the used onsets. Notes on triplet positions stay exactly there.
+  - The T key switches between "Onsets" and the number snap. Shift + wheel leaves the onsets and moves by the number snap.
+  - [♪ Hear onsets] plays a click at each onset along with the song. With 🎧 you can listen to just the vocals, just the drums, and so on.
+  - Only people who want this install the component that splits songs (after installing: about 1 GB for the CPU version, about 5 GB for the GPU version). Everything else works as before without it.
+    If you use Auto Note Plotter (v2.1.0 or later), both apps can share the same component.
+  - Splitting the song and picking up the onsets both happen on your PC. The song is never sent over the internet.
+  - See the [advanced tutorial](docs/tutorial-advanced.en.md#placing-notes-on-the-onsets-onsets) for how to use it.
+- **You can now play the song slowly (playback speed)**
+  Use the slider in the playback bar at the bottom to set 25–100%. The pitch does not change. The note sounds, the metronome and PREVIEW slow down with it. The exported song is not affected.
+- **You can now trim silence, or a stretch without notes, from the end of the song**
+  [✂ Trim song end] at the left of the spectrogram cuts where the sound gets quiet, after the last note, or at a point you choose. You can add a fade-out and listen before you decide.
+  - Your original audio file is not changed; only the exported song.egg gets shorter. Ctrl + Z undoes it.
+- **Scrolling the 3D view is now smooth**
+  When you move in time with the wheel or ← / →, the 3D view slides for a moment, so you can tell whether you went forward or back. The place where notes go switches right away. You can turn it off with "Smooth scrolling" in Preferences.
+- **Clips made from the analysis and auto lighting now use empty lanes first**
+  They used to add a new lane at the top every time. Now they go into empty lanes, and lanes are added only when there are not enough.
+- **The on-screen shortcut lists now match what the keys and mouse really do**
+  Some controls were missing from the lists or hard to understand.
+  - Added: box select (drag with Shift in Place mode), the wheel and Shift over the NLE, and zoom in INFO.
+  - "Cut" (the C key) in the NLE list is now "Split the selected clips". It had the same name as Ctrl + X.
+  - The ChroMapper mode lists now include moving by 4 beats (Ctrl + Shift + ← / →) and the arc winding direction (Alt + Shift + wheel).
+- **Other fixes**
+  - With "Flip after placing", switching to a hand that had no notes yet carried over the other hand's direction. It now starts from down.
+  - Changing between red and blue in the color window on the toolbar now also switches to that hand's next direction.
+  - After you touched the size slider in MEDIA, keys such as Space did nothing until you clicked somewhere else.
+  - In the NLE, the L / S / M buttons and the color squares of clips on lanes scrolled out of view could be clicked over the neighboring lanes.
+  - Opening a shortcut list after moving it near the right edge of the screen could wrap its rows and make it taller.
+
 ## v2.3.0-oz
 
 - **If you are updating: some defaults and behaviors have changed (volume, flip after placing, clicking notes, and more)**

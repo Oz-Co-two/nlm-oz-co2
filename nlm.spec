@@ -25,7 +25,10 @@ datas = [
     ('bsor.py', '.'),            # BeatLeader のリプレイ（.bsor）を読む。replays.py が import する
     ('langpack.py', '.'),        # 言語パック（訳の重ね方・言語の決め方・パックの守り）。serve.py・app.py が import する
     ('project_backup.py', '.'),  # プロジェクトの控え（backup/・片付け・落ちた回の印）。serve.py が import する
-    ('song_analysis/*.py', 'song_analysis'),   # 曲の解析（テンポ・構成）。serve.py が import する（librosa 等は解析を始めた時）
+    ('song_analysis/*.py', 'song_analysis'),   # 曲の解析（テンポ・構成・打点）。serve.py が import する（librosa 等は解析を始めた時）
+    # 打点の分ける部品の入れ口（MIT・THIRD_PARTY_NOTICES.txt の第4部）。sep_install.py は sep_pack.py が import する。separate.py は
+    # 利用者が入れたパックの Python が別のプロセスでファイルとして動かす＝_internal/separator/separate.py に要る（PyTorch 等は同梱しない）
+    ('separator/*.py', 'separator'),
     ('js', 'js'),
     ('css', 'css'),
     ('fonts', 'fonts'),
@@ -46,11 +49,13 @@ datas = [
 # pywebview の Windows(WebView2) バックエンドと pythonnet を確実に取り込む
 hiddenimports = ['serve', 'rating_plugin', 'automodder_plugin', 'app_update', 'media_library', 'map_hash', 'native_paths', 'song_details', 'beatsaver_api',
                  'replays', 'bsor', 'langpack', 'project_backup',
-                 'song_analysis', 'song_analysis.service', 'song_analysis.tempo', 'song_analysis.structure']
+                 'song_analysis', 'song_analysis.service', 'song_analysis.tempo', 'song_analysis.structure',
+                 'song_analysis.onsets', 'song_analysis.onset_snap', 'song_analysis.stems', 'song_analysis.stem_wave', 'song_analysis.sep_pack',
+                 'separator', 'separator.sep_install']
 # 曲の解析が使う librosa・numpy・scipy・scikit-learn・numba・llvmlite・soundfile・soxr は、song_analysis から見つかり、
 # pyinstaller-hooks-contrib のフック（librosa は lazy_loader が読む .pyi も・numba・llvmlite・sklearn・soundfile）で取り込まれる。
 # 関数の中で import している物（librosa・threadpoolctl）も PyInstaller は見つける。念のため名前でも足す
-hiddenimports += ['librosa', 'threadpoolctl', 'soxr', 'soundfile', 'sklearn.cluster']
+hiddenimports += ['librosa', 'threadpoolctl', 'soxr', 'soundfile', 'sklearn.cluster', 'scipy.signal']   # scipy.signal＝打点（order_filter・resample_poly）
 # 曲の解析の部品のライセンス文（各部品の dist-info の LICENSE・licenses/）を exe に入れる（THIRD_PARTY_NOTICES.txt の 9.）
 for _pkg in ('librosa', 'numpy', 'scipy', 'scikit-learn', 'numba', 'llvmlite', 'soundfile', 'soxr', 'joblib', 'threadpoolctl',
              'lazy_loader', 'pooch', 'requests', 'certifi', 'urllib3', 'idna', 'charset-normalizer', 'platformdirs', 'decorator',

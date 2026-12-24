@@ -8,7 +8,7 @@
 import json
 
 from e2e_helpers import wait_until, counts, switch_diff, RICH
-from nle_helpers import (open_nle, clips, total, menu, clip_xy, nle, nle_mouse, scr, lane_y, undo, take_errors,
+from nle_helpers import (fit_lanes, open_nle, clips, total, menu, clip_xy, nle, nle_mouse, scr, lane_y, undo, take_errors,
                          lib_items, lib_item_xy, drag_media, asset_dir, clear_assets, delete_asset)
 
 _FAKE_LIB_JS = r"""(async()=>{
@@ -206,6 +206,7 @@ def test_drop_when_lanes_full(t):
     ed = t.ed
     clear_assets(ed)
     ed = open_nle(t, "rich")
+    fit_lanes(ed)
     nc = clips(ed, "n")[0]
     menu(ed, *clip_xy(ed, nc), "アセットへ保存")
     wait_until(ed, "document.querySelectorAll('#libGrid .libItem').length===1", label="アセットへ保存")

@@ -176,18 +176,22 @@ def test_asset_name_sanitized(t):
     ad = Path(s.data_dir) / "asset"
     outside = Path(s.data_dir)
     before = set(os.listdir(outside))
+    made = []
     for nm in ("..\\..\\evil", "../../evil", "C:\\evil", "..", "a/b/c"):
         st, obj = H.post_json("/__asset/save", {"name": nm, "data": {}})
         t.eq(st, 200, nm)
         got = obj["name"]
         t.ok(("/" not in got) and ("\\" not in got) and ":" not in got, f"名前に区切り: {got}")
         t.ok((ad / got).is_file(), f"asset/内に作られる: {nm} -> {got}")
+        made.append(ad / got)
     t.eq(set(os.listdir(outside)) - before, set(), "データフォルダ直下に何も増えていない")
     victim = Path(s.data_dir) / "victim.txt"
     victim.write_text("x")
     H.post_json("/__asset/delete", {"name": "..\\victim.txt"})
     H.post_json("/__asset/delete", {"name": "../victim.txt"})
     t.ok(victim.exists(), "asset/の外のファイルは消せない")
+    for p in made:   # 同じサーバーを使うほかのテスト（一覧）の数に入らないように片付ける
+        p.unlink()
 
 
 def test_asset_long_name_and_parallel(t):

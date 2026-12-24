@@ -31,7 +31,6 @@ export class NlePanel {
     'laneLabel',
     'laneMaxScroll',
     'laneOverlaps',
-    'laneRemove',
     'laneShiftAll',
     'laneTex',
     'laneTopOf',
@@ -74,7 +73,6 @@ export class NlePanel {
   laneLabel(...args) { return this.rt.laneLabel(...args); }
   laneMaxScroll(...args) { return this.rt.laneMaxScroll(...args); }
   laneOverlaps(...args) { return this.rt.laneOverlaps(...args); }
-  laneRemove(...args) { return this.rt.laneRemove(...args); }
   laneShiftAll(...args) { return this.rt.laneShiftAll(...args); }
   laneTex(...args) { return this.rt.laneTex(...args); }
   laneTopOf(...args) { return this.rt.laneTopOf(...args); }

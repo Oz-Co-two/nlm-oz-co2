@@ -65,6 +65,12 @@
 
   .laneSb.laneSbL .sbTh{left:1px;right:1px;border-radius:3px;}
 
+  /* レーンの高さのスライダー（2026-12-21・見た目は MEDIA の大きさのスライダー #libSizeGrp に合わせる）: 溝の上の端の空き（拍の数字・テンポパート・マーカーの帯の左）の下寄り。
+     左右は溝の部品と同じ 13〜122px（editor-app.js の EO_GUT）。top（＝一番上のレーンの上の端）は syncLaneSb が入れ、箱はその上に載る。溝と同じくUI文字サイズ（zoom）は掛けない */
+  #laneHGrp{position:absolute;left:13px;width:109px;transform:translateY(-100%);z-index:8;box-sizing:border-box;padding-bottom:3px;display:flex;align-items:center;gap:4px;}
+  #laneHIco{flex:0 0 auto;color:#8a8a92;}
+  #laneHSl{flex:1;min-width:0;margin:0;accent-color:#56ffc1;}
+
    /* 1/16でも幅が変わらない4文字分 */
   /* 難易度バー: 5ボタン均等・ON=難易度色（Easy緑→Expert+赤）。▾=難易度間のデータ操作メニュー */
   #diffTools{position:absolute;top:10px;left:242px;right:8px;z-index:9;display:flex;justify-content:flex-end;gap:6px;align-items:stretch;height:24px;container-type:inline-size;pointer-events:none;}

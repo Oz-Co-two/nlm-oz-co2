@@ -25,6 +25,7 @@ import { installSaveSystem } from '../project/save-system.js';
 import { installExportSystem } from '../project/export-system.js';
 import { installHistorySystem } from '../core/history.js';
 import { installEditorScene } from '../three/editor-scene.js';
+import { createSlide, SLIDE_MAX } from '../three/view-slide.js';         // 時間を動かした時に 3D の絵を短く滑らせる計算（2026-12-21）
 import { installAudioEngine } from '../audio/audio-engine.js';
 import { installPv4Bridge } from '../preview/pv4-bridge.js';
 import { installPaneModes } from '../modes/pane-modes.js';
@@ -54,11 +55,19 @@ import { installLibLayout, cssZoom } from '../media/lib-layout.js';   // MEDIA�
 import { assetStat, installAssetThumbs } from '../media/asset-view.js';   // MEDIAのアセットの数え方と小さな絵（2026-12-17）
 import { installLibOnline } from '../media/lib-online.js';   // MEDIAの全曲データ・🔍（BeatSaver）・★のまとめての計算・環境設定の MEDIA タブ
 import { linkDialog, linkBand, hideLinkBand } from '../nle/clip-link.js';   // リンクしたクリップの確認の画面と帯（2026-10-19）
+import { speedOf, createMix, createAttacks, createSlowSong } from '../audio/play-speed.js';   // 再生速度（遅くした曲を、音の高さを変えずに作って予約する・2026-12-21）
 import { installVolumePanel } from '../audio/volume-panel.js';          // 個別の音量（右のフェーダーの上のボタンのポップアップ・環境設定の「音量設定」の行・2026-12-17）
-import { beatNumStep, beatLineStep, edgeScrollRate } from '../nle/timeline-scale.js';   // 拍の数字・縦の線の間引き・端で窓を送る速さ（2026-12-17）
+import { beatNumStep, beatLineStep, edgeScrollRate, wheelBeats, wheelTo, wheelAmount, wheelNotch } from '../nle/timeline-scale.js';   // 拍の数字・縦の線の間引き・端で窓を送る速さ（2026-12-17）・ホイールの量（2026-12-21）
+import { FADE_MAX, tailLevels, fullSegs, isTrimmed, cutSegs, piecesOf, lastObjectBeat, fadeSpan, fadeGain, fmtSec } from '../audio/song-tail.js';   // 曲の終わりを詰める（計算・2026-12-21）
+import { songTailDialog } from '../audio/song-tail-dialog.js';         // 曲の終わりを詰める（画面）
 import { soundBlocks, nextSoundSec } from '../analysis/lead-in.js';   // 曲の最初の音の位置（音が始まるまでの無音の確保・2026-12-17）
 import { installSongAnalysis } from '../analysis/song-analysis.js';   // 曲の解析（テンポの推定・構成の解析）の画面側。解析は serve.py の /__analysis/*
 import { anaClipsDialog } from '../analysis/ana-clips.js';            // 解析からクリップを作る確認の画面（作るのは anaMakeClips）
+import { installOnsetPane } from '../onsets/onset-pane.js';            // 打点モード（「打点で置く補助」・2026-12-13）。計算・保存の形は onset-data.js
+import { navStep as onsetNavStep, navSnap as onsetNavSnap, gridStep as onsetGridStep, lowerBound as onsetLB } from '../onsets/onset-data.js';   // 分割「打点」の飛ぶ先・置く拍（使う打点・打点を使わない区間は数字の分割）
+import { createOnsetClick } from '../onsets/onset-click.js';         // 打点の試聴（使う打点の位置のクリックを AudioContext の時刻で予約して鳴らす）
+import { installStemPlay } from '../onsets/stem-play.js';            // パートの音を聞く（打点モードの溝の 🎧＝ソロ。本編の再生の源を分けた音に差し替える）
+import { installStemWave } from '../onsets/stem-wave.js';            // 分けた音の波形（打点モードのラインの後ろに描く）
 import { installReviewPanel } from '../review/review-panel.js';        // 審査の指摘（「拍 - 文」の .txt・Discord の本文）の一覧・読み込み・書き出し（2026-10-27）
 import { pickTargets as rvPickTargets, srcTpOk } from '../review/review-data.js';   // 指摘の拍に当たる物を探す・元の譜面のテンポ（C3）の形の確かめ
 import { installReplayPane } from '../replay/replay-pane.js';           // 左上の窓の REPLAY（遊んだリプレイを BL のリプレイアプリで見る・再生位置の同期・2026-11-22）
@@ -297,8 +306,8 @@ function hkStr(id){ try{
   if(id==='@zoom') return opMode==='cm'?t('hk.zoomCm','右ボタンを押しながらホイール'):t('hk.zoom','Ctrl+ホイール');
   if(id==='@diff') return opMode==='cm'?t('hk.diffCm','1～5キー（3Dの上では Ctrl+1～5）'):t('hk.diff','1～5キー');
   return comboStr(effBind(id)).replace(/ \+ /g,'+'); }catch(_){ return ''; } }
-/** data-hk="操作の id" の付いた要素: 文の {key} を今のキーにする（言語・割り当て・モードを変えた時に当て直す） */
-function syncKeyHints(){ document.querySelectorAll('[data-hk]').forEach(el=>{ const f=s=>s.split('{key}').join(hkStr(el.dataset.hk));
+/** data-hk="操作の id" の付いた要素: 文の {key} を今のキーにする（言語・割り当て・モードを変えた時に当て直す）。id を空白で並べると 2 つ目は {key2} */
+function syncKeyHints(){ document.querySelectorAll('[data-hk]').forEach(el=>{ const f=s=>el.dataset.hk.split(' ').reduce((r,id,i)=>r.split(i?`{key${i+1}}`:'{key}').join(hkStr(id)),s);
   if(el.dataset.i18n&&HK_DEF[el.dataset.i18n]) el.textContent=f(t(el.dataset.i18n,HK_DEF[el.dataset.i18n]));
   if(el.dataset.i18nT&&HK_DEF[el.dataset.i18nT]) el.title=f(t(el.dataset.i18nT,HK_DEF[el.dataset.i18nT])); }); }
 const HK_DEF={};   // data-hk の付いた要素の、{key} の入った既定の文（editor.html・buildToolbar の文。訳が無い時に使う）
@@ -328,6 +337,9 @@ async function loadLang(pre){ const my=++_langSeq;
   try{ if(replayPane) replayPane.relabel(); }catch(_){}   // REPLAY の一覧・知らせ
   try{ if(langPack) langPack.relabel(); }catch(_){}   // 言語パックの窓（開いていれば）
   try{ opDialogs.syncPrefs(); }catch(_){}   // 環境設定の「今の割り当て: …」
+  try{ syncLaneHSl(); }catch(_){}   // NLE のレーンの高さのスライダーの説明（今の値つき・起動の途中で呼ばれた時はまだ無い）
+  try{ syncSpeedUI(); }catch(_){}   // 再生速度のスライダーの説明（同じ）
+  try{ syncSnapUI(); }catch(_){}   // ツールバーの分割「打点・1/4」と、一覧の裏の数字の行の説明（同じ）
 }
 // ---- ペインモード（Tabで切替。マウスの乗っているペインが対象） ----
 let curTab='tabFolder', pvMode='media', nodeMode='edit', nodeColMode='nle', hoverPane='main';   // 起動時はMEDIAを先に表示（ヘルバ様指示）
@@ -336,25 +348,30 @@ async function setModeLabel(id,icon,txt,nextTxt){ const el=document.getElementBy
   el.innerHTML=(await tbIcon(icon))+`<span class="mlMain">${txt.toUpperCase()}</span>`
     +`<span class="mlNext" title="${tip}">${await tbIcon('cycle_tab')}<span>${nextTxt.toUpperCase()}</span></span>`;
 }
-/** 左上の窓の見出し（2026-11-22 利用者「Tab で3つ切り替わることが分からない・3つ並べて今の所に枠を」）:
- * 今の画面のアイコン → ［TAB］（押すと次へ＝.mlNext） → MEDIA・PREVIEW・REPLAY をいつも同じ順に並べ、今の物（.mlMain）だけ大きい字で紫の枠に入れる。
- * ほかの2つ（.mlItem）は小さい灰色の字で、押すとその画面へ直接移る。幅は MEDIA・REPLAY の見出しの部品が測って横に詰める（lib-layout.js・replay-pane.js） */
-let _pvLabelSeq=0;
-async function setPvModeLabel(m){ const el=document.getElementById('pvModeLabel'); if(!el) return; const my=++_pvLabelSeq;
-  const nm={media:t('mode.media','Media'),preview:t('mode.preview','Preview'),replay:t('mode.replay','Replay')};
-  const go=k=>escHtml(tf('ui.mlNext','クリックで {mode} へ切り替え',{mode:nm[k].toUpperCase()}));
-  let h=(await tbIcon({media:'folder',preview:'eye',replay:'replay'}[m]))+`<span class="mlNext mlTab" title="${go(pvNext(m))}">${await tbIcon('cycle_tab')}</span><span class="mlSet">`;
-  for(const k of PV_MODES){ const s=escHtml(nm[k].toUpperCase());
-    h+=k===m?`<span class="mlMain mlCur" data-mode="${k}">${s}</span>`:`<span class="mlItem" data-mode="${k}" title="${go(k)}">${s}</span>`; }
-  if(my===_pvLabelSeq) el.innerHTML=h+'</span>';   // 続けて切り替えた時に、前の分（アイコンを待っている間）で上書きしない
+/** 画面を並べた見出し（左上の窓＝2026-11-22 利用者「Tab で3つ切り替わることが分からない・3つ並べて今の所に枠を」、
+ * 下の列＝2026-12-13 利用者「打点と NLE とかを切り替えるやつが分かりにくい。メディアのプレビュー、リプレイみたいに3つ並べて」）:
+ * 今の画面のアイコン → ［TAB］（押すと次へ＝.mlNext） → 画面の名前をいつも同じ順に並べ、今の物（.mlMain）だけ大きい字で紫の枠に入れる。
+ * ほかの物（.mlItem）は小さい灰色の字で、押すとその画面へ直接移る。modes＝並べる画面・names＝画面の名前（訳）・icon＝今の画面のアイコン・next＝［TAB］の行き先。
+ * 続けて切り替えた時は後の分だけ入れる（アイコンを待っている間に前の分で上書きしない） */
+const _mlSeq={};
+async function setModeSetLabel(id,modes,cur,names,icon,next){ const el=document.getElementById(id); if(!el) return; const my=_mlSeq[id]=(_mlSeq[id]||0)+1;
+  const go=k=>escHtml(tf('ui.mlNext','クリックで {mode} へ切り替え',{mode:names[k].toUpperCase()}));
+  let h=(await tbIcon(icon))+`<span class="mlNext mlTab" title="${go(next)}">${await tbIcon('cycle_tab')}</span><span class="mlSet">`;
+  for(const k of modes){ const s=escHtml(names[k].toUpperCase());
+    h+=k===cur?`<span class="mlMain mlCur" data-mode="${k}">${s}</span>`:`<span class="mlItem" data-mode="${k}" title="${go(k)}">${s}</span>`; }
+  if(my===_mlSeq[id]) el.innerHTML=h+'</span>';
 }
+/** 左上の窓の見出し（MEDIA・PREVIEW・REPLAY）。幅は MEDIA・REPLAY の見出しの部品が測って横に詰める（lib-layout.js・replay-pane.js） */
+function setPvModeLabel(m){
+  return setModeSetLabel('pvModeLabel',PV_MODES,m,{media:t('mode.media','Media'),preview:t('mode.preview','Preview'),replay:t('mode.replay','Replay')},
+    {media:'folder',preview:'eye',replay:'replay'}[m],pvNext(m)); }
 // 「[TAB] 次の画面名」はクリックでも切り替える（Tabキーと同じ＝浮いているメニューを閉じてから切り替え・2026-10-12）。
-// ラベル全体はクリックを下の3D/NLEへ通す（pointer-events:none）が、.mlNext（と左上の窓の .mlItem）だけは受ける。下の配置・範囲選択などを始めないよう伝播を止める
+// ラベル全体はクリックを下の3D/NLEへ通す（pointer-events:none）が、.mlNext（と並べた見出しの .mlItem）だけは受ける。下の配置・範囲選択などを始めないよう伝播を止める
 { const onNext=(id,fn)=>{ const el=document.getElementById(id); if(!el) return;
     el.addEventListener('pointerdown',e=>{ if(e.target.closest('.mlNext,.mlItem')) e.stopPropagation(); });
     el.addEventListener('click',e=>{ const it=e.target.closest('.mlNext,.mlItem'); if(!it) return; e.stopPropagation(); closeFloatUI(); fn(it); }); };
   onNext('pvModeLabel',it=>setPvMode(it.dataset.mode||pvNext(pvMode)));
-  onNext('nodeColModeLabel',()=>setNodeColMode(nodeColMode==='nle'?'info':'nle'));
+  onNext('nodeColModeLabel',it=>setNodeColMode(it.dataset.mode||nodeColNext(nodeColMode)));
   onNext('mainModeLabel',()=>setLightMode(!lightMode)); }
 // 左上の窓: MEDIA → PREVIEW → REPLAY → MEDIA（Tab・見出しの「[TAB] 次」のクリック。REPLAY は 2026-11-22・js/replay/replay-pane.js）。
 // REPLAY の間は PREVIEW の3D（pv4）を描かない（毎フレームの描画は curTab==='bodyPv' の時だけ）。REPLAY から離れるとリプレイを止めて外す
@@ -372,21 +389,43 @@ function setPvMode(m){ if(!PV_MODES.includes(m)) m='media';
 function setNodeMode(m){ nodeMode='edit';   // INFOモードは廃止（ノード側で編集）
   document.getElementById('infoPanel').style.display='none';
 }
-// ノード列: NLE（レイヤー/Musicタイムライン＋ボリューム）⇄ INFO（曲情報バー）をTab/クリックで切替
-function setNodeColMode(m){ nodeColMode=m; const info=(m==='info'), gid=id=>document.getElementById(id);
+// ノード列: NLE（レイヤー/Musicタイムライン＋ボリューム）→ 打点 → INFO（曲情報バー）をTab/クリックで切替。
+// 打点モード（2026-12-13・js/onsets/onset-pane.js）はいつも回る（利用者の決定・2026-12-13。前は「打点の解析を使う」がオンか打点のデータがある時だけだった）。
+// 打点の画面が作れなかった時（onsetPane が無い）だけ NLE ⇄ INFO
+function onsetModeAvail(){ return !!onsetPane; }
+function nodeColNext(m){ return m==='nle'?(onsetModeAvail()?'onset':'info'):m==='onset'?'info':'nle'; }
+/** 打点モードか（後の段階＝ホイールで使う打点へ飛ぶ・置く拍を打点のままにする、が使う） */
+function onsetModeOn(){ return nodeColMode==='onset'; }
+/** 使う打点（拍の昇順・同じ拍は 1 つ）。後の段階でホイールが飛ぶ先。寄せ直し中・データが無い時は空 */
+function onsetUsedBeats(){ return onsetPane?onsetPane.usedBeats():[]; }
+function setNodeColMode(m){ if(m==='onset'&&!onsetPane) m='nle';
+  nodeColMode=m; const info=(m==='info'), ons=(m==='onset'), gid=id=>document.getElementById(id);
   const ins=gid('inspcol'); if(ins) ins.style.display=info?'block':'none';
-  renderModeKeys();   // 右列のショートカット表示をNLE/INFOの中身へ（ヘッダーは温存しボディだけ差し替え）
-  if(typeof applyShowKeys==='function') applyShowKeys();   // NLE/INFOで表示トグルが別（設定5分割）
-  const np=gid('nodepane'), ov=gid('overview'), sp=gid('specPane'), vm=gid('vmcol');
-  if(np) np.style.display=info?'none':''; if(ov) ov.style.display=info?'none':''; if(sp) sp.style.display=info?'none':''; if(vm) vm.style.display=info?'none':'flex';
+  renderModeKeys();   // 右列のショートカット表示をNLE/打点/INFOの中身へ（ヘッダーは温存しボディだけ差し替え）
+  if(typeof applyShowKeys==='function') applyShowKeys();   // NLE/INFOで表示トグルが別（設定5分割・打点は NLE と同じ）
+  const np=gid('nodepane'), ov=gid('overview'), sp=gid('specPane'), vm=gid('vmcol'), op=gid('onsetPane');
+  if(np) np.style.display=(info||ons)?'none':''; if(ov) ov.style.display=info?'none':''; if(sp) sp.style.display=info?'none':''; if(vm) vm.style.display=info?'none':'flex';
+  if(op) op.classList.toggle('on',ons);
+  if(onsetPane) onsetPane.shown(ons);
   { const dt=gid('diffTools'); if(dt) dt.style.display=info?'none':'flex'; }   // 難易度バーはNLE専用（INFOでは隠す）
   { const mb=gid('musicBar'); if(mb) mb.style.display=info?'none':'flex'; }   // BPM/メトロ/プレビュー秒の帯もNLE専用
   if(info&&typeof layoutInfoNodes==='function'){ layoutInfoNodes(); if(typeof infoAutoCenter==='function') infoAutoCenter(); }   // センタリングは他パネルを隠してinspcolが最終サイズになった後（先に呼ぶと縮んだ矩形で計算され上に寄る）
   updateNodeColLabel();
   if(!info) resize();
 }
-function updateNodeColLabel(){ const info=(nodeColMode==='info');   // 他モードラベルと同一様式（アイコン＋TABピル）。言語切替でも作り直す（ツールチップの訳）
-  setModeLabel('nodeColModeLabel', info?'info':'nle', info?'INFO':'NLE', info?'NLE':'INFO'); }
+/** 下の列の見出しに並べる画面（Tab の回り方 nodeColNext と同じ並び。いつも NLE・打点・INFO の 3 つ） */
+function nodeColModes(){ return onsetModeAvail()?['nle','onset','info']:['nle','info']; }
+function updateNodeColLabel(){   // 左上の窓と同じ形（画面を並べて今の物に枠・押すとその画面へ）。言語切替でも作り直す（名前・ツールチップの訳）
+  setModeSetLabel('nodeColModeLabel',nodeColModes(),nodeColMode,{nle:'NLE',onset:t('mode.onset','Onset'),info:'INFO'},nodeColMode,nodeColNext(nodeColMode)); }
+// 右寄せの難易度の帯（#diffTools）は見出しの右端から 12px 空ける。見出しの幅は言語・並べる画面の数で変わる（英語の ONSETS は日本語より約 45px 広い）＝
+// 見出しの大きさが変わるたびに測り、CSS の既定（left: 242px＝右端の 8px と合わせて 100% − 250px）より広く要る時だけ、帯の左端を右へずらす。
+// 帯は左端から右端までの箱（中身は右寄せ）で、幅が足りない時に縮める・隠す物は箱の幅で決める（css/nle.css の @container）＝max-width で縮めると箱の幅が合わない。
+// 下の列には UI文字サイズの zoom が掛からない（画面の px のまま）
+{ const lab=document.getElementById('nodeColModeLabel'), dt=document.getElementById('diffTools'), col=document.getElementById('nodecol'); let last=0;
+  const fit=()=>{ const lr=lab.getBoundingClientRect(), cr=col.getBoundingClientRect(); if(!lr.width) return;
+    const need=Math.max(250,Math.ceil(lr.right-cr.left)+20); if(need===last) return; last=need;
+    dt.style.left=need===250?'':`${need-8}px`; };
+  if(lab&&dt&&col&&typeof ResizeObserver==='function') new ResizeObserver(fit).observe(lab); }
 // 早見表（画面に浮かぶショートカット一覧）の行: [説明, 操作] / ['---']=区切り線。説明は sk:、操作は skk: で訳す（操作は {…} を含んだままの文字列が訳のキー）。
 // 操作の {id} は ACTIONS の今のキー＝ショートカット編集で変えると早見表も変わる（keyText）。再割当できないキーとマウス操作はそのまま書く。
 // 説明・操作は関数でもよい（モードで変わる行）。新しいショートカットを足したら、ここにも足す
@@ -394,7 +433,7 @@ const KEYS_COMMON=[
   ['回転','🖱️ 中ドラッグ'],
   ['パン','Shift + 🖱️ 中ドラッグ'],
   ['ズーム','Ctrl + 🖱️ ホイール'],
-  ['範囲選択','🖱️ 左ドラッグ'],
+  ['範囲選択','🖱️ 左ドラッグ（配置モードは ＋ Shift）'],   // 配置モードの素の左ドラッグは、置く操作になる
   ['追加選択','Shift + 🖱️ 左クリック/ドラッグ'],
   ['選択解除','{deselect}'],
   ['キャンセル・解除','Esc'],   // 3D=押すたびに1つずつ（壁の作成→貼り付けの追従→ギズモ→LIGHTING→配置モード）/ NLE=貼り付けの取消・分割モードと選択の解除
@@ -405,12 +444,12 @@ const KEYS_COMMON=[
   ['コピー / 貼り付け / カット','{copy} ／ {paste} ／ {cut}'],
   ['---'],
   ['再生 / 停止','{play}'],
-  ['タイムライン操作','🖱️ ホイール'],
+  ['タイムライン操作 / 打点を外れて','🖱️ ホイール ／ ＋ Shift'],   // ＋Shift＝分割「打点」の間も数字の分割で動く（行は増やせない＝1 行にまとめる）
   ['1コマ進む / 戻る','{frameNext} ／ {framePrev}'],
   ['スタート / 曲末へ','{jumpStart} ／ {jumpEnd}'],
   ['4拍イージング','Ctrl + Shift + ← ／ →'],
   ['---'],
-  ['スナップパイ','{snapPie}'],
+  ['スナップパイ / 打点 ⇔ 数字','{snapPie} ／ {snapToggle}'],
   ['再生ヘッドにジャンプ','{jumpHead}'],
   ['マーカー挿入','{markerAdd}'],   // 区切り線はここまでで打ち止め（3Dビューの高さに収める。Escの行を足した時に、最後の行が下にはみ出した）
   ['前/次のマーカーへ','{markerPrev} ／ {markerNext}'],
@@ -427,10 +466,10 @@ const KEYS_NOTE=[
   ['ドットにする','{noteDot}'],
   ['色の反転','{noteFlip}'],
   ['アーク / チェーン','2個以上 {noteArc} ／ {noteChain}・C（同色連続ペア）'],
-  ['アーク','Alt + 🖱️ ホイール = mu（頭曲率）／ Ctrl + Alt + 🖱️ ホイール = tmu（尾曲率）'],
+  ['選んだアーク','Alt + 🖱️ ホイール = mu（頭曲率）／ Ctrl + Alt + 🖱️ ホイール = tmu（尾曲率）'],
   ['アークの巻き方向','Shift + Alt + 🖱️ ホイール'],
   ['アークの端・チェーンの頭の向き','その上で Alt + 🖱️ ホイール'],
-  ['チェーン','Shift + 🖱️ ホイール = 分割数 ／ Ctrl + Alt + 🖱️ ホイール = squish（詰め）'],
+  ['選んだチェーン','Shift + 🖱️ ホイール = 分割数 ／ Ctrl + Alt + 🖱️ ホイール = squish（詰め）'],
   ['壁のサイズ','{noteWall}'],
   ['貼り付けの確定','Enter'],
   ['直前ノーツ表示 切替','{auxPrev}'],
@@ -448,18 +487,30 @@ const KEYS_LIGHT=[
   ['強さを±1刻みで増減','Ctrl + Alt + 🖱️ ホイール'],
   ['レーザー速度の増減','SPEEDレーンで Alt + 🖱️ ホイール（±1）'],
 ];
-const KEYS_NLE=[   // 右列（NLE）
-  ['時間移動','🖱️ ホイール'],
+const KEYS_NLE=[   // 右列（NLE）。行は増やせない（1366×768 などで欄からはみ出す）
+  ['時間移動 / 分割 1 つずつ','🖱️ ホイール ／ ＋ Shift'],   // 素のホイールの量は見えている広さに合わせる（tlWheel）
   ['ズーム','Ctrl + 🖱️ ホイール'],
   ['表示の移動','🖱️ 中ドラッグ'],
-  ['カット','{nleCut}'],
+  ['選んだクリップを分割（マウスの拍）','{nleCut}'],
   ['分割モード（クリックで分割）','R'],
   ['マージ','{nleMerge}'],
   ['ロック/ソロ/ミュート','{nleLock} / {nleSolo} / {nleMute}'],
   ['単独編集（ノーツのレーン）','{nleEditOnly}'],
   ['リンク / リンクして貼り付け','{nleLink} ／ {nleLinkPaste}'],
 ];
-const KEYS_NODE=[['新規ノード','🖱️ 右クリック'],['全ノードの中央へ','{jumpHead}']];   // 右列（INFO）
+const KEYS_NODE=[['新規ノード','🖱️ 右クリック'],['ズーム / 表示の移動','🖱️ ホイール ／ 中ドラッグ'],['全ノードの中央へ','{jumpHead}']];   // 右列（INFO）
+const KEYS_ONSET=[   // 右列（打点・2026-12-13）。分ける・つなぐは NLE のカット・マージと同じキー
+  ['時間移動','🖱️ ホイール'],
+  ['打点を外れて数字の分割で移動','Shift + 🖱️ ホイール'],
+  ['ズーム','Ctrl + 🖱️ ホイール'],
+  ['区間を選ぶ（範囲・足す）','🖱️ クリック・ドラッグ（Shift・Ctrl）'],
+  ['同じ記号の区間を全部選ぶ','🖱️ 区間の行をダブルクリック'],
+  ['パートを使う／使わない（選んだ区間）','🖱️ ラインをダブルクリック'],
+  ['区間を分ける（マウスの拍）','{nleCut}'],
+  ['選んだ区間をつなぐ','{nleMerge}'],
+  ['選択解除','{deselect}'],
+  ['パートの音だけを聞く','🖱️ 溝の 🎧（複数で混ぜる・もう一度で外す）'],   // js/onsets/stem-play.js（2026-12-13）
+];
 // ================= ショートカット リマップ基盤（データ駆動・ヘルバ様指定 2026-07-15）=================
 // ACTIONS = 再割当できるキー系ショートカットの一元定義。def=既定バインド {k:キー, c:Ctrl, a:Alt, s:Shift}。
 // マウス/ホイール操作は再割当対象外（ショートカット表に参考表示）。
@@ -472,6 +523,7 @@ const ACTIONS=[
   {id:'jumpStart',   cat:'common', label:'スタートへ',            def:{k:'ArrowLeft', c:true}},
   {id:'jumpEnd',     cat:'common', label:'曲末へ',                def:{k:'ArrowRight',c:true}},
   {id:'snapPie',     cat:'common', label:'スナップパイ',          def:{k:','}},
+  {id:'snapToggle',  cat:'common', label:'分割の「打点」⇔ 数字',  def:{k:'t'}, late:true},   // 直前の数字の分割と行き来（2026-12-21）。late＝後から足した操作: 利用者が前から T をほかの操作に使っていれば譲る（effBinds）
   {id:'jumpHead',    cat:'common', label:'再生ヘッドにジャンプ',  def:{k:'.'}},
   {id:'markerAdd',   cat:'common', label:'マーカー挿入',          def:{k:'e', c:true}},
   {id:'markerPrev',  cat:'common', label:'前のマーカーへ',        def:{k:'[', c:true}},
@@ -543,7 +595,7 @@ const ACTIONS=[
   {id:'lightCol2',   cat:'light',  label:'色を選ぶ ②',            def:{k:'2'}},
   {id:'lightCol3',   cat:'light',  label:'色を選ぶ 白',           def:{k:'3'}},
   // NLE
-  {id:'nleCut',      cat:'nle',    label:'カット',                def:{k:'c'}},
+  {id:'nleCut',      cat:'nle',    label:'選んだクリップを分割',                def:{k:'c'}},
   {id:'nleMerge',    cat:'nle',    label:'マージ',                def:{k:'g', c:true}},
   {id:'nleLock',     cat:'nle',    label:'レーン ロック',         def:{k:'l'}},
   {id:'nleSolo',     cat:'nle',    label:'レーン ソロ',           def:{k:'s'}},
@@ -568,8 +620,9 @@ function syncBindUI(){ renderModeKeys(); syncAutoFlipUI(); syncKeyHints(); }
 function defBinds(id){ if(opMode==='cm') return CM_KEYS[id]||[]; const a=ACT_BY_ID[id]; return a&&a.def?[a.def]:[]; }
 /** 今効くキーの並び（上書き優先）。2 つ目からのキーは、利用者がほかの操作に割り当てたら、そちらへ譲る */
 function effBinds(id){ let r=_bindMemo.get(id); if(r) return r;
-  const d=defBinds(id), u=_keymap[id], first=u||d[0];
-  r=first?[first,...d.slice(1).filter(b=>!sameBind(b,first)&&!Object.keys(_keymap).some(k=>k!==id&&sameBind(_keymap[k],b)))]:[];
+  const d=defBinds(id), u=_keymap[id], mine=b=>Object.keys(_keymap).some(k=>k!==id&&sameBind(_keymap[k],b));   // 利用者がそのキーを、ほかの操作に割り当てているか
+  const first=u||(ACT_BY_ID[id]?.late&&mine(d[0])?null:d[0]);   // late＝初めのキーも譲る（譲った間はキー無し。ショートカット編集では「—」・別のキーを選べる）
+  r=first?[first,...d.slice(1).filter(b=>!sameBind(b,first)&&!mine(b))]:[];
   _bindMemo.set(id,r); return r; }
 function effBind(id){ return effBinds(id)[0]||null; }   // 実効バインド（表示・変更の対象＝並びの先頭）
 function _normKey(k){ return (k&&k.length===1)?k.toLowerCase():k; }   // 1文字キーは小文字化（大小無視）
@@ -596,10 +649,11 @@ function renderModeKeys(){   // 3つの早見表を、今のモード・言語�
   const put=(id,arr,title)=>{ const el=document.getElementById(id); if(!el) return;
     (el.querySelector('.mkbody')||el).innerHTML=keyRows(arr);
     const tt=el.querySelector('.mktitle'); if(tt) tt.textContent='⌨ '+title; };
-  const cm=opMode==='cm';   // ChroMapper モードの一覧は js/input/cm-keys.js（NLE・INFO はどちらのモードも同じ）
+  const cm=opMode==='cm';   // ChroMapper モードの一覧は js/input/cm-keys.js（NLE・打点・INFO はどちらのモードも同じ）
   put('modeKeys',lightMode?(cm?CM_SHEET_LIGHT:KEYS_LIGHT):(cm?CM_SHEET_NOTE:KEYS_NOTE),lightMode?t('set.k.light','LIGHTING'):t('set.k.notes','NOTES'));
   put('commonKeys',cm?CM_SHEET_COMMON:KEYS_COMMON,t('set.k.common','標準操作'));
-  put('nodeKeys',nodeColMode==='info'?KEYS_NODE:KEYS_NLE,nodeColMode==='info'?t('set.k.info','INFO'):t('set.k.node','NLE'));
+  put('nodeKeys',nodeColMode==='info'?KEYS_NODE:nodeColMode==='onset'?KEYS_ONSET:KEYS_NLE,
+    nodeColMode==='info'?t('set.k.info','INFO'):nodeColMode==='onset'?t('set.k.onset','ONSET'):t('set.k.node','NLE'));
 }
 function updateMainModeLabel(){
   renderModeKeys();
@@ -824,6 +878,25 @@ let scrubDrag=false;   // シークの入口は拍番号レーンのみ（赤ラ
 // スナップ分割線
 const subPool=[]; for(let i=0;i<560;i++){ const m=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.003,0.012),
   new THREE.MeshBasicMaterial({color:0x1f1f1f,depthWrite:false})); m.visible=false; m.renderOrder=-0.8; noteRoot.add(m); subPool.push(m); }
+// 分割「打点」の使う打点（床の薄い黄の線・再生位置の ±16 拍だけ・分割が「打点」の時だけ・2026-12-13）。形と材質は 1 つを使い回す
+// 床の上の線なので renderOrder は 0 より小さく（無いと床の下へ出るアークの前に出る）。拍の白い線と同じ高さの厚みの無い面（FLOOR_LINE_Y・floorLineGeo）
+const ONSET_FLOOR_N=192, onsetFloorPool=[];
+{ const geo=floorLineGeo(2.5,0.03), mat=new THREE.MeshBasicMaterial({color:0xffd84a,transparent:true,opacity:0.32,depthWrite:false});
+  for(let i=0;i<ONSET_FLOOR_N;i++){ const m=new THREE.Mesh(geo,mat); m.visible=false; m.renderOrder=-0.75; noteRoot.add(m); onsetFloorPool.push(m); } }
+var _onFloorB=[];   // 最後のフレームで出した床の線の拍（隠す数と診断用）
+// 使う打点の印（黄のひし形・2026-12-21 利用者の要望）: 上の薄い線は拍の白い線（幅も濃さも上）と重なると見えないので、白い線の端（ノーツ床の外の縁）とスペクトログラムの帯の
+// すき間（幅 NUM_GAP）に、打点ごとに 1 つ置く＝何とも重ならず、拍ちょうどでも拍の間でも同じ見え方。大きさはすき間と一番細かい打点の間隔（1/12 拍）の 9 割＝隣とくっつかない。
+// 1 回で描く（InstancedMesh）: 毎フレーム、出す分の z だけを書いて数（count）を決める。透けない材質なので、半透明のアークより先に描かれる
+// 分割が数字の時も出す（2026-12-21 利用者の要望）: 「打点」＝はっきりした黄と床の線・数字＝暗めの黄で線は無し＝見た目だけで今どちらの分割かが分かる。色は切り替わった時だけ変える
+const ONSET_MARK_ON=0xffd84a, ONSET_MARK_DIM=0x94802f;
+const ONSET_MARK_X=NOTE_DX-NOTE_EDGE-NUM_GAP/2, ONSET_MARK_W=NUM_GAP*0.9, ONSET_MARK_D=ZPB/12*0.9;
+const onsetMarks=new THREE.InstancedMesh(new THREE.CircleGeometry(0.5,4).rotateX(-Math.PI/2).scale(ONSET_MARK_W,1,ONSET_MARK_D),
+  new THREE.MeshBasicMaterial({color:ONSET_MARK_DIM,depthWrite:false}),ONSET_FLOOR_N);
+onsetMarks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+for(let i=0;i<ONSET_FLOOR_N;i++) onsetMarks.setMatrixAt(i,new THREE.Matrix4().makeTranslation(ONSET_MARK_X,FLOOR_LINE_Y,0));
+onsetMarks.renderOrder=-0.6; onsetMarks.frustumCulled=false; onsetMarks.visible=false; onsetMarks.count=0; onsetMarks.raycast=()=>{};   // frustumCulled: 範囲は最初の 1 回しか測られない（動かすと消える）
+noteRoot.add(onsetMarks);
+let _onMarkLit=false;   // 印が今はっきりした黄か（分割「打点」）
 
 // beat lines + 拍番号
 const beatPool=[]; for(let i=0;i<96;i++){ const b=new THREE.Mesh(floorLineGeo(2.5,1),   // 奥行きは scale.z（BEAT_LINE_W）
@@ -865,23 +938,28 @@ const _specWinCtx=_specWinCanvas.getContext('2d');
 const _specWinTex=new THREE.CanvasTexture(_specWinCanvas); _specWinTex.anisotropy=MAXANISO;
 _specWinTex.generateMipmaps=false; _specWinTex.minFilter=THREE.LinearFilter;   // ミップマップ(縮小時に複数解像度を混ぜる)が帯を斜めに見た時の色をぼかして薄く見せていた原因。
                                                                                 // 生成をやめて等倍サンプリングにする＝2Dタイムラインと同じ鮮やかさで見えるように（ヘルバ様指摘 2026-09-21）
-let _specWinKey=null, _specWinMag=null, _specWinCols=null;   // _specWinCols=行ごとの元の刻みのコマ（-1=音の無い所。開発用窓口 _dbgApp.spec() のテスト用）
+let _specWinKey=null, _specWinMag=null, _specWinCols=null, _specBakes=0;   // _specWinCols=行ごとの元の刻みのコマ（-1=音の無い所。開発用窓口 _dbgApp.spec() のテスト用）
 /** 拍→元の音源の秒の対応が変わったかの印（BPM・テンポパート・Musicの配置・無音追加）。3D の帯は止まっている間にこれが変わった時も描き直す */
 function specMapSig(){ return BPM+'|'+tempoParts.map(p=>p.beat+':'+p.bpm).join()+'|'+musicPieces().map(p=>p.join(':')).join(); }
+/** 滑っている間の帯の中心（1/4拍単位）。描き直しは 1 回 4〜5 ミリ秒掛かるので、滑りの途中では描き直さない（滑りなしと同じく、1 回の移動で 1 回だけ）:
+ *  今の絵の中心が絵のヘッド〜その先 SLIDE_MAX 拍の内なら、そのまま使う（＝奥の端はいつも足りている。短くなるのは、カメラの後ろの側だけ） */
+function specSlideQ(centerB,sl){ const h=(centerB+sl)*4, q=_specWinKey==null?NaN:parseInt(_specWinKey,10);
+  return q>=h-0.5&&q<=h+SLIDE_MAX*4+0.5?q:Math.round(sl<0?centerB*4:h); }
 // centerB=テクスチャの中心にする拍（再生ヘッド）/ viewB=3Dワールドの座標基準（拍番号・ノーツのzと同じ）。
 // テクスチャは「量子化した中心拍(cB)±20拍」を焼き、帯自体は (cB-viewB)*ZPB に置く＝画像は拍と同じワールド座標に固定され、
 // 再生中は拍番号・ノーツと一緒に流れる（旧: 帯を再生ヘッドのzへ動かしていたため画像が赤ラインと共に動き、実際の音の位置とズレた）。
-function updateSpecBand(centerB,viewB){
+// sl＝スクロールの滑りの間の絵のずれ（拍。0＝滑っていない）
+function updateSpecBand(centerB,viewB,sl=0){
   if(!specMag){
     if(specBand.material.map){ specBand.material.map=null; specBand.material.color.setHex(0x2a2a32); specBand.material.opacity=0.9; specBand.material.needsUpdate=true; }
-    specBand.position.z=(centerB-viewB)*ZPB;
+    specBand.position.z=(centerB+sl-viewB)*ZPB;
     return;
   }
-  const qb=Math.round(centerB*4);   // 1/4拍単位で変化した時だけ書き直す（毎フレームのputImageData/テクスチャアップロードを間引く）
+  const qb=sl?specSlideQ(centerB,sl):Math.round(centerB*4);   // 1/4拍単位で変化した時だけ書き直す（毎フレームのputImageData/テクスチャアップロードを間引く）
   const cB=qb/4, key=qb+'|'+specMapSig();   // 止まっている間に Musicを動かす・切る・無音追加・BPM を変えた時も描き直す
   specBand.position.z=(cB-viewB)*ZPB;
   if(key!==_specWinKey||specMag!==_specWinMag){
-    _specWinKey=key; _specWinMag=specMag;
+    _specWinKey=key; _specWinMag=specMag; _specBakes++;
     const winW=_specWinCanvas.width, winH=_specWinCanvas.height;
     const imgd=_specWinCtx.createImageData(winW,winH), cols=_specWinCols=new Int32Array(winH);
     for(let j=0;j<winH;j++){   // j=拍位置を等間隔に割ったサンプル（0=cB-20側…winH-1=cB+20側）。v軸(canvas縦)→world Z(帯の長さ方向)
@@ -1215,7 +1293,7 @@ function refreshLightHover(){
     if(li>=0&&li<visLaneN()&&Math.abs(_fv.x-(LANE_X0-li*LLANE))<=LLANE/2){   // 隠れているレーン(Chroma中のBOOST)には置けない
       const atHead=(camMode==='place');   // 配置モード＝赤パネル(再生ヘッド)の拍に固定・レーンのみマウス追従（ヘルバ様指定 2026-07-13）
       const rawB=atHead?lockBeat:Math.max(0,viewBeat()+_fv.z/ZPB);
-      lightHover={lane:li,beat:Math.max(0,snapV(rawB)),raw:rawB};   // beat=配置用（スナップ済）/ raw=選択・削除のヒット判定用（スナップ非依存）
+      lightHover={lane:li,beat:Math.max(0,placeSnap(rawB)),raw:rawB};   // beat=配置用（スナップ済）/ raw=選択・削除のヒット判定用（スナップ非依存）
     }
   }
   lightGhost.visible=!!lightHover&&!lightMove&&!hoverLightEvent()&&!delTool&&!(opMode==='cm'&&(_shiftHeld||_acHeld||cmInput.flying()));   // 既存イベントの上では消す（選択と数字を邪魔しない）
@@ -1258,10 +1336,14 @@ function lightUnder(e){
   for(const h of raycaster.intersectObjects(chipPool.filter(c=>c.visible),true)){
     if(h.object.isSprite) continue;   // 数字は掴まない＝選択できるのは箱(body)だけ
     let o=h.object; while(o&&!o.userData.ev) o=o.parent;
-    const ev=o&&o.userData.ev; if(!ev) continue;
+    const ev=o&&o.userData.ev; if(!ev||slidePassingLight(ev,o)) continue;
     if(!lightHiddenEv(ev)&&layerVisible('l',ev._tr||0)&&!objLockedL(ev)) return ev; }
   return null;
 }
+/** スクロールの滑りの間、チップ（ライト ev）が「赤いパネルを通り過ぎていく途中」か＝今の滑りでパネルが通る拍の範囲の物で、滑り終わった所ではマウスの下に無い
+ *  （相手にしない＝ノーツの slidePassing と同じ。すぐ押しても、前の拍のライトを選ばずに新しい拍へ置ける） */
+function slidePassingLight(ev,chip){ if(!worldSliding()||camMode!=='place') return false;
+  const a=viewSlide.start(); return ev.beat>=Math.min(a,cur)-1e-4&&ev.beat<=Math.max(a,cur)+1e-4&&!hitsAtRest(chip); }
 // 現在のraycasterが、表示中の数字スプライトに当たっているか。当たっていれば選択/配置/削除を一切させない＝
 // 数字を踏んで意図しない操作が起きるのを防ぐ（数字が出るのはライトチップだけなので、ここだけの判定で足りる・ヘルバ様指定 2026-07-17）
 const _numHit=[];
@@ -1269,7 +1351,7 @@ function overLightNumRay(){
   for(const c of chipPool){ if(!c.visible) continue;
     const n=c.userData&&c.userData.num; if(!n||!n.visible) continue;
     _numHit.length=0; n.raycast(raycaster,_numHit);   // intersectObject経由より軽い（表示中のチップだけを走査）
-    if(_numHit.length) return true; }
+    if(_numHit.length&&(!worldSliding()||hitsAtRest(n))) return true; }   // 滑っている間は、滑り終わった所でもマウスの下に来る数字だけ
   return false;
 }
 function hoverLightEvent(){
@@ -1394,7 +1476,7 @@ function deleteLightAt(){
     stat(tf('msg.lightDel','ライト削除: {lane} 拍{beat}',{lane:LIGHT_LANES[lightHover.lane].n,beat:best.beat})); return true; }
   return false;
 }
-[bgGrid,editGroup,auxGroup,mouseLine,playFrame,lightGroup,...subPool,...beatPool,...numPool,numStrip,specBand,...markerPool,...tmPool].forEach(tagHelper);
+[bgGrid,editGroup,auxGroup,mouseLine,playFrame,lightGroup,...subPool,...onsetFloorPool,onsetMarks,...beatPool,...numPool,numStrip,specBand,...markerPool,...tmPool].forEach(tagHelper);
 
 // ---- 正面プレビュー用の様式化ライト器具（レイヤー2 = プレビューのみ表示） ----
 // モードごとに「編集していない側」を丸ごと隠す（ヘルバ様指定 2026-07-18）。
@@ -1651,8 +1733,15 @@ function tlFollow(b){ if(tlFrozen) return; tlGlide=null; tlKeepL=false;
   if(tlViewB0!=null){ tlB0=tlViewB0; tlViewB0=null; }   // 手動スクロール位置から連続で追う（窓が飛ばない）
   tlFollowB0(b); }
 // 2Dタイムライン(NLEレイヤー/Music)のホイール: 素=再生ヘッド移動（3Dと同じ向き・環境設定で別に反転可） / Ctrl=ズーム / 他の修飾=無効（2026-09-28）
+// 素の量は見えている広さに合わせる（1 回＝幅の約 20 分の 1・拍の線に止まる・2026-12-21。環境設定で分割どおりに戻せる）。拡大している時・打点モードは分割どおり
+// Shift＝数字の分割で 1 つずつ（分割「打点」の時に打点の無い所へ・2026-12-13）
+const _tlWheelAcc={acc:0,t:0};   // 細かく刻むホイール・タッチパッドの、ためている量（wheelNotch）
 function tlWheel(e){ e.preventDefault();
-  if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){ tlScrub(e,invert2DScroll); return; }
+  if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){
+    const u=wheel2d==='view'&&nodeColMode==='nle'?wheelBeats(tlWindow(cur).span,snap):0;
+    if(!u||wheelNotch(_tlWheelAcc,wheelAmount(e),e.timeStamp)) tlScrub(e,invert2DScroll,false,u);
+    return; }
+  if(e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey){ tlScrub(e,invert2DScroll,true); return; }
   if(e.altKey||e.metaKey||e.shiftKey) return;
   const maxSpan=Math.max(32,Math.ceil(tlEnd()));   // タイムライン全長（最後尾ボックス+4拍、最低8小節）より広くは縮小できない
   const cv=e.currentTarget, rect=cv.getBoundingClientRect();   // ndcv/ovcv どちらでもマウス支点で拡大縮小（支点の拍がその場に留まる＝編集箇所が逃げない）
@@ -1736,6 +1825,7 @@ function drawOverview(curV){
   _musicBoxes.length=0;
   if(ovWave&&sigConnected('audio')){
     const effD=Math.max(0.001,songDur-getSongOff());
+    const fdS=songFade(), fdX=fdS&&[beatToX(timeToBeatTM(fdS.a)),beatToX(timeToBeatTM(fdS.b))];   // 曲の終わりのフェードアウト（画面の x の範囲）
     msegs().forEach((sg,i)=>{
       const segBeats=segBeatsOf(sg);
       const bx0=beatToX(sg.beat), bx1=beatToX(sg.beat+segBeats);
@@ -1767,6 +1857,9 @@ function drawOverview(curV){
         for(let j=j1-1;j>=j0;j--){ const h=hOf(j); ovg.lineTo(xs[j-j0+1],mid+h); ovg.lineTo(xs[j-j0],mid+h); }
         ovg.closePath(); ovg.fill();
       }
+      if(fdX&&fdX[0]<px1&&fdX[1]>px0){   // フェードアウトの形: 小さくなる分を暗くし、縁に細い線
+        const [xa,xb]=fdX; ovg.beginPath(); ovg.moveTo(xa,hdr); ovg.lineTo(xb,mid); ovg.lineTo(xa,ovH); ovg.lineTo(xb,ovH); ovg.lineTo(xb,hdr); ovg.closePath(); ovg.fillStyle='rgba(12,12,16,.55)'; ovg.fill();
+        ovg.beginPath(); ovg.moveTo(xa,hdr); ovg.lineTo(xb,mid); ovg.lineTo(xa,ovH); ovg.strokeStyle='rgba(255,214,90,.6)'; ovg.lineWidth=1; ovg.stroke(); }
       ovg.fillStyle=seld?'rgba(46,143,143,.60)':'rgba(46,143,143,.32)'; ovg.fillRect(px0,0,px1-px0,hdr);   // ラベルヘッダー
       ovg.fillStyle='#d8f0f0'; ovg.font='bold 10px '+FONT; ovg.textAlign='left'; ovg.textBaseline='middle';
       ovg.fillText('♪ '+((songNode&&songNode.name)||'Music'),bx0+7,hdr/2+0.5);
@@ -2011,6 +2104,8 @@ ovcv.addEventListener('contextmenu', e=>{ e.preventDefault();   // Musicクリ�
       snapshot('node'); const s=createFullSongClip('l');
       if(!s){ undoStack.pop(); showErr('ライトレーンに空きトラックがありません'); return; }
       layerSel=new Set([s.id]); compileLayersToFlat(); metaDirty=true; stat('曲の幅のライトクリップを作成しました'); }],
+    ['---'],
+    [t('ctx.songTail','曲の終わりを詰める…'),()=>openSongTail()],
     ['---'],
     [t('ctx.delClip','クリップを削除'),()=>{
       if(musicSegs){ snapshot('node');
@@ -2347,7 +2442,7 @@ function ndColorEdit(val,onCommit,wd,trigger){
       if(cols==='note'&&brush.c===idx){ bar.style.boxShadow='0 0 0 2px #e8f0ff'; }   // 現在の配置色(赤/青)を白リングで強調
       if(activeTgt===key) bar.classList.add('sel');
       bar.title=hxc+(cols==='note'?t('cp.barPlaceTip','（クリック=配置色に選択＋円で編集 / 現在色をドロップで色変更）'):t('cp.barSelTip','（クリック=選択して円で編集）'));
-      bar.addEventListener('click',()=>{ if(cols==='note') setColor(idx,false); selectTarget(key); renderColorPair(cols); });
+      bar.addEventListener('click',()=>{ if(cols==='note'){ const sw=brush.c!==idx; setColor(idx,false); if(sw) autoFlipColor(); } selectTarget(key); renderColorPair(cols); });   // 手を替えた＝その手の次の向き（置いたら向きを反転がオンの時）
       bar.addEventListener('dragstart',e2=>{ e2.dataTransfer.setData('text/plain',TGT[key].get()); e2.dataTransfer.effectAllowed='copy'; });
       attachSwatchDrop(bar,key);
       el.appendChild(bar); }); }
@@ -2649,7 +2744,7 @@ async function applyLoadedSong(buf,name,still=null){
   if(still&&!still()) return false;
   const put=()=>{ audioBuf=ab; songDur=audioBuf.duration; buildWaveData();
     document.getElementById('tbgTime').style.display='';
-    if(!still){ cur=0; offset=0; musicSegs=null; musicSelSet=new Set(); }
+    if(!still){ cur=0; offset=0; musicSegs=null; musicSelSet=new Set(); if(songNode) delete songNode.fadeOut; }   // 曲の終わりを詰めた物（区間とフェード）は前の曲の物＝持ち越さない
     songDeleted=false; ensureGraphIO(); if(songNode) songNode.name=name; metaDirty=true; };
   if(still) lateSync(put); else put();
   return true;
@@ -2756,11 +2851,9 @@ ndcv.addEventListener('contextmenu',e=>{ e.preventDefault();
         metaDirty=true; stat(tf('msg.laneAdded','{grp}レーンを追加しました（{n}本）',{grp:grpName,n:laneCountOf(la.lk)})); }],
       [tf('ctx.laneDel','－ {grp}レーンを削除（一番上・空のみ）',{grp:grpName}),()=>{
         const N=laneCountOf(la.lk); if(N<=1){ showErr('レーンは最低1本必要です'); return; }
-        if(sections.some(s2=>secLk(s2)===la.lk&&(s2.track||0)===0)){ showErr('一番上のレーンにクリップがあるため削除できません'); return; }
-        { const curK=(currentDiffName||'').toLowerCase(); let hit=null;   // レーン数は全難易度共通なので他難易度の一番上も確認
-          for(const k in projDiffs){ if(k===curK) continue; const st=projDiffs[k];
-            if(st&&(st.sections||[]).some(s2=>secLk(s2)===la.lk&&(s2.track||0)===0)){ hit=st.name||k; break; } }
-          if(hit){ showErr(tf('msg.laneTopOtherDiff','一番上のレーンに他の難易度（{diff}）のクリップがあるため削除できません',{diff:dispDiff(String(hit).replace(/Standard\.dat$/i,''))})); return; } }
+        { const hit=laneClipIn(la.lk,0);   // レーン数は全難易度共通なので他難易度の一番上も確認
+          if(hit&&hit.cur){ showErr('一番上のレーンにクリップがあるため削除できません'); return; }
+          if(hit){ showErr(tf('msg.laneTopOtherDiff','一番上のレーンに他の難易度（{diff}）のクリップがあるため削除できません',{diff:dispDiff(String(hit.name).replace(/Standard\.dat$/i,''))})); return; } }
         flushFlatEdits(); snapshot('diffs'); if(la.lk==='n') notesLanes--; else lightLanes--;   // 追加と同じく全難易度の履歴
         laneShiftAll(la.lk,-1);
         setScr(la.lk,scrOf(la.lk)); metaDirty=true;
@@ -2817,11 +2910,12 @@ function linkClipMenu(s){
 
 // ============ フェーズ1: レイヤービュー（NLEタイムライン・表示/ナビのみ・非破壊） ============
 const LGUT=TLGUT, MKRH=16, TPRH=14, LRULER=22+MKRH+TPRH, LANE_MAX=10, LDIV=3;   // MKRH=マーカー帯・TPRH=テンポパート帯。LDIV=グループ間の継ぎ目(Notes/Light・Light/Music共通)
-// レーンの既定の本数（新規作成・プロジェクト無しで開いた時。2026-10-20）: ノーツ1本・ライト3本。ノーツは解析からクリップを作る・自動で足す時に
-// 一番上へ増えるので少なく始める（以前は環境設定のレーン構成＝計6の 3:3 で、増やすと初期の高さでは見えなくなった）。
-// ノーツの本数だけ環境設定「ノーツのレーンの本数」(bsnm_noteLanes)で変えられる。旧設定の bsnm_laneratio（計6の比率）は読まない＝初期値の3が残る人も1本から
-const LANE_DEF_L=3, LANE_OLD_N=3, LANE_OLD_L=3;   // LANE_OLD_*＝レーン数の記録が無い古いファイル（当時の既定）
-function laneDefN(){ try{ const n=parseInt(localStorage.getItem('bsnm_noteLanes')); if(n>=1&&n<=5) return n; }catch(e){} return 1; }
+// レーンの既定の本数（新規作成・プロジェクト無しで開いた時・2026-12-21 利用者の決定）: ノーツ2本・ライト1本。ノーツは「解析からクリップを作る」が最大 2 本
+//（セクション・細かい区切り）使うので、初めから 2 本。ライトは要る時に足す（前は 1本・3本＝2026-10-20、その前は環境設定のレーン構成＝計6の 3:3）。
+// ノーツの本数だけ環境設定「新規作成のノーツのレーンの本数」(bsnm_noteLanes)で変えられる（次の新規作成から・今のプロジェクトのレーンは変えない＝2026-12-21 利用者の決定。
+// 今のプロジェクトの増減は溝の右クリック）。旧設定の bsnm_laneratio（計6の比率）は読まない
+const LANE_DEF_N=2, LANE_DEF_L=1, LANE_OLD_N=3, LANE_OLD_L=3;   // LANE_OLD_*＝レーン数の記録が無い古いファイル（当時の既定）
+function laneDefN(){ try{ const n=parseInt(localStorage.getItem('bsnm_noteLanes')); if(n>=1&&n<=5) return n; }catch(e){} return LANE_DEF_N; }
 let notesLanes=laneDefN(), lightLanes=LANE_DEF_L;   // 上=NOTESグループ／下=LIGHTグループ（各1〜LANE_MAX本・全難易度で共通・プロジェクト保存）
 let laneScrN=0, laneScrL=0;       // グループごとの縦スクロール（Notes/Lightは別もの・Musicはスクロールなし）
 function laneCount(){ return notesLanes+lightLanes; }
@@ -2845,58 +2939,82 @@ function shiftLocks(lk,d){   // ロック（'n2' 等＝グループ＋レーン�
   layerLockS.clear(); for(const k of next) layerLockS.add(k);
   if(lk==='n'&&editOnlyTr!=null){ const tr=editOnlyTr+d; editOnlyTr=tr>=0?tr:null; }   // 単独編集もロックと同じく同じレーン（中身）に付いたままずらす
 }
-// レーンの高さと各グループの表示窓（2026-10-20〜ノーツとライトで最低の高さが違う）。
+// レーンの高さと各グループの表示窓（2026-12-21〜高さは固定・利用者の決定）。
+// 高さは、ノーツ LANE_H_N・ライト LANE_H_L に、溝の上の端のスライダー（#laneHSl・bsnm_laneH・75〜200%・両方に同じ倍率）を掛けた物だけで決まる。欄の高さ・レーンの本数では変わらない
+//（前は合計6本以下なら欄いっぱいに引き伸ばしていて、欄の高さやレーンの数が変わるたびに全部の高さが変わった）。
 // 最低の高さ: ライト＝34px（溝は1段＝名前・L/S/M）、ノーツ＝45px（溝の2段目に単独編集の帯が入る高さ＝EO_GUT の y+h+pb）。
-// 合計6本以下は隙間なく埋める（同じ高さ）。ノーツがその高さでは最低に届かない時は、ライトを最低（34px）まで縮めた分をノーツへ回して埋める
-// （既定の画面 1600×980・ノーツ1本・ライト3本ならノーツ 45px・ライト 42.7px でスクロール無し）。
-// それでも入りきらない時・7本以上（6本ぶんの高さ）は各グループの最低の高さでスクロール。表示窓は各グループの全部の高さ（本数×高さ）に比例
-// （高さが同じなら以前と同じ＝レーン数に比例。ノーツ3本・ライト3本の 1600×980 ならノーツ 98.5px＝上の2本が見える・ライト 74.5px）。
-// 窓は最低でも1本ぶん。継ぎ目は Notes/Light 間と最下部（Light/Music 間）の2本ぶん確保
-const LANE_MIN_L=34;
+// 全部入る時: 窓＝レーンの全部の高さ・余り（vE）はライトのレーンの下の「空き」（レーンの無い所。laneVoid・描くのは drawLayers）。
+// 入りきらない時: 各グループの全部の高さ（本数×高さ）に比例した窓でスクロール。窓は最低でも1本ぶん。両方の1本ぶんも入らない低い欄（打点モードの後・大きい倍率）は
+// 1本の高さの比で分ける＝欄の下へはみ出さない（はみ出した所はスクロールしても見えない）。
+// 継ぎ目は Notes/Light 間と最下部（Light/Music 間）の2本ぶん確保
+const LANE_H_N=60, LANE_H_L=50, LANE_MIN_L=34, LANE_PCT_MIN=75, LANE_PCT_MAX=200, LANE_PCT_STEP=5;
 function laneMinOf(lk){ return lk==='l'?LANE_MIN_L:EO_GUT.y+EO_GUT.h+EO_GUT.pb; }
-let _laneG=null;   // laneGeom の結果（キャンバスの高さ・レーンの数が同じ間は使い回す＝毎フレーム何度も呼ばれるため）
+/** レーンの高さの倍率（%）として使える数にする（刻み・範囲へ。無い・数でない＝100） */
+function lanePctOf(v){ v=parseFloat(v); return Number.isFinite(v)?Math.max(LANE_PCT_MIN,Math.min(LANE_PCT_MAX,Math.round(v/LANE_PCT_STEP)*LANE_PCT_STEP)):100; }
+let lanePct=100; try{ lanePct=lanePctOf(localStorage.getItem('bsnm_laneH')); }catch(e){}
+/** 高さの倍率を変える（すぐ効く・保存は呼ぶ側）。スクロールしている時は、見ていたレーンが同じ所に残るように送りも同じ倍率で直す */
+function setLanePct(v){ const p=lanePctOf(v); if(p===lanePct) return;
+  const hn=laneHt('n'), hl=laneHt('l'); lanePct=p;
+  setScr('n',laneScrN*laneHt('n')/hn); setScr('l',laneScrL*laneHt('l')/hl); }
+let _laneG=null;   // laneGeom の結果（キャンバスの高さ・レーンの数・高さの倍率が同じ間は使い回す＝毎フレーム何度も呼ばれるため）
 function laneGeom(){
   const nN=notesLanes, nL=lightLanes;
-  if(_laneG&&_laneG.H===ndH&&_laneG.nN===nN&&_laneG.nL===nL) return _laneG;
-  const avail=ndH-LRULER-2*LDIV, total=Math.max(1,nN+nL), h0=avail/Math.min(6,total);
-  const hN=Math.max(laneMinOf('n'),h0);
-  const hL=(total<=6&&hN>h0)?Math.max(LANE_MIN_L,(avail-nN*hN)/Math.max(1,nL)):Math.max(LANE_MIN_L,h0);
+  if(_laneG&&_laneG.H===ndH&&_laneG.nN===nN&&_laneG.nL===nL&&_laneG.pct===lanePct) return _laneG;
+  const avail=Math.max(0,ndH-LRULER-2*LDIV);
+  const hN=Math.max(laneMinOf('n'),Math.round(LANE_H_N*lanePct/100)), hL=Math.max(LANE_MIN_L,Math.round(LANE_H_L*lanePct/100));
   const needN=nN*hN, needL=nL*hL;
-  let vN, vL;
-  if(needN+needL<=avail+1e-6){ vN=needN; vL=avail-needN; }   // 全部入る（スクロール無し）
-  else { vN=avail*needN/(needN+needL); vL=avail-vN;          // 入りきらない: 全部の高さに比例
-    if(vN<hN){ vN=hN; vL=Math.max(hL,avail-hN); }            // 窓は最低でも1本ぶん（狭すぎる時は下へはみ出す＝以前と同じ）
-    else if(vL<hL){ vL=hL; vN=Math.max(hN,avail-hL); } }
-  _laneG={H:ndH,nN,nL,hN,hL,vN,vL};
+  let vN=needN, vL=needL, vE=avail-needN-needL;
+  if(vE<0){ vE=0;                                            // 入りきらない: 全部の高さに比例
+    vN=avail*needN/(needN+needL); vL=avail-vN;
+    if(hN+hL>avail){ vN=avail*hN/(hN+hL); vL=avail-vN; }     // 1本ずつも入らない
+    else if(vN<hN){ vN=hN; vL=avail-hN; }                    // 窓は最低でも1本ぶん
+    else if(vL<hL){ vL=hL; vN=avail-hL; } }
+  _laneG={H:ndH,nN,nL,pct:lanePct,hN,hL,vN,vL,vE};
   return _laneG; }
 function laneHt(lk){ const g=laneGeom(); return lk==='l'?g.hL:g.hN; }   // そのグループのレーンの高さ
 function laneVP(lk){ const g=laneGeom(); return lk==='l'?g.vL:g.vN; }   // 各グループの表示窓の高さ
 function laneTopOf(lk){ return LRULER+(lk==='l'?laneVP('n')+LDIV:0); }
+/** ライトのレーンの下の空き（レーンの無い所）[上端, 下端]。レーンで埋まっている時は上端＝下端。クリップの当たり判定・範囲選択は表示窓（laneVP）で切るので、空きには何も無い。
+ *  レーンを選ぶ操作（ドロップ・クリップの移動・右クリック）は laneAtY が一番下のライトのレーンに丸める */
+function laneVoid(){ const y0=laneTopOf('l')+laneVP('l'); return [y0,y0+laneGeom().vE]; }
+function inLaneVoid(y){ const v=laneVoid(); return v[1]>v[0]&&y>=v[0]; }
 function scrOf(lk){ return lk==='l'?laneScrL:laneScrN; }
 function setScr(lk,v){ v=Math.max(0,Math.min(laneMaxScroll(lk),Math.round(v)));
   if(lk==='l') laneScrL=v; else laneScrN=v; }
 function laneMaxScroll(lk){ return Math.max(0,Math.ceil(laneCountOf(lk)*laneHt(lk)-laneVP(lk)-1e-6)); }   // 1e-6＝小数の誤差で1pxのスクロールが出ないように
-// レーン増減ヘルパー（溝右クリックメニューと設定スライダーで共用）。一番上に追加/一番上の空を削除。
+/** レーン（グループ lk・段 tr）にクリップがある難易度: 今の難易度＝{cur:true}・他の難易度＝{cur:false,name}・どこにも無ければ null（レーンの数は全難易度で共通＝消す・空きとして使う時は全難易度を見る） */
+function laneClipIn(lk,tr){
+  const has=secs=>(secs||[]).some(s2=>secLk(s2)===lk&&(s2.track||0)===tr);
+  if(has(sections)) return {cur:true};
+  const curK=(currentDiffName||'').toLowerCase();
+  for(const k in projDiffs){ const st=projDiffs[k]; if(k!==curK&&st&&has(st.sections)) return {cur:false,name:st.name||k}; }
+  return null; }
+// 一番上にレーンを足す（物・クリップを入れる経路で空きが無い時・laneTake）。履歴は呼ぶ側が先に積む。利用者が増やす・減らすのは溝の右クリック（ndcv の contextmenu）
 function laneAdd(lk){ if(laneCountOf(lk)>=LANE_MAX) return false;
   if(lk==='n') notesLanes++; else lightLanes++; laneShiftAll(lk,1); return true; }
-function laneRemove(lk){ if(laneCountOf(lk)<=1) return false;   // 一番上=空のみ（全難易度で確認）
-  if(sections.some(s2=>secLk(s2)===lk&&(s2.track||0)===0)) return false;
+// ---- まとめて作る物（解析からクリップを作る・自動ライティング）の行き先（2026-12-21 利用者の決定）: 一番上から続く空いているレーンを先に使い、足りない分だけ一番上に足す ----
+/** 空いているレーンか: 全難易度でクリップも、そのレーンの物（クリップに入っていないフラットの物）も無い・ロックされていない */
+function laneIsFree(lk,tr){
+  if(layerLockS.has(lk+tr)||laneClipIn(lk,tr)) return false;
+  const KS=lk==='l'?['lightEvents']:['notes','bombs','walls','arcs','chains'], has=st=>KS.some(k=>(st[k]||[]).some(o=>(o._tr||0)===tr));
+  if(has({notes,bombs,walls,arcs,chains,lightEvents})) return false;
   const curK=(currentDiffName||'').toLowerCase();
-  for(const k in projDiffs){ if(k===curK) continue; const st=projDiffs[k];
-    if(st&&(st.sections||[]).some(s2=>secLk(s2)===lk&&(s2.track||0)===0)) return false; }
-  if(lk==='n') notesLanes--; else lightLanes--; laneShiftAll(lk,-1); setScr(lk,scrOf(lk)); return true; }
-function setNoteLanes(n){   // 環境設定「ノーツのレーンの本数」: 今のプロジェクトのノーツのレーンを n 本に（一番上で足す／空の一番上を消す）。ライトは変えない
-  n=Math.max(1,Math.min(5,n));
-  if(notesLanes===n) return;
-  flushFlatEdits(); snapshot('diffs');   // レーンの増減は全難易度のクリップがずれる＝全難易度の履歴（'node' だと Undo で他の難易度のクリップが1段ずれたまま残った）
-  let ok=true;
-  while(ok&&notesLanes<n) ok=laneAdd('n');
-  while(ok&&notesLanes>n) ok=laneRemove('n');
-  metaDirty=true;
-  { const el=document.getElementById('laneRatio'), lv=document.getElementById('laneRatioVal');
-    if(el) el.value=notesLanes; if(lv) lv.textContent=String(notesLanes); }
-  if(!ok) showErr(t('msg.noteLanesTop','一番上のレーンにクリップがあるため、その本数にできません（空にしてから再度）'));
-  else showOk(tf('msg.noteLanes','ノーツのレーン: {n}本',{n:notesLanes})); }
+  return !Object.keys(projDiffs).some(k=>k!==curK&&projDiffs[k]&&has(projDiffs[k])); }
+/** 一番上から続く、空いているレーンの数（中身のあるレーンより下の空きは数えない＝作った物の上に前からの物が重ならない） */
+function laneFreeTop(lk){ const n=laneCountOf(lk); let k=0; while(k<n&&laneIsFree(lk,k)) k++; return k; }
+/** need 本ぶんの行き先（状態は変えない）: {tr:[足した後の段・上から], add:一番上に足す本数, names:[レーン名・上から]}。空きは下の側から使う（1本だけなら空きのうち一番下）。
+ *  上限で足せなければ null */
+function laneSlots(lk,need){
+  const n=laneCountOf(lk), free=laneFreeTop(lk), add=Math.max(0,need-free), top=Math.max(0,free-need);
+  if(n+add>LANE_MAX) return null;
+  const tr=Array.from({length:need},(_,i)=>top+i);
+  return {tr,add,names:tr.map(x=>(lk==='l'?'Light ':'Notes ')+(n+add-x))}; }
+/** laneSlots の行き先を使えるようにする: 足りない分のレーンを足し、入れるレーンが見えるようにする（ミュートを外す・同じグループの他のレーンのソロで隠れるならそのソロを外す。
+ *  足した時は laneShiftAll が全部のソロ・ミュートを外している）。履歴は呼ぶ側が先に全難易度の 'diffs' を積む */
+function laneTake(lk,slots){
+  for(let i=0;i<slots.add;i++) laneAdd(lk);
+  for(const tr of slots.tr){ layerMuteS.delete(lk+tr);
+    if(!layerVisible(lk,tr)) for(const k of [...layerSoloS]) if(k[0]===lk) layerSoloS.delete(k); } }
 /** 新規作成・ファイル無しで始める時のレーンの数（前のプロジェクトの数・スクロールを持ち越さない） */
 function resetLanes(){ notesLanes=laneDefN(); lightLanes=LANE_DEF_L; laneScrN=0; laneScrL=0; }
 /** 開く時のレーンの数: 保存した数（古い版で作った3本のプロジェクトも3本）。記録の無いさらに古いファイルは当時の既定（3:3）。
@@ -2984,6 +3102,10 @@ function drawLayers(curV){
     const bar=(b%4===0); ndg.strokeStyle=bar?'#2e2e2e':'#232323'; ndg.lineWidth=1;
     if(b%lineStep===0){ ndg.beginPath(); ndg.moveTo(x,LRULER); ndg.lineTo(x,ndH); ndg.stroke(); }
     if(b%numStep===0){ ndg.fillStyle=bar?'#8a8a8a':'#6f6f6f'; ndg.font='10px '+FONT; ndg.textAlign='center'; ndg.textBaseline='top'; ndg.fillText(String(b),x,2); } }
+  { const [v0,v1]=laneVoid(); if(v1>v0){   // レーンの下の空き: レーンより一段暗い地。線は Music と同じ 4 拍ごとの物だけを薄く（1拍・分割の線は引かない＝レーンが無い所と分かる）。継ぎ目の線は最後に引く
+      ndg.fillStyle=VOID_FILL; ndg.fillRect(0,v0,ndW,v1-v0);
+      ndg.strokeStyle=VOID_LINE; ndg.lineWidth=1; const st=beatLineStep(PPB,4);
+      for(let b=Math.ceil(_W.b0/st)*st;b<=b1;b+=st){ const x=bx(b); if(x>=LGUT){ ndg.beginPath(); ndg.moveTo(x,v0); ndg.lineTo(x,v1); ndg.stroke(); } } } }
   _clipSw.length=0;
   const _lkInfo=linkDrawInfo();   // リンクの 🔗 と数・子の点線・親より長い所の斜線（リンクが無ければ null）
   for(const s of sections){ const lk=secLk(s), t=s.track||0; if(t>=laneCountOf(lk)) continue;   // 同レーンは重ならない設計＝描画順ソート不要（毎フレームの確保+sortを撤廃）
@@ -3003,7 +3125,8 @@ function drawLayers(curV){
     if(!isNull){                                       // ラベル左の色スウォッチ（クリックでカラーピッカー）
       ndg.fillStyle=scol; ndg.beginPath(); ndg.roundRect(x+4,y+4,18,9,2); ndg.fill();
       ndg.strokeStyle='rgba(0,0,0,.5)'; ndg.lineWidth=1; ndg.stroke();
-      _clipSw.push({id:s.id,x:x+3,y:y+3,w:20,h:11}); }
+      const vt=laneTopOf(lk), y0=Math.max(y+3,vt), y1=Math.min(y+14,vt+laneVP(lk));   // 押せるのは表示窓に見えている所だけ（スクロールで隠れた四角が隣のグループの上でも当たった）
+      if(y1-y0>=3) _clipSw.push({id:s.id,x:x+3,y:y0,w:20,h:y1-y0}); }
     ndg.fillStyle='#eafff5'; ndg.font='bold 10.5px '+FONT; ndg.textAlign='left'; ndg.textBaseline='middle';
     ndg.fillText(s.label||'Sheet',x+26,y+8);
     if(lkI){ const lw=ndg.measureText(s.label||'Sheet').width;   // ラベルの右: 🔗と数（親で他の難易度に子がいれば「他の難易度にも n」）
@@ -3109,6 +3232,7 @@ function drawLayers(curV){
   { const rvMs=reviewPanel?reviewPanel.marks(curDiffDn()):[], rpP=rpMarksOn()?rpMarksPrep():null;
     drawReviewMarks(bx,rvMs,!!(rpP&&rpP.m.length));   // 審査の指摘の印（数字の帯の下の方・今の難易度の分・2026-10-27）。REPLAY の点の印がある時は上の段
     drawReplayMarks(bx,_W,rpP,rvMs.length>0); }      // REPLAY の点の印（ミス・バッド・ボム・壁・2026-11-22）。審査の指摘の印がある時は下の段
+  drawOnsetTicks(bx,_W);   // 使う打点の印（マーカー帯の下の縁の細い黄の印・2026-12-13）
   // MEDIAドラッグ中のゴーストクリップ（ホバー中のレーン種で中身が変わる。曲に現在の難易度が無ければ「？」）
   _assetGhost=null;
   if(_dragMedia&&_mediaGhostNd){
@@ -3179,6 +3303,7 @@ function drawLayers(curV){
         ndg.fillStyle='#eafff5'; ndg.fillText(tx,lx+7,ly+9.5); _assetGhost.edge=up?'up':'down'; } }
   }
   ndg.fillStyle='#212121'; ndg.fillRect(0,0,LGUT,ndH);
+  { const [v0,v1]=laneVoid(); if(v1>v0){ ndg.fillStyle=VOID_GUT; ndg.fillRect(0,v0,LGUT,v1-v0); } }   // 空きは溝も一段暗く（レーン名・L/S/M の無い所）
   _lgBtns.length=0; _eoBtns.length=0;
   for(const row of [['n',notesLanes],['l',lightLanes]]){ const lk=row[0], laneH=laneHt(lk);
     ndg.save(); ndg.beginPath(); ndg.rect(0,laneTopOf(lk),LGUT,laneVP(lk)); ndg.clip();
@@ -3213,13 +3338,15 @@ function drawLayers(curV){
         ndg.strokeStyle=on?'rgba(0,0,0,.4)':'#1d1d1d'; ndg.lineWidth=1; ndg.stroke();
         ndg.fillStyle=on?'#141414':'#9a9a9a'; ndg.font='bold 9px '+FONT; ndg.textAlign='center';
         ndg.fillText(b.kind.toUpperCase(),b.x+b.w/2,b.y+b.h/2+0.5);
-        _lgBtns.push(b);
+        const vt=laneTopOf(lk), y0=Math.max(b.y,vt), y1=Math.min(b.y+b.h,vt+laneVP(lk));   // 押せるのは表示窓に見えている所だけ（スクロールで隠れたボタンが隣のグループの上でも当たった）
+        if(y1-y0>=3) _lgBtns.push({...b,y:y0,h:y1-y0});
       }
       ndg.textAlign='left';
     }
     ndg.restore(); }
   { const dy=laneTopOf('l')-LDIV;   // ノーツ/ライトグループの継ぎ目（Music/Layerの区切りと同じ様式・固定位置）
     ndg.fillStyle='#0e0e0e'; ndg.fillRect(0,dy,ndW,LDIV);
+    { const [v0,v1]=laneVoid(); if(v1>v0) ndg.fillRect(0,v0,ndW,Math.min(LDIV,v1-v0)); }   // レーンの終わりの継ぎ目（下に空きがある時）
     ndg.fillRect(0,ndH-LDIV,ndW,LDIV); }   // Light/Music の継ぎ目もndcv内に描く＝全高の再生ヘッドが跨いで連続（ovcvはCSS border撤去で密着）
   ndg.strokeStyle='#161616'; ndg.beginPath(); ndg.moveTo(0,LRULER); ndg.lineTo(ndW,LRULER); ndg.stroke();
   ndg.beginPath(); ndg.moveTo(LGUT,0); ndg.lineTo(LGUT,ndH); ndg.stroke();
@@ -3303,6 +3430,7 @@ let editOnlyTr=null;
 const objOffEditN=o=>editOnlyTr!=null&&(o._tr||0)!==editOnlyTr;   // 単独編集のレーンの外の物か
 const objLockedN=o=>layerLockS.has('n'+(o._tr||0))||objOffEditN(o)||linkRoN(o);   // ノーツ系（'n'グループ）のロック判定（単独編集の外・リンクの子も触れない）
 const objLockedL=o=>layerLockS.has('l'+(o._tr||0))||linkRoL(o);   // ライト（'l'グループ）のロック判定（リンクの子も触れない）
+const VOID_FILL='#121212', VOID_LINE='#1d1d1d', VOID_GUT='#171717';   // レーンの下の空き（レーンの無い所）の色: 地・4 拍ごとの線・溝
 const _lgBtns=[];   // 溝内S/Mボタンの当たり判定（drawLayersで毎フレーム更新）
 const _eoBtns=[];   // 溝の2段目の単独編集の帯の当たり判定（drawLayersで毎フレーム更新）
 const EO_TINT='rgba(86,255,193,.05)';   // 単独編集のレーンの色（NLEのレーンと溝にうっすら重ねる）
@@ -3578,6 +3706,7 @@ function linkClickKid(e){
   if(e) setPtr(e); else raycaster.setFromCamera(pointer,camera);
   const hits=raycaster.intersectObjects(meshes.filter(m=>m.group.visible&&linkRoN(m.obj)).map(m=>m.group),true);
   for(const h of hits){ let o=h.object; while(o&&!o.userData.obj)o=o.parent; const ob=o&&o.userData.obj; if(!ob) continue;
+    if(slidePassing(ob)) return false;
     linkBandKid(linkKidAt('n',ob._tr,ob.beat??ob.b??0)); return true; }
   return false; }
 /** マウスの下の子のライト（ライトの編集） */
@@ -3586,7 +3715,7 @@ function linkKidLightUnder(e){
   if(e) setPtr(e); else raycaster.setFromCamera(pointer,camera);
   for(const h of raycaster.intersectObjects(chipPool.filter(c=>c.visible),true)){ if(h.object.isSprite) continue;
     let o=h.object; while(o&&!o.userData.ev) o=o.parent; const ev=o&&o.userData.ev;
-    if(ev&&linkRoL(ev)) return ev; }
+    if(ev&&linkRoL(ev)&&!slidePassingLight(ev,o)) return ev; }
   if(lightHover){ const tt=LIGHT_LANES[lightHover.lane].t, tol=Math.min(0.15,(snap||0.5)/2), hb=lightHover.raw??lightHover.beat;
     const ev=lightEvents.find(v=>v.et===tt&&Math.abs(v.beat-hb)<=tol&&linkRoL(v)); if(ev) return ev; }
   return null; }
@@ -3958,7 +4087,7 @@ function syncEditOnlyUI(){
 let layerPaste=null;   // NLEクリップのペースト・ゴースト（マウス追従→クリックで確定 / Esc・右クリックで取消）
 function layerPasteFit(items, at){   // グループごとに重ならない空きレーンシフトを求める（見つからなければnull）
   // 今のレーンに空きが無ければ、一番上に足すレーンの数 add[kind] も求める（3Dで置く時・MEDIAのドロップと同じく足して入れる・2026-10-20。
-  // レーンの既定が1本になり、重なる位置へ貼るたびに断らないため）。dtBy[kind] は足した後の段の番号でのずらし（足すと今のクリップは add 段下がる）
+  // 初めのレーンが少ないので、重なる位置へ貼るたびに断らないため）。dtBy[kind] は足した後の段の番号でのずらし（足すと今のクリップは add 段下がる）
   const dtBy={add:{n:0,l:0}};
   for(const kind of ['n','l']){ const its=items.filter(i2=>(i2.lk||'n')===kind);
     if(!its.length){ dtBy[kind]=0; continue; }
@@ -4177,10 +4306,12 @@ ndcv.addEventListener('mouseleave',()=>{ tlSeekHover=null; tlHoverBeat=null; _nd
 const LANE_SBS=[['n','sbN'],['l','sbL'],['n','sbNL'],['l','sbLL']];
 function syncLaneSb(){   // drawLayersから毎フレーム（変化時のみstyle書込）。拍数ルーラーには被らない=LRULERから下
   const padTop=ndcv.offsetTop;   // キャンバスの上端（#nodepane の padding-top）。以前は 50 の決め打ちで、padding-top が 78 になった後は28px上にずれていた
+  { const g=document.getElementById('laneHGrp'), y=padTop+LRULER; if(g&&g._y!==y){ g._y=y; g.style.top=y+'px'; } }   // レーンの高さのスライダー: 下の端を一番上のレーンの上の端に合わせる（css の translateY(-100%)）
   for(const g of LANE_SBS){ const lk=g[0], el=document.getElementById(g[1]); if(el){
     const VP=laneVP(lk);
     const mx=laneMaxScroll(lk);
     if(mx<=0){ if(el.style.display!=='none'){ el.style.display='none'; } setScr(lk,0); continue; }
+    if(scrOf(lk)>mx) setScr(lk,mx);   // 欄が広がって送れる量が減った時（そのままだと一番下のレーンの下が空く）
     const top=padTop+laneTopOf(lk);
     if(el.style.display!=='flex') el.style.display='flex';
     if(el._top!==top){ el._top=top; el.style.top=top+'px'; }
@@ -5027,7 +5158,7 @@ function pickChainGizmo(e){
   if(!chainGizmoHandles.length) return null;
   setPtr(e);
   const hit=raycaster.intersectObjects(chainGizmoHandles,true)[0];
-  if(!hit) return null;
+  if(!hit||(worldSliding()&&!hitsAtRest(hit.object))) return null;
   let o=hit.object;
   while(o&&!o.userData.chainGizmo) o=o.parent;
   return o?o.userData.chainGizmo:null;
@@ -5357,7 +5488,37 @@ let vwB=null;       // null=ヘッド追従（従来どおり世界がスクロ�
 let vwPlayD=null;   // 再生中のヘッド画面位置（cur-vwB、再生開始時に確定）。再生中のみビューがヘッドと等速スクロール（±20拍キープ）
 // 原則: 停止中にシステムがビュー/カメラを動かすことは絶対にない（動かすのは使用者のみ）。旧・描画窓スライド＋カメラ補償は構造欠陥のため全廃
 function viewBeat(){ if(vwB!=null) return vwB;   // レイテンシ補正はミリ秒オーダーの微小量なので、現在地点のBPM(bpmAtBeat)で近似して十分（テンポパートを跨いでも実用上ズレない）
-  return (playing&&!rpLink)? cur-(((actx.outputLatency||actx.baseLatency||0)+avOffset/1000)*bpmAtBeat(cur)/60) : cur; }   // REPLAY とつないでいる間はリプレイの絵が基準＝NLM の音の遅れは引かない
+  return (playing&&!rpLink)? cur-latBeats() : cur; }   // REPLAY とつないでいる間はリプレイの絵が基準＝NLM の音の遅れは引かない
+// ---- スクロールの滑り（2026-12-21・計算は js/three/view-slide.js・docs/開発メモ/NLEと編集.md「スクロールの滑り」） ----
+// ホイール・←→ で時間を動かすと（stepTo）、再生位置 cur・置く拍・数字はすぐ新しい拍になり、3D の絵だけが前の位置から短く滑る。
+// 基準は 2 つ: viewBeat()＝論理の拍（赤い枠・置く枠・ゴースト・カメラの範囲＝画面の同じ所に止まる物と、マウスの下の床→拍＝滑り終わった所の拍）／
+// worldBeat()＝今描いている絵の拍（ノーツ・線・数字・ライトなど、世界の物の位置を拍から求める所はこちら）。滑っていない時は同じ値。
+// 当たり判定はレイ＝描いた所そのもの（見えている物を押せばそれに当たる）。例外は slidePassing・slidePassingLight
+const viewSlide=createSlide();
+let _frameAt=0, _slideDrawn=0;   // _frameAt＝最後のフレームの時刻（ミリ秒）・_slideDrawn＝最後に描いたずれ
+const _reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+/** 入/切（bsnm_slide・両モード共通）。自分で選んでいない（キーが無い）時はオン。ただし Windows の「アニメーション効果」を切っている人はオフ */
+function loadSlide(){ const v=opGet('slide'); return v==='1'||v==='0'?v==='1':viewDefault('slide')&&!_reduceMotion.matches; }
+let slideOn=loadSlide();
+/** 今滑らせてよいか。再生中（曲の位置と赤い枠がずれる）・REPLAY とつないでいる間・何かをつかんでいる／マウスに付いてきている間（置き去りになる）は滑らせない */
+function slideOk(){ return slideOn&&!playing&&!rpLink&&!hdGrab&&!handleDrag&&!chainDrag&&!chainGizmoDrag&&!wallStage&&!wallDrag&&!lightMove&&!pasteFollow&&!box&&!scrubDrag; }
+/** ホイール・←→ で時間を 1 つ動かす（tlScrub と ←→ だけ）。始まりは前のフレームの時刻＝動かした次の絵がもう動き始めている（1 フレーム待たせない） */
+function stepTo(b){ if(slideOk()) viewSlide.push(cur,b,Math.max(_frameAt,performance.now()-17)); cur=b; offset=beatToTimeTM(cur); tlFollow(cur);
+  if(camMode==='place') lockBeat=viewBeat(); }   // 置く拍もその場で（_tick と同じ値。次に描く前に押しても、新しい拍に置く）
+/** 今の絵のずれ（拍）。0＝滑っていない */
+function slideNow(){ return viewSlide.at(cur); }
+function worldBeat(){ return vwB!=null?vwB:viewBeat()+slideNow(); }   // カメラ固定モードは世界が止まっている＝滑るのは再生ヘッドの方
+/** 世界が滑っている途中か（配置モード） */
+function worldSliding(){ return vwB==null&&slideNow()!==0; }
+/** 今のレイが、滑り終わった後の所でも obj に当たるか（世界が滑っている間だけ使う） */
+function hitsAtRest(obj){ const o=raycaster.ray.origin, z=o.z; o.z=z-slideNow()*ZPB; const hit=raycaster.intersectObject(obj,true).length>0; o.z=z; return hit; }
+/** 滑っている間、マウスの下の物 o（ノーツ・壁・アーク等）が「指しているマスを通り過ぎていく途中」か＝指しているマス（列・段）の物で、滑り終わった所ではマウスの下に無い。
+ *  true の物は相手にしない: マウスを動かさずに「置く→ホイール→置く」と続ける時、すぐ押すと、まだ枠の近くに見えている前の拍の物を選んでしまうため。ほかの見えている物は、見えている所で当たる */
+function slidePassing(o){ if(!o||!worldSliding()||!placeMode||camMode!=='place') return false;
+  const m=meshes.find(x=>x.obj===o); if(!m||hitsAtRest(m.group)) return false;
+  _noteGP.constant=-editGroup.position.z; if(!raycaster.ray.intersectPlane(_noteGP,_gv)) return false;
+  const x=Math.round(1.5-(_gv.x-NOTE_DX)/LANE), y=Math.round((_gv.y-BASE_Y)/LAYER);
+  return o.kind==='wall'?x>=o.x&&x<o.x+o.w&&y>=o.y&&y<o.y+o.h:(x===o.x&&y===o.y)||(x===o.tx&&y===o.ty); }
 // keep=true: 再生中なら止めずに、着地点から鳴らし続ける（イージング無し・曲末とその先へは止める）。付けない時は今までどおり止める（物を選んで見せる移動）
 function seekEase(target,dur,keep){ target=Math.max(0,target); const go=!!keep&&playing&&!pastSongEnd(target); if(playing&&!go) pause();
   vwB=null;   // 3Dは世界スクロールでヘッド追従へ
@@ -5481,6 +5642,7 @@ function dumpDomain(d){
     // 解析の結果そのものの変化は全部 'ana' の履歴に積まれる＝ここで戻す時の結果は控えた時と同じなので、印だけを戻せばよい
     return JSON.stringify({node:dumpDomain('node'),others,absent,locks:[...layerLockS],anaMade:!!(songAna&&songAna.made())}); }
   if(d==='ana') return JSON.stringify((songAna&&songAna.save())||null);   // 曲の解析の結果（帯・付け直した名前）
+  if(d==='onset') return JSON.stringify((onsetPane&&onsetPane.histDump())||null);   // 打点の区間と選択（打点の形そのものは積まない＝どのデータかの番号だけ・onset-pane.js）
   if(d==='review') return JSON.stringify((reviewPanel&&reviewPanel.save())||null);   // 審査の指摘（読み込み・消す・済みの印・返事）
   if(d==='tempo') return JSON.stringify({bpm:BPM,off:songNode?songNode.offset:null});   // 曲の解析の「適用」（BPM・無音追加）。BPMの欄は履歴に積まないので専用の領域
   if(d==='info') return JSON.stringify({g:{...infoGraph,cam:undefined},sel:[..._inSel]});   // ビュー(cam)は履歴対象外
@@ -5499,11 +5661,14 @@ function restoreDomain(d,s2){
       if(st){ st.sections=o.sections; st.lightEvents=o.lightEvents;
         for(const f of ['notes','bombs','walls','arcs','chains']) if(o[f]) st[f]=o[f]; } }
     for(const k of v.absent||[]) if(k!==curK) delete projDiffs[k];
+    const eoOff=v.eoOff!=null&&editOnlyTr===v.eoOff;   // 解析からクリップを作った時に自動で入れた単独編集のまま＝作る前へ戻す時にオフにする（レーンを足さなかった時は、下のレーンのずらしではオフにならない）
     restoreDomain('node',v.node);   // 先にレーン（ロックのずらしも含む）を戻し、ロックは保存した状態そのものに置き換える
+    if(eoOff) editOnlyTr=null;
     layerLockS.clear(); for(const k of v.locks||[]) layerLockS.add(k);
     if(songAna&&typeof v.anaMade==='boolean') songAna.setMade(v.anaMade);
     return; }
   if(d==='ana'){ if(songAna) songAna.load(v); metaDirty=true; return; }
+  if(d==='onset'){ if(onsetPane) onsetPane.histLoad(v); metaDirty=true; return; }
   if(d==='review'){ if(reviewPanel) reviewPanel.load(v); metaDirty=true; return; }
   if(d==='tempo'){ anaSetTempoRaw(v.bpm,v.off); metaDirty=true; return; }
   if(d==='node'){
@@ -5558,7 +5723,7 @@ function restoreDomain(d,s2){
   }
   metaDirty=true;
 }
-const DOM_LABEL={note:'NOTES',light:'LIGHT',node:'NODE',info:'INFO',diffs:'ALL DIFFS',ana:'ANALYSIS',tempo:'BPM',review:'REVIEW'};
+const DOM_LABEL={note:'NOTES',light:'LIGHT',node:'NODE',info:'INFO',diffs:'ALL DIFFS',ana:'ANALYSIS',tempo:'BPM',review:'REVIEW',onset:'ONSETS'};
 function snapshot(dom){
   const d=dom||(lightMode?'light':'note');
   pushHist(d,dumpDomain(d));
@@ -5673,6 +5838,11 @@ function setBrushType(t){ setDelTool(false); brush.type=t; for(const k in typeBt
   stat(tf('msg.brush','ブラシ: {kind}',{kind:t==='note'?tf('word.note','ノーツ'):t==='bomb'?tf('word.bomb','ボム'):tf('word.wall','壁')})); }
 typeBtns.note.onclick=()=>setBrushType('note'); typeBtns.bomb.onclick=()=>setBrushType('bomb'); typeBtns.wall.onclick=()=>setBrushType('wall');
 const snapVals=[[1,'1/1'],[0.5,'1/2'],[1/3,'1/3'],[0.25,'1/4'],[1/6,'1/6'],[0.125,'1/8'],[1/16,'1/16']];   // 大きさの順。1/3・1/6＝3連符（2026-12-13）。どれも 1/n（snapV が n で割る）
+// 分割「打点」（2026-12-13・docs/開発メモ/打点.md「分割『打点』」）: ホイール・←→ が「使う打点」の次・前へ飛び、置く拍を打点のままにする。
+// snap には特別な値を入れない（ギズモの刻み・壁の長さ・クリップを広げる等が数として使う）＝snap は数字の分割（打点を使わない区間・Shift＋ホイール・戻り先）のまま、
+// 「打点」は別の状態 snapOnset で持つ。分割は保存しない（起動の時は 1/2）＝snapOnset も保存しない。打点のデータが無い時は選べない
+var snapOnset=false;   // var＝作る前に tick 等から参照されても TDZ で落ちない
+const SNAP_ONSET='onset';   // 一覧・パイの値（snap には入れない）
 const snapsEl=document.getElementById('snaps');
 snapVals.forEach(([v,l])=>{ const b=document.createElement('div'); b.className='dirRow';
   b.innerHTML=`<span style="min-width:34px;text-align:center">${l}</span>`; b.dataset.v=v;
@@ -5680,12 +5850,58 @@ snapVals.forEach(([v,l])=>{ const b=document.createElement('div'); b.className='
   b.onclick=()=>{ setSnap(v); document.querySelectorAll('.tbpanel').forEach(x=>x.style.display='none');
     document.querySelectorAll('#maintb .tbi.on').forEach(x=>x.classList.remove('on')); };
   snapsEl.appendChild(b); });
-const snapN=()=>Math.round(1/snap);   // 今の分割が 1 拍を何等分か
-function setSnap(v){ snap=v; [...snapsEl.children].forEach(c=>c.classList.toggle('on',+c.dataset.v===v));
-  const l='1/'+snapN(), lb=document.getElementById('tbSnapLabel'); if(lb) lb.textContent=l;   // ChroMapper モードは一覧に無い分割（1/12・1/32 など）にもなる
-  if(opMode==='cm'){ cmSnap[cmSnap.i?'b':'a']=snapN(); opSet('snap',JSON.stringify(cmSnap)); }   // ChroMapper モードは A/B の両方を覚える（次に開いた時も）
-  stat(tf('msg.snap','スナップ {val}',{val:l})); }
+{ const b=document.createElement('div'); b.className='dirRow snapOnsetRow'; b.dataset.v=SNAP_ONSET;   // 最後の行＝分割「打点」（データが無い時は薄く・押すと知らせるだけ）
+  const sp=document.createElement('span'); sp.style.cssText='min-width:34px;text-align:center'; sp.dataset.i18n='on.snap'; sp.textContent=t('on.snap','打点'); b.appendChild(sp);
+  b.dataset.i18nT='on.snapTip'; b.title=t('on.snapTip','使う打点へ飛ぶ・置く拍を打点のままにする（打点を使わない区間は数字の分割・Shift＋ホイール＝数字の分割）');
+  b.onclick=()=>{ if(!setSnap(SNAP_ONSET)) return; document.querySelectorAll('.tbpanel').forEach(x=>x.style.display='none');
+    document.querySelectorAll('#maintb .tbi.on').forEach(x=>x.classList.remove('on')); };
+  snapsEl.appendChild(b); }
+const snapN=()=>Math.round(1/snap);   // 今の数字の分割が 1 拍を何等分か
+/** 分割を選ぶ（数＝数字の分割・SNAP_ONSET＝打点）。打点のデータが無くて選べない時は false。
+ * ChroMapper モードは数字の分割を A/B の今の方へ覚える（次に開いた時も）。「打点」は A/B に入れない（数字の分割 snap はそのまま残る） */
+function setSnap(v){
+  if(v===SNAP_ONSET){ if(!(onsetPane&&onsetPane.hasData())){ showErr(t('on.snapNone','打点のデータがありません（打点モード＝下の列の見出しの「ONSET」で［打点を解析］すると「打点」を選べます）')); syncSnapUI(); return false; }
+    snapOnset=true; _snapNavWarn=0; syncSnapUI();
+    stat(tf('on.snapSet','分割: 打点（3D ビューのホイール・←→ で使う打点へ。打点を使わない区間と Shift＋ホイールは {val}）',{val:snapLabelOf(snap)})); return true; }
+  snap=v; snapOnset=false; syncSnapUI();
+  if(opMode==='cm'){ cmSnap[cmSnap.i?'b':'a']=snapN(); opSet('snap',JSON.stringify(cmSnap)); }
+  stat(tf('msg.snap','スナップ {val}',{val:snapLabelOf(v)})); return true; }
 let cmSnap=parseSnap(null);   // ChroMapper モードの分割 A/B（{a,b,i}＝1拍を何等分か・i=今使っている方）。NLM オリジナルモードの分割は保存しない（起動の時は 1/2）
+/** 分割の名前（一覧に無い分割＝ChroMapper モードの 1/12・1/32 なども 1/n で出す） */
+function snapLabelOf(v){ const s=snapVals.find(x=>x[0]===v); return s?s[1]:'1/'+Math.round(1/v); }
+/** ツールバーの分割の一覧（選んでいる行・「打点」の間に裏で使う数字の行の枠・「打点」の行の薄さ）とボタンの文字（「打点」の間は「打点・1/4」＝Shift＋ホイールで動く数字も）を今の状態へ */
+function syncSnapUI(){
+  [...snapsEl.children].forEach(c=>{ const on=c.dataset.v===SNAP_ONSET?snapOnset:(!snapOnset&&+c.dataset.v===snap); c.classList.toggle('on',on);
+    if(c.dataset.v===SNAP_ONSET){ c.classList.toggle('snapOff',!(onsetPane&&onsetPane.hasData())); return; }
+    const base=snapOnset&&+c.dataset.v===snap; c.classList.toggle('snapBase',base);
+    c.title=base?t('on.snapBaseTip','「打点」の間も、Shift＋ホイールと打点を使わない区間はこの分割で動きます'):''; });
+  const lb=document.getElementById('tbSnapLabel'); if(!lb) return; const lab=val=>tf('on.snapWith','打点・{val}',{val});
+  lb.textContent=snapOnset?lab(snapLabelOf(snap)):snapLabelOf(snap);
+  if(onsetPane&&onsetPane.hasData()) lb.dataset.w=lab('1/16'); else delete lb.dataset.w; }   // data-w＝見えない一番長い文字の分だけ幅を取っておく（CSS）: T で行き来するたびに、真ん中に寄せた道具の列が左右に動かないように
+/** 分割「打点」⇔ 直前に使っていた数字の分割（T・NLM オリジナルモードと ChroMapper モードの両方）。データが無くて「打点」にできない時は setSnap が知らせる */
+function toggleSnapOnset(){ setSnap(snapOnset?snap:SNAP_ONSET); }
+/** 分割「打点」で今使える物（使う打点・区間・数字の分割の数 n）。分割が数字・データが無い・寄せ直し中は null（その時は数字の分割で動く） */
+function onsetNav(){ if(!snapOnset||!onsetPane) return null; const v=onsetPane.nav(); return v?{beats:v.beats,regions:v.regions,n:Math.round(1/snap)}:null; }
+var _snapNavWarn=0;   // 「打点」なのに使えない時の知らせ（最後に出した時刻・続けて出さない）
+function snapNavWarn(){ const now=performance.now(); if(now-_snapNavWarn<2500) return; _snapNavWarn=now;
+  const val=snapLabelOf(snap);
+  stat(onsetPane&&onsetPane.stale()?tf('on.snapStale','打点を寄せ直しています（それまで {val} で動きます）',{val}):tf('on.snapFallback','打点のデータが無いため、{val} で動きます',{val})); }
+/** ホイール・←→ の行き先（1 つの関数＝tlScrub と ←→ が使う）。from の次（dir=1）・前（dir=-1）。
+ * 分割が数字: 今までの snapV(from±snap)（目盛りの上なら隣の目盛り。目盛りの外から動くと飛ぶことがあるが、前からの動きは変えない）。
+ * 分割が「打点」: 使う打点か、打点を使わない区間の数字の目盛りのうち向きの先で一番近い物（無ければ数字の分割で 1 つ）。numeric＝数字の分割で動く（Shift＋ホイール）。
+ *   「打点」の間の数字の分割の 1 つは隣の目盛り（gridStep＝整数 k ÷ n。打点の上＝目盛りの外から snapV(from±snap) だと 8⅓ から 1/4 で戻る時に 8.25 を飛ばす） */
+function stepBeat(from,dir,numeric){
+  if(snapOnset){
+    if(!numeric){ const nav=onsetNav();
+      if(nav){ const b=onsetNavStep(from,dir,nav); if(b!=null) return Math.max(0,b); }
+      else snapNavWarn(); }
+    const n=Math.round(1/snap); if(Math.abs(n*snap-1)<1e-9) return Math.max(0,onsetGridStep(from,dir,n)); }
+  return Math.max(0,snapV(from+dir*snap)); }
+/** 置く拍（1 つの関数＝ノーツ・ボム・壁・ライトの置く拍・置いたら向きを反転の位置）: 分割が数字なら snapV。「打点」なら使う打点の上はその拍のまま（丸めない）・
+ * 数字の目盛りの上はその目盛り・それ以外（マウスの拍・再生中の位置）は一番近い使う打点か、打点を使わない区間の数字の目盛り */
+function placeSnap(b){ const nav=onsetNav(); return nav?onsetNavSnap(b,nav):snapV(b); }
+/** 今の置く拍（placeAt・壁と同じ lockBeat から） */
+function placeBeat(){ return Math.max(0,placeSnap(lockBeat)); }
 
 // ---- audio ----
 const actx=new (window.AudioContext||window.webkitAudioContext)();
@@ -5696,7 +5912,16 @@ const analyser=actx.createAnalyser(); analyser.fftSize=1024; masterGain.connect(
 const vmData=new Float32Array(analyser.fftSize);
 let audioBuf=null,srcNs=[],playing=false,startedAt=0,offset=0,playStartB=0;
 function aTime(){ if(rpLink) return beatToTimeTM(cur);   // REPLAY とつないでいる間は時刻の元はリプレイ（rpFollow が cur を合わせる）
-  return playing? offset+(actx.currentTime-startedAt): offset; }
+  return playing? songAt(actx.currentTime): offset; }
+// ---- 本編の再生の時計（曲頭からの秒 ⇔ AudioContext の時刻）。曲の音・通過音・メトロノーム・打点の試聴・赤い線・NLE の窓・PREVIEW は全部この 1 つを通る ----
+// startedAt に offset（曲の秒）が鳴り、そこから playRate 倍の速さで進む。playRate＝再生速度（1＝100%・下の「再生速度」）。速さを掛けるのはここだけ
+let playRate=1;
+function songAt(t){ return offset+Math.max(0,t-startedAt)*playRate; }   // max: 遅い時は鳴り始めを少し先に取る（play）＝それまでは始めた所で待つ
+function ctxAt(s){ return startedAt+(s-offset)/playRate; }
+/** 実時間の長さ（秒）の間に進む曲の長さ（秒）。REPLAY とつないでいる間は 1 倍とみなす（時計はリプレイの側） */
+function songSpan(sec){ return rpLink?sec:sec*playRate; }
+/** 音が耳に届くまでの遅れ（実時間）を、今の所の拍に直す。ミリ秒ほどの量なので、現在地点の BPM で足りる */
+function latBeats(){ return songSpan((actx.outputLatency||actx.baseLatency||0)+avOffset/1000)*bpmAtBeat(cur)/60; }
 // 再生を始めた時の3Dのビューの決め方（自分の音で鳴らす時と、つないだリプレイが再生を始めた時の共通）
 function playViewStart(){
   if(camMode==='edit'&&vwB==null) vwB=viewBeat();   // 編集モードは再生開始時にビューアンカーを固定＝以後ヘッドだけが動きカメラ/ビューは非連動（2026-07-14改）
@@ -5714,29 +5939,107 @@ function play(){
   if(curAnim){ cur=curAnim.to; curAnim=null; }   // イージング中に再生したら着地点から
   playViewStart();
   if(!sigConnected('audio')){ showErr('音源の配線が切断されています（ノードエディタで接続してください）'); return; }
-  stopS(); startedAt=actx.currentTime;
+  stopS(); const slow=playRate===1?null:slowOpen(beatToTimeTM(cur));   // 遅い時は、初めの分を伸ばしてから時計を始める（数ミリ秒）
+  startedAt=actx.currentTime+(slow?0.01:0);
   offset=beatToTimeTM(cur); prevPlayBeat=cur; playStartB=cur;   // 遅延補正のクランプ基準（開始拍より後ろへは描画しない）
-  const t0=actx.currentTime, off0=getSongOff();
-  for(const sg of msegs()){                                // セグメントごとにスケジュール（Cカット済み音源・無音トリム対応）
-    const bs=beatToTimeTM(sg.beat), rel=offset-bs;
+  if(slow){ slow.begin(startedAt); srcG=slow.g; slowS=slow; tailArm(srcG,startedAt); }
+  else { const r=schedSongSrcs(actx.currentTime,offset,0); srcG=r.g; srcNs=r.srcs; }   // セグメントごとにスケジュール（鳴らす源はパートの音を聞く間は分けた音）
+  playing=true; document.getElementById('play').textContent='⏸';
+  if(onsetClick) onsetClick.tick(); }   // 打点の試聴: 始めたその場で予約する（始めた拍ちょうどの打点も曲の頭と同じ時刻に鳴る）
+function stopS(){ for(const s of srcNs){ try{s.stop()}catch(e){} try{s.disconnect()}catch(e){} } srcNs=[];
+  if(slowS){ slowS.stop(); slowS=null; }
+  if(srcG){ dropSrcG(srcG); srcG=null; }
+  if(typeof onsetClick!=='undefined'&&onsetClick) onsetClick.cancel(); }   // 打点の試聴の予約も取り消す（止めた・位置を飛ばして始め直した＝play() も通る）
+// ---- 本編の再生の音の源（2026-12-13・パートの音を聞く＝js/onsets/stem-play.js・docs/開発メモ/音と書き出し.md「鳴らす源の差し替え」）----
+// 区間の表（msegs・無音追加 getSongOff）は今までどおり（＝musicPieces・eggPieces と同じ計算）。鳴らす AudioBuffer だけを、パートの音を聞く間は分けた音
+// （元の音源と同じ秒の並び。複数なら同じ時刻に重ねて鳴らす）に差し替える。どれも songGain（曲の音量補正）→ ミュージック音量を通る。
+// srcG＝今の源をまとめる音量部品。再生中にパートを変えたら（stemSwap）、時計（startedAt・offset）はそのまま、今の位置から新しい源を少しずつ上げ、
+// 前の源を少しずつ下げて止める（プツッと鳴らさない・打点の試聴の予約も変わらない）
+var srcG=null;   // var＝作る前に stopS から参照されても TDZ で落ちない
+const SRC_FADE=0.02;
+function songBufs(){ const b=(typeof stemPlay!=='undefined'&&stemPlay)?stemPlay.bufs():null; return b&&b.length?b:[audioBuf]; }
+// 曲の終わりのフェードアウト（songNode.fadeOut・下の「曲の終わりを詰める」）: フェードがある時だけ、まとめの音量部品 g と songGain の間に音量部品 g._tail を 1 つ挟み、
+// 曲の終わりの手前で下げる（tailArm。時刻は ctxAt＝100% でも遅い再生でもパートの音でも同じ曲の秒から下がる）。0 の時は挟まない＝予約は前とまったく同じ。
+// g 自身の音量は差し替え（stemSwap）の上げ下げに使うので、分けてある
+/** まとめの音量部品を作って songGain へつなぐ */
+function newSrcG(){ const g=actx.createGain(), f=songFade(); g._tailKey=tailKey(f);
+  if(f){ g._tail=actx.createGain(); g.connect(g._tail); g._tail.connect(songGain); } else g.connect(songGain);
+  return g; }
+function dropSrcG(g){ try{ g.disconnect(); }catch(_){} if(g._tail) try{ g._tail.disconnect(); }catch(_){} }
+/** g のフェードを、AudioContext の時刻 t0 から予約する（曲の秒は今の時計のまま。始めた所がフェードの途中なら、その大きさから） */
+function tailArm(g,t0){ if(!g._tail) return;
+  const f=songFade(), p=g._tail.gain, s=songAt(t0); p.cancelScheduledValues(0); p.setValueAtTime(fadeGain(f,s),t0);
+  if(f&&s<f.b){ if(s<f.a) p.setValueAtTime(1,ctxAt(f.a)); p.linearRampToValueAtTime(0,ctxAt(f.b)); }
+  g._tailKey=tailKey(f); g._tailAt=f?{from:ctxAt(Math.max(s,f.a)),to:ctxAt(f.b)}:null; }
+const tailKey=f=>f?f.a+':'+f.b:'';
+/** 毎フレーム（再生中だけ）: 再生したまま曲の終わり・フェードが変わった（Music の右端を動かした・Undo）なら予約し直す */
+function tailSync(){ if(!srcG||srcG._tailKey===tailKey(songFade())) return;
+  if(srcG._tail) tailArm(srcG,actx.currentTime); else stemSwap(); }   // フェードの無かった所に付いた＝音量部品を挟むために、今の位置から差し替える
+/** 曲の音を予約する: t0＝鳴らし始める AudioContext の時刻・songT＝その時の曲頭からの秒・fade＝上げる秒（0＝すぐ）。→ {g: まとめの音量部品, srcs} */
+function schedSongSrcs(t0,songT,fade){
+  const g=newSrcG(); tailArm(g,t0); if(fade) fadeUp(g,t0,fade);
+  const out=[];
+  songPieces(t0,songT,(b,when,bo,du)=>{
+    const s=actx.createBufferSource(); s.buffer=b; s.connect(g);
+    s.start(when,bo,du);                                   // 末尾はバッファ終端で自然に無音
+    s._nlm={rel:when-t0,bo,du};                            // 開発用（_dbgApp.stems の sched＝源ごとに同じ区間の表で鳴らしているか）
+    out.push(s); });
+  return {g,srcs:out}; }
+/** 鳴らす区間の表: t0 に曲の songT 秒が鳴る時の、源 b の bo 秒から du 秒ぶんを鳴らす時刻 when を、区間×源ごとに fn へ渡す（segs・bufs＝終わりの試聴が、まだ決めていない区間を渡す） */
+function songPieces(t0,songT,fn,segs=msegs(),bufs=songBufs()){
+  const off0=getSongOff();
+  for(const sg of segs){                                // セグメントごとにスケジュール（Cカット済み音源・無音トリム対応）
+    const bs=beatToTimeTM(sg.beat), rel=songT-bs;
     if(rel>=sg.dur-0.001) continue;
     let when=rel>=0?t0:t0-rel;
     let bo=off0+sg.off+(rel>=0?rel:0);                     // バッファ内の開始位置
     let du=rel>=0?sg.dur-rel:sg.dur;
     if(bo<0){ when+=-bo; du+=bo; bo=0; }                   // off負=先頭無音（その分あとから鳴らす）
-    if(du<=0.001||bo>=audioBuf.duration-0.001) continue;   // 全部無音区間なら鳴らさない
-    const s=actx.createBufferSource(); s.buffer=audioBuf; s.connect(songGain);
-    s.start(when,bo,du);                                   // 末尾はバッファ終端で自然に無音
-    srcNs.push(s);
-  }
-  playing=true; document.getElementById('play').textContent='⏸'; }
-function stopS(){ for(const s of srcNs){ try{s.stop()}catch(e){} try{s.disconnect()}catch(e){} } srcNs=[]; }
+    if(du<=0.001) continue;
+    for(const b of bufs) if(bo<b.duration-0.001) fn(b,when,bo,du);   // 全部無音区間なら鳴らさない（長さは源ごと＝分けた音は元と数 ms 違うことがある）
+  } }
+/** まとめの音量部品 g を t0 から fade 秒で上げる（up＝差し替えが重なった時に、上げている途中の大きさから下げるための控え） */
+function fadeUp(g,t0,fade){ g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(1,t0+fade); g._up=[t0,fade]; }
+/** 鳴らす源が変わった（パートの音を聞く＝stem-play.js・再生速度＝applySpeed）: 再生中なら今の位置から差し替える（REPLAY とつないでいる間は鳴らさない＝何もしない） */
+function stemSwap(){ if(!playing||rpLink||!audioBuf) return;
+  const oldS=srcNs, oldG=srcG, oldSlow=slowS; let t0=actx.currentTime+(playRate===1?0.01:0.04);
+  if(playRate===1){ const r=schedSongSrcs(t0,songAt(t0),SRC_FADE); srcG=r.g; srcNs=r.srcs; slowS=null; }
+  else { const slow=slowOpen(songAt(t0)); slow.begin(t0); srcG=slow.g; srcNs=[]; slowS=slow; tailArm(srcG,t0);
+    t0=Math.max(t0,actx.currentTime+0.008); fadeUp(slow.g,t0,SRC_FADE); }   // 作るのに長く掛かった時は、間に合う所から入れ替える（曲の位置はずれない）
+  if(oldG){ const p=oldG.gain, u=oldG._up; p.cancelScheduledValues(t0); p.setValueAtTime(u?Math.max(0,Math.min(1,(t0-u[0])/u[1])):1,t0); p.linearRampToValueAtTime(0,t0+SRC_FADE); }
+  for(const s of oldS){ try{ s.stop(t0+SRC_FADE+0.01); }catch(_){} s.onended=()=>{ try{ s.disconnect(); }catch(_){} }; }
+  if(oldSlow) oldSlow.stop(t0+SRC_FADE+0.01);
+  if(oldG) setTimeout(()=>dropSrcG(oldG),(SRC_FADE+0.3)*1000); }
+// ---- 再生速度（2026-12-21・js/audio/play-speed.js・docs/開発メモ/音と書き出し.md「再生速度」）: 本編の再生だけを 25〜100% に遅くする（音の高さは変えない） ----
+// playSpeed＝選んだ %（下のツールバーのスライダー #speedSl）・playRate＝時計の速さ（上の songAt）。100% の時は schedSongSrcs のまま・遅い時だけ slowOpen。
+// 保存しない（プロジェクト・projSig・履歴・設定ファイルのどれにも入れない）: 起動・新規・開く（resetAllState）で 100%。曲の終わりの繰り返しでは保つ
+var slowS=null;   // 鳴らしている遅い曲（createSlowSong ＋ まとめの音量部品 g）。var＝作る前に stopS から参照されても TDZ で落ちない
+let playSpeed=100, _speedAt=-1e9, _speedT=0, _slowTickAt=0;
+const SPEED_GAP=80;   // 再生中に続けて動かした時に、鳴らし直す間隔（ミリ秒・差し替えの重なり 60ms より長い）
+/** 曲の終わりの秒（Music の区間の終わり） */
+function songEndSec(){ return msegs().reduce((m,sg)=>Math.max(m,beatToTimeTM(sg.beat)+sg.dur),0); }
+/** 遅い曲を songT（曲頭からの秒）から鳴らす用意をする（初めの約 0.1 秒ぶんを作る）。begin(t0) で鳴り始める */
+function slowOpen(songT){
+  const g=newSrcG(), sr=actx.sampleRate, pieces=[];
+  songPieces(0,0,(buf,at,bo,du)=>pieces.push({buf,at,bo,du}));   // 区間の表は 100% の時と同じ計算
+  const read=createMix(pieces,sr), s=createSlowSong({actx,out:g,rate:playRate,read,attacks:createAttacks(read,sr),song:songT,end:songEndSec()});
+  _slowTickAt=performance.now(); return {...s,g,pieces}; }
+/** 毎フレーム（_tick）: 遅い曲の先の分を少しずつ作る */
+function slowTick(){ const now=performance.now(), dt=now-_slowTickAt; _slowTickAt=now; if(slowS) slowS.tick(dt); }
+function setPlaySpeed(v){ playSpeed=speedOf(v); syncSpeedUI();
+  if(!playing||rpLink){ clearTimeout(_speedT); _speedT=0; applySpeed(); return; }
+  if(!_speedT) _speedT=setTimeout(()=>{ _speedT=0; applySpeed(); },Math.max(0,_speedAt+SPEED_GAP-performance.now())); }
+/** 選んだ速さを時計へ入れる。再生中なら今の位置から続けて、新しい速さの音に差し替える（止めない） */
+function applySpeed(){ const r=playSpeed/100; if(r===playRate) return;
+  if(!playing||rpLink){ playRate=r; return; }
+  _speedAt=performance.now(); const now=actx.currentTime; offset=songAt(now); startedAt=now; playRate=r;
+  stemSwap(); if(onsetClick) onsetClick.tick(); }   // 打点の試聴の予約も、その場で新しい時計に
 // ---- 試聴ノードの再生（Beat Saber選曲画面の近似: 区間の頭と終わりをフェードしてループ・2026-09-28）----
 // 音はMusicと同じ songGain（曲の音量補正→Music音量・マスター音量に従う）へ流す。本編の再生(play)とは排他。
 // ※_pvPlay は var＝起動初期の refreshInfoCards から参照されても TDZ で落ちないように
 var _pvPlay=null;
 const PV_FADE=1.0;   // フェード秒（区間が短い時は長さの1/3まで縮める）
-function stopPrevPlay(){ if(!_pvPlay) return; const p=_pvPlay; _pvPlay=null; clearTimeout(p.timer);
+function stopPrevPlay(){ if(_tailAud) _tailAud.stop(); if(!_pvPlay) return; const p=_pvPlay; _pvPlay=null; clearTimeout(p.timer);
   for(const s of p.srcs){ try{s.stop()}catch(_){} try{s.disconnect()}catch(_){} }
   try{ p.g.disconnect(); }catch(_){} try{ refreshInfoCards(); }catch(_){} }
 function startPrevPlay(id){
@@ -5776,9 +6079,10 @@ function pause(){ if(rpLink){ rpLink.pause(); offset=beatToTimeTM(cur); playing=
 var rpLink=null;    // つないだリプレイ {play(),pause(),seek(秒),state()→{t,playing,hold}}。var＝作る前に aTime 等から参照されても TDZ で落ちない
 var rpCurSet=null;  // 最後に合わせた cur（null＝つないだ直後。これと違えば NLM の側で動かした）
 function rpSetLink(L){
-  if(L){ if(rpLink===L) return; if(playing&&!rpLink) pause(); stopPrevPlay(); rpLink=L; rpCurSet=null; }   // つなぐ＝NLM の音を止める
+  if(L){ if(rpLink===L) return; if(playing&&!rpLink) pause(); stopPrevPlay(); rpLink=L; rpCurSet=null; }   // つなぐ＝NLM の音を止める（再生速度のスライダーは効かなくする＝下の syncSpeedUI）
   else { if(!rpLink) return; rpLink=null; rpCurSet=null; playing=false; vwPlayD=null; offset=beatToTimeTM(cur);   // 外す＝今の位置から NLM の音で続けられる（再生はしない）
     document.getElementById('play').textContent='▶'; }
+  syncSpeedUI();
 }
 /** リプレイの窓の中で押したキー（bridge.js が Tab と Ctrl の組み合わせだけ渡す）。窓の中を押した後は入力が窓へ行き、NLM のキーが効かなくなるため。
  * Tab＝左上の窓の切り替え（窓の上にマウスがある＝pv の窓）。切り替えたら入力を NLM へ戻す（隠れた窓に残さない）。
@@ -5843,7 +6147,7 @@ applyShowKeys();
 { const posSaved=JSON.parse(localStorage.getItem('bsnm_keypos')||'{}');
   const foldSaved=JSON.parse(localStorage.getItem('bsnm_keyfold')||'{}');
   const clampXY=(el,x,y)=>{ const p=el.offsetParent||document.body;
-    return [Math.max(0,Math.min(x,p.clientWidth-el.offsetWidth)), Math.max(0,Math.min(y,p.clientHeight-el.offsetHeight))]; };
+    return [Math.max(0,Math.min(x,p.clientWidth-el.offsetWidth-1)), Math.max(0,Math.min(y,p.clientHeight-el.offsetHeight))]; };   // -1＝offsetWidth は端数を丸める。ぴったりに置くと残りの幅が端数だけ足りず、行が折り返して縦に伸びる
   const mkFloat=(id,closeInfo)=>{ const el=document.getElementById(id); if(!el) return;
     const bd=document.createElement('div'); bd.className='mkbody';
     while(el.firstChild) bd.appendChild(el.firstChild);   // 既存の中身はボディへ（レンダラはボディだけ書き換える）
@@ -5889,7 +6193,7 @@ applyShowKeys();
 document.getElementById('play').addEventListener('click',()=>playToggle());
 /** 利用者の再生／停止（Space・▶）。ChroMapper モードは、止めた位置を今の分割へそろえる・曲の終わりからは始めない（NLM オリジナルモードは頭から繰り返す） */
 function playToggle(){
-  if(playing){ pause(); if(opMode==='cm'&&!rpLink){ cur=Math.max(0,snapV(cur)); offset=beatToTimeTM(cur); tlFollow(cur); } return; }
+  if(playing){ pause(); if(opMode==='cm'&&!rpLink){ cur=Math.max(0,placeSnap(cur)); offset=beatToTimeTM(cur); tlFollow(cur); } return; }   // 止めた所を置く拍へ丸める（分割「打点」なら一番近い使う打点＝placeSnap）
   if(opMode==='cm'&&!rpLink&&audioBuf&&pastSongEnd(curAnim?curAnim.to:cur)){ stat(tf('msg.cmAtEnd','曲の終わりです（{key} で先頭へ）',{key:hkStr('jumpStart')})); return; }
   play(); }
 
@@ -5908,6 +6212,16 @@ function metroTick(){ const t=actx.currentTime;
   const g=actx.createGain(); g.gain.setValueAtTime(0.3,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.03);
   o.connect(g); g.connect(metroGain); o.start(t); o.stop(t+0.04); }
 let prevPlayBeat=0;
+// 打点の試聴（2026-12-13・js/onsets/onset-click.js・docs/開発メモ/打点.md「試聴」）: 再生中に使う打点の位置でクリック。毎フレームで「またいだか」を見る
+// 通過音・メトロノームと違い、AudioContext の時刻で先読みして予約する（曲の音と同じ時計）。音量は環境設定の「打点の試聴の音量」（volCfg.on）
+const onsetClickGain=actx.createGain(); onsetClickGain.gain.value=0.225; onsetClickGain.connect(masterGain);
+/** 試聴を鳴らす時の時計の基準 {startedAt, offset, rate}（鳴らさない時 null）: 入・再生中・REPLAY とつないでいない（rpLink の間は鳴らさない）・打点モード
+ *  （NLE・INFO では分割が「打点」でも鳴らさない＝ノーツの通過音と混ざる・2026-12-21 利用者の要望） */
+function onsetClickClock(){ if(!playing||rpLink||!onsetPane||!onsetPane.clickOn()) return null;
+  if(nodeColMode!=='onset') return null;
+  return {startedAt,offset,rate:playRate}; }
+var onsetClick=createOnsetClick({actx,out:onsetClickGain,clock:onsetClickClock,songAt,ctxAt,timeOf:b=>beatToTimeTM(b),beatOf:s=>timeToBeatTM(s),
+  beats:()=>{ const v=onsetPane?onsetPane.nav():null; return v?v.beats:null; }});   // var＝stopS 等から作る前に参照されても TDZ で落ちない
 
 // ---- load / save ----
 let rawDiff=null, diffV3=false, currentDiffName='';
@@ -6716,7 +7030,7 @@ async function loadSongFromItem(item,beat,ask=true){
     // この起動の間は疑似ハンドル（/__lib/file）で読む。ブラウザで選んだフォルダの曲はパスが分からない（その起動の間だけ）
     const np=await libSongNativePath(item);
     if(songNode){ songNode.name=f.name; songNode.handle=fh; songNode.nativePath=np; }
-    musicBeat=Math.max(0,beat); musicSegs=null; musicSelSet=new Set([0]); metaDirty=true;
+    musicBeat=Math.max(0,beat); musicSegs=null; musicSelSet=new Set([0]); metaDirty=true; if(songNode) delete songNode.fadeOut;   // フェードも前の曲の物（applyLoadedSong と同じ）
     showOk(tf('msg.audioPlaced','音源を配置しました: {name}（拍 {beat}{bpm}）',{name:f.name,beat:musicBeat,bpm:bpm>0?`${t('word.midDot','・')}BPM ${BPM}`:''}));
     if(re) return false;
     if(ask) anaAfterLoad();
@@ -7085,7 +7399,7 @@ async function addSongLine(item,wx,wy,place){   // place={beat,lk,track,pick}: �
     +(frag._v4bad?tf('msg.bulkSongV4Bad','　※v4 の譜面のうち、中身の番号が合わない物（{n}個）は読み込んでいません',{n:frag._v4bad}):''));
 }
 // MEDIA の譜面のドロップ（addSongLine。アセットは下の assetDropLane）の行き先のレーン: 一番数字の低いトラック(Notes1/Light1=一番下)から空きを探す（重なる分だけ上へ・
-// ドロップしたレーンには縛られない）。全部埋まっていれば一番上にレーンを足して track0（3Dで置く時の clipSlotAt と同じ。レーンの既定が1本になったため、
+// ドロップしたレーンには縛られない）。全部埋まっていれば一番上にレーンを足して track0（3Dで置く時の clipSlotAt と同じ。初めのレーンが少ないので、
 // 重ねて入れるたびに断らない・2026-10-20）。履歴もここで積む: レーンを足す時は全難易度のクリップがずれる＝'diffs'、足さない時は 'node'。
 // -1＝上限で足せない（何も変えず履歴も積まない）
 function mediaDropTrack(beat,len,lk){
@@ -7274,6 +7588,9 @@ function resetAllState(){ _openSeq++;   // 新規/開く/最近使った の直�
   projDiffs={}; currentDiffName=''; rawDiff=null;
   markers=[]; _mkSeq=0;
   if(songAna) songAna.reset();                                         // 曲の解析の結果も持ち越さない（解析中ならやめる）
+  if(onsetPane) onsetPane.reset();                                     // 打点のデータ・区間・選択も持ち越さない
+  if(stemPlay) stemPlay.reset();                                       // パートの音を聞く（ソロ）も外す（覚えている分けた音も手放す）
+  if(stemWave) stemWave.reset();                                       // 分けた音の波形も手放す
   if(reviewPanel) reviewPanel.reset();                                 // 審査の指摘も持ち越さない
   _flatDirty=false;                                                    // ★未反映の3D編集フラグを消す＝旧フラットが新クリップへ同期されない
   chainCurveGlobal={...CHAIN_CURVE_DEFAULTS};
@@ -7285,6 +7602,8 @@ function resetAllState(){ _openSeq++;   // 新規/開く/最近使った の直�
   selection.clear(); lightSelection.clear(); layerSel=new Set(); gizmoMode=null;
   layerLockS.clear(); layerMuteS.clear(); layerSoloS.clear();          // レーンのロック/ミュート/ソロも持ち越さない
   editOnlyTr=null; hideEditOnlyBand();                                 // 単独編集も持ち越さない
+  setPlaySpeed(100);                                                   // 再生速度も 100% へ（遅いまま忘れて次の譜面で戸惑わない）
+  autoFlipFresh(true);                                                 // 置いたら向きを反転: 前の譜面の続きの向きを持ち越さない（初めは↓から）
   resetLanes();                                                        // レーンの数も既定へ（以前は前のプロジェクトの数のまま新規になり、増やした分が残った。開く時は applyProject が保存した数にする）
   _lkHold=false; _lkParSig.clear(); _lkWarned.clear(); _linkVer++; hideLinkBand();   // リンクの控え・帯も持ち越さない
   _cpal=[]; lightBrush.chroma=null; lightBrush._lastChromaHex=null; _lightPalIdx=-1;   // クロマパレット/ブラシは持ち越さない＝新規は空・既定(左ノーツ色)。開くファイルはapplyProjectで上書き（ヘルバ様指定 2026-07-13）
@@ -7349,6 +7668,7 @@ async function applyProject(pj){
   // セクションタグ: .nlmf（旧 .bsnm）> 既定
   markers=(pj&&Array.isArray(pj.markers))?structuredClone(pj.markers):[]; _mkSeq=markers.length;   // マーカー復元
   if(songAna) songAna.load(pj&&pj.analysis);   // 曲の解析の結果（帯・付け直した名前・解析した時の目盛り）。中身は song-analysis.js が確かめる
+  if(onsetPane) onsetPane.load(pj&&pj.onsets);   // 打点の形と区間・選択（ファイル由来＝onset-data.js の checkOnsets・checkPick）。寄せた結果は目盛りから作り直す
   if(reviewPanel) reviewPanel.load(pj&&pj.review);   // 審査の指摘（済みの印・返事も）。中身はファイル由来なので review-data.js の sanitizeReview が確かめる
   njsCfg=(pj&&pj.njsCfg&&typeof pj.njsCfg==='object')?structuredClone(pj.njsCfg):{};   // 難易度別NJS/オフセットの編集値を復元
   if(pj&&pj.chainCurveGlobal&&typeof pj.chainCurveGlobal==='object')
@@ -7756,6 +8076,7 @@ async function loadDiff(f){ if(!f) return;
     selection.clear(); rebuild();   // 履歴は消さない＝難易度をまたいで1本で辿れる（各項目のdiffタグで戻り先が分かる・ヘルバ様指定 2026-07-17）
     stat(tf('msg.projStats','[project] BPM {bpm} ・ ノーツ{notes} ボム{bombs} 壁{walls} アーク{arcs} チェーン{chains}',{bpm:BPM,notes:notes.length,bombs:bombs.length,walls:walls.length,arcs:arcs.length,chains:chains.length}));
     if(mapCheckPanel) mapCheckPanel.diffChanged();   // 譜面チェックの結果は今の難易度の分だけ開く
+    autoFlipFresh(false);                            // 置いたら向きを反転: 次の向きをこの難易度のノーツから求め直す
     return; }
   // 編集データが無い＝ゼロから作る新しい難易度（箱は難易度ごとに独立=空のタイムラインから）
   currentDiffName=f; rawDiff=EMPTY_V3(); diffV3=true;
@@ -7763,7 +8084,8 @@ async function loadDiff(f){ if(!f) return;
   resetDiffSections();
   selection.clear(); rebuild(); stashCurrentDiff();   // 履歴は消さない（上と同じ理由）
   stat(tf('msg.newDiffStart','新しい難易度を開始: {name}',{name:f.replace(/Standard\.dat$/,'')}));
-  if(mapCheckPanel) mapCheckPanel.diffChanged(); }
+  if(mapCheckPanel) mapCheckPanel.diffChanged();
+  autoFlipFresh(false); }
 function stat(s){ document.getElementById('stat').textContent=(typeof s==='string')?t('m:'+s,s):s; }
 
 function buildDiffJsonFor(st){
@@ -7873,7 +8195,7 @@ function decDiff(st){ if(!st) return st;
 // **保存する最上位の項目を buildProjectText に足したら、ここにも足す**（足さないと、その項目を書かない時＝空の時に開いたファイルの古い値が蘇る）
 const PJ_KNOWN=new Set(['format','version','savedAt','bpm','tempoParts','current','musicBeat','musicSegs','songDeleted',
   'noteRed','noteBlue','laserRed','laserBlue','markers','notesLanes','lightLanes','info','infoGraph','njsCfg','coverData',
-  'chainCurveGlobal','chromaPalette','laneStates','view','analysis','review','graph','difficulties',
+  'chainCurveGlobal','chromaPalette','laneStates','view','analysis','review','onsets','graph','difficulties',
   'sections']);   // ここから下は捨てる古い項目: sections＝保存形式 v1 のトップレベルのクリップ（v2 で廃止・applyProject が移す）
 const PJ_EXTRA_MAX={keys:64,keyLen:200,bytes:32*1024*1024};   // 控える項目の数・名前の長さ・値（JSON の文字数）の合計
 let _pjExtra=[];   // [[項目の名前, 値]]（開いた時の値のまま・resetAllState で消す）
@@ -7902,6 +8224,7 @@ function buildProjectText(){
     view:{beat:curAnim?curAnim.to:cur,span:tlSpan,b0:tlShownB0()},   // 再生位置（ジャンプの途中なら着地点）とNLEのズーム・表示位置（開いた時に復元）。projSigには入れない＝動かしただけでは未保存にしない（2026-10-06）
     analysis:songAna?songAna.save():undefined,   // 曲の解析の結果（無ければキーごと書かない）。projSig にも入れる＝名前の付け直しで未保存
     review:reviewPanel?reviewPanel.save():undefined,   // 審査の指摘・済みの印・返事（無ければキーごと書かない）。projSig にも入れる＝済み・返事で未保存
+    onsets:onsetPane?onsetPane.save():undefined,   // 打点の形（裏側の onsets そのまま）＋pick（区間と選択）。無ければキーごと書かない。寄せた結果は入れない
     graph:{...(graphIO||{}),...(graphIO&&graphIO.out?{out:{...graphIO.out,diffs:outDiffs}}:{}),edges:graphEdges,
       song:songNode?(({handle,...r})=>r)(songNode):null,
       extra:extraNodes.map(({handle,...r})=>r),
@@ -7961,7 +8284,7 @@ async function pickSaveFile(suggestedName=projFileName()||'project.nlmf'){
 }
 // 保存 = .nlmf（開いたファイル・前に保存したファイルへ上書き。無ければ保存先を選ぶ）。saveAs=true で保存先を選択
 // クリップが無くても保存する（2026-12-13・利用者の決定）: 以前は今の難易度のクリップが無いと「保存対象がありません」で止めていた（原作の頃から。今の難易度だけを
-// 見ていた＝他の難易度にクリップがあっても止まった）。曲・解析・マーカー・INFO だけの作業も残す。空の新規も保存できる（開くと空のまま・余計なクリップは作らない）。
+// 見ていた＝他の難易度にクリップがあっても止まった）。曲・解析・打点・マーカー・INFO だけの作業も残す。空の新規も保存できる（開くと空のまま・余計なクリップは作らない）。
 // 開くのに失敗した時は applyOpenedProject・openFromNativeArg が保存先を外す（途中まで読んだ中身で開いたファイルを上書きしない＝以前はこの止めが偶然それも防いでいた）
 // 流れ（2026-12-17）: 保存先を決める（saveDest）→ 前の書き込みが終わるのを待つ（saveQueue）→ 中身を作って書く（saveRun）。
 //  - 保存済みの基準は、書く中身を作った時の印（savedAs）。書いている間（古い中身を控える間・NAS で遅い時）の編集は未保存のまま。前は書き終わった時の中身を基準にしていて、ファイルに無い編集が保存済みになった
@@ -8111,6 +8434,7 @@ function _sigHead(){
     ig:{...infoGraph,cam:undefined},njsCfg,chainCurveGlobal,cpal:_cpal,lanes:[[...layerMuteS],[...layerSoloS],[...layerLockS]],
     ana:songAna?songAna.sig():undefined,   // 曲の解析の結果・付け直した名前（無ければキーごと無し＝解析していない旧プロジェクトの比較は変わらない）
     rv:reviewPanel?reviewPanel.save():undefined,   // 審査の指摘（無ければキーごと無し）
+    ons:onsetPane?onsetPane.sig():undefined,   // 打点の形の小さな印（音源・拾い方の版・数）＋区間と選択（無ければキーごと無し・打点の形の全部は直列化しない）
     graph:{...gio,edges,song:noH(songNode),extra:extraNodes.map(noH),altIns,altOuts,altSongs:altSongs.map(noH),activeUids}};
 }
 // ---- 開いた後に遅れて入る物（音源の名前・書き出し先の写しなど）を、利用者の編集と混ぜずに「保存済みの基準」へ足す（2026-12-17） ----
@@ -8278,12 +8602,12 @@ if(NLM_DEV) window._dbgApp=Object.freeze({
   /** ノーツの角度の微調整（raw.a）と、3D の傾き（度） */
   angles:()=>notes.map(n=>{ const m=meshes.find(x=>x.obj===n); return {beat:n.beat,x:n.x,y:n.y,a:(n.raw&&n.raw.a)||0,rot:m?Math.round(THREE.MathUtils.radToDeg(m.group.rotation.z)*100)/100:null}; }),
   /** 床の拍の線（tests/e2e_edit/test_floor.py 用）: 設定と、描いている線の色・太さ（NOTES・LIGHTING の順。beats＝拍ごと・sub＝分割の線の色） */
-  beatLines:()=>{ const vb=viewBeat(), L=(m)=>[m.material.color.getHex(),m.scale.z];
+  beatLines:()=>{ const vb=worldBeat(), L=(m)=>[m.material.color.getHex(),m.scale.z];
     return {mode:beatLine,beats:beatPool.map((m,i)=>m.visible?{beat:Math.round((m.position.z/ZPB+vb)*1e6)/1e6,notes:L(m),light:L(laneBeatPool[i])}:null).filter(Boolean),
       sub:[subPool[0].material.color.getHex(),laneSubPool[0].material.color.getHex()]}; },
   /** 床の線と枠の下の端の場所（同上）: 実物の形の範囲 {y:[下,上], z:[手前,奥], x:[…]}。beat＝今の画面の拍の線（表示中の物・拍つき）・head＝再生ヘッドの赤い線・
    *  frame＝再生ヘッドの枠（今の画面の物）・mouse＝マウスの拍の黄色い線（出ていなければ null） */
-  floorLines:()=>{ const vb=viewBeat(), B=(m)=>{ const b=new THREE.Box3().setFromObject(m); return {x:[b.min.x,b.max.x],y:[b.min.y,b.max.y],z:[b.min.z,b.max.z]}; };
+  floorLines:()=>{ const vb=worldBeat(), B=(m)=>{ const b=new THREE.Box3().setFromObject(m); return {x:[b.min.x,b.max.x],y:[b.min.y,b.max.y],z:[b.min.z,b.max.z]}; };
     return {beat:(lightMode?laneBeatPool:beatPool).filter(m=>m.visible).map(m=>({beat:Math.round((m.position.z/ZPB+vb)*1e6)/1e6,...B(m)})),
       head:B(playFloorLine),frame:B(lightMode?_lRedFrame:pfNotes.children[0]),mouse:mouseLine.visible?B(mouseLine):null}; },
   /** 今の所を左クリックしたら起きる事（tests/e2e_edit/test_place_over.py 用）: act（over＝上書き・select・place・block＝置けない・null）と相手・ゴーストの表示とマス・
@@ -8291,6 +8615,8 @@ if(NLM_DEV) window._dbgApp=Object.freeze({
   place:()=>{ const b3=o=>o?{kind:o.kind,beat:o.beat??o.b,x:o.x,y:o.y}:null, hid=_overHid&&_overHid.group.children.every(c=>!c.visible)?_overHid.obj:null;
     return {beat:autoFlipBeat(),act:_plan.act,obj:b3(_plan.obj),ghost:ghost.visible&&editGroup.visible?{x:Math.round(1.5-(ghost.position.x-NOTE_DX)/LANE),y:Math.round((ghost.position.y-BASE_Y)/LAYER)}:null,
       hidden:b3(hid),shown:meshes.filter(m=>m.group.children.some(c=>!c.visible)).length,hover:hoverBox.visible,base:{..._bBase}}; },
+  /** スクロールの滑り（tests/e2e_edit/test_view_slide.py 用）: 入っているか・絵のずれ（拍。0＝滑っていない）・絵の拍（世界の基準）・赤い枠と置く枠の z・スペクトログラムの帯の中心 */
+  slide:()=>({on:slideOn,left:slideNow(),world:worldBeat(),head:playFrame.position.z/ZPB,grid:editGroup.position.z/ZPB,band:specBand.position.z/ZPB+worldBeat(),bakes:_specBakes}),
   cam:()=>({pos:camera.position.toArray(),tgt:controls.target.toArray(),anim:!!curAnim,vwB}),   // 3Dカメラの位置・注視点と、先頭等への移動（イージング）中か
   swing:()=>({on:swingWarnOn,warned:[...swingWarnSet].map(n=>({beat:n.beat,x:n.x,y:n.y,c:n.c,d:n.d})),
     lamp:!!document.getElementById('swingLamp')?.classList.contains('on'),frames:swingPool.filter(g=>g.visible).length}),
@@ -8313,11 +8639,34 @@ if(NLM_DEV) window._dbgApp=Object.freeze({
     band:_specWinCols?{cB:parseInt(_specWinKey,10)/4,cols:Array.from(_specWinCols)}:null}),
   /** 曲の解析（tests/e2e_nle/test_analysis.py 用）: 帯が出ているか・解析中の段階と進み具合・目盛りが変わったか・帯の上の知らせ・保存する中身・帯に描く文字 */
   analysis:()=>songAna?songAna.dbg():null,
+  /** 打点モード（tests/e2e_nle/test_onsets.py 用）: データ・区間（保存の形）・選択・寄せた結果が今の目盛りの物か・使う打点の拍・区間ごとの数 */
+  onsets:()=>onsetPane?{...onsetPane.dbg(),mode:nodeColMode,avail:onsetModeAvail(),usedBeats:onsetUsedBeats()}:null,
+  /** 打点モードの画面の位置（ページ座標px）: 拍 beat の x・行の y・溝の部品の矩形 */
+  onsetScreen:beat=>onsetPane?onsetPane.screen(beat??cur):null,
+  /** パートの音を聞く（tests/e2e_nle/test_stem_play.py 用）: 選んだ・鳴らしているパート・読めた音（長さ・速さ・チャンネル）・札・分け直し。
+   * srcs＝今予約している曲の源（パートの名前・'song'＝元の曲）・sched＝その予約（rel＝始めた時刻からの秒・bo＝音の中の位置・du＝長さ）・playing・linked（REPLAY とつないでいるか） */
+  stems:()=>stemPlay?{...stemPlay.dbg(),srcs:(slowS?slowS.pieces.map(p=>p.buf):srcNs.map(s=>s.buffer)).map(b=>stemPlay.nameOf(b)||(b===audioBuf?'song':'?')),
+    sched:srcNs.map(s=>({n:stemPlay.nameOf(s.buffer)||(s.buffer===audioBuf?'song':'?'),...(s._nlm||{})})),playing,linked:!!rpLink,
+    songDur:audioBuf?audioBuf.duration:null,ctxRate:actx.sampleRate}:null,
+  /** 再生速度（tests/e2e_nle/test_play_speed.py 用）: 選んだ %・時計（速さ rate・基準 startedAt・offset・今の曲の秒 song・AudioContext の時刻 now・音の出口の遅れの拍 latB）・
+   * 100% の時の予約の数 srcs・遅い時の流れ slow（予約の数 nodes・先の秒 ahead・最近の予約 log・作るのに掛かったミリ秒 ms ほか。無ければ null）・鳴らす区間の表 pieces */
+  speed:()=>{ const now=actx.currentTime; return {pct:playSpeed,rate:playRate,playing,linked:!!rpLink,startedAt,offset,song:playing&&!rpLink?songAt(now):aTime(),now,latB:latBeats(),srcs:srcNs.length,
+    slow:slowS?slowS.dbg():null,pieces:slowS?slowS.pieces.map(p=>({at:p.at,bo:p.bo,du:p.du})):null,end:songEndSec()}; },
+  /** 分けた音の波形（tests/e2e_nle/test_stem_wave.py 用）: 今の音源の id・状態・間隔の秒・数・パート・取りに行った数・最後に描いた物（段・数・貼った区間） */
+  stemWave:()=>stemWave?stemWave.dbg():null,
+  /** 分割「打点」と試聴（tests/e2e_nle/test_onset_place.py 用）: 分割が打点か・数字の分割・今使えるか・ツールバーの文字・置く拍（lockBeat・丸める前のマウスの拍）・
+   * 一覧で「裏で使う数字」の印の付いた行 base・NLE のルーラーの印の拍（最後の描画・窓の範囲）・3D の床の線の拍（最後のフレーム）・
+   * 3D の印（marks: on＝見えているか・lit＝はっきりした黄か（false＝暗めの黄）・color＝今の色・list＝拍と x・y・z の範囲・gap＝置いてよいすき間の x の範囲＝スペクトログラムの帯の縁〜白い線の端）・試聴（予約の数・最近の予約＝拍・鳴らす時刻・曲頭からの秒・今の時計） */
+  onsetSnap:()=>{ const X=o=>{ const b=new THREE.Box3().setFromObject(o); return [b.min.x,b.max.x]; }, vb=worldBeat(), g=onsetMarks.geometry; g.computeBoundingBox();
+    const e=onsetMarks.instanceMatrix.array, k=g.boundingBox, marks={on:noteRoot.visible&&onsetMarks.visible,lit:_onMarkLit,color:'#'+onsetMarks.material.color.getHexString(),gap:[X(specBand)[1],X(beatPool[0])[0]],
+      list:Array.from({length:onsetMarks.count},(_,i)=>{ const [x,y,z]=e.slice(16*i+12,16*i+15); return {beat:Math.round((z/ZPB+vb)*1e4)/1e4,x:[x+k.min.x,x+k.max.x],y,z:[z+k.min.z,z+k.max.z]}; })};
+    return structuredClone({on:snapOnset,snap,active:!!onsetNav(),label:document.getElementById('tbSnapLabel')?.textContent||'',lockBeat,hoverRaw,
+    base:[...snapsEl.querySelectorAll('.snapBase')].map(c=>c.textContent),placeBeat:placeBeat(),nle:_onTicks,floor:_onFloorB,marks,click:{...onsetClick.dbg(),clock:onsetClickClock(),now:actx.currentTime}}); },
   /** 審査の指摘（tests/e2e_misc/test_review.py 用）: 一覧が開いているか・項目（済み・返事・NLM の拍）・拍の無い行・読み込んだ物・選んでいる項目・一覧に出ている行・最後の知らせ・飛んだ結果 */
   review:()=>reviewPanel?reviewPanel.dbg():null,
   /** REPLAY の窓（tests/e2e_misc/test_replay.py 用）: 出しているか・一覧と再生のどちらか・一覧の行・開いているリプレイ・窓の状態（none/loading/ready/linked）・
    * 最後に届いたリプレイの時刻・送った位置を待っているか・endSec で止める秒・ズーム・知らせの文。nlm＝NLM の側の再生位置（秒）・再生中か・つないでいるか */
-  replay:()=>replayPane?{...replayPane.dbg(),pvMode,nlm:{sec:beatToTimeTM(cur),beat:cur,playing,linked:!!rpLink,srcs:srcNs.length}}:null,
+  replay:()=>replayPane?{...replayPane.dbg(),pvMode,nlm:{sec:beatToTimeTM(cur),beat:cur,playing,linked:!!rpLink,srcs:srcNs.length+(slowS?1:0)}}:null,
   /** REPLAY の「点を重ねる」（tests/e2e_misc/test_replay_marks.py 用）: 渡されているか・出しているか（同じ難易度）・NLE の印（最後の描画の時点・ページ座標px）・
    * 3D の輪（最後のフレームで見えている物＝物の種類・拍・列・段・色・段・色の値）・合わない出来事の数・3D のツールチップ */
   rpMarks:()=>{ const r=ndcv.getBoundingClientRect(), on=rpMarksOn(), M=on?rpMarksMatch():null;
@@ -8368,8 +8717,8 @@ if(NLM_DEV) window._dbgApp=Object.freeze({
   coverFit:()=>{ const cid=connectedNodeId('cover'), n=cid&&infoGraph.nodes[cid], el=cid&&infoWorldEl.querySelector(`.iGrp[data-node="${cid}"] .nCovFit`);
     return structuredClone({cid:cid||null,fit:(n&&n.data.fit)||null,card:el&&el.style.display!=='none'?el.querySelector('span').textContent:''}); },
   view:()=>nodeColMode,
-  /** 音量（検証用・値の複製）: 環境設定の値・今の倍率（マスター・曲・ノーツ音・メトロノーム）・ミュージック音量の目盛り（0〜100 を 25 ごと） */
-  vol:()=>({cfg:{...volCfg},master:masterGain.gain.value,music:gain.gain.value,notes:hitGain.gain.value,metro:metroGain.gain.value,
+  /** 音量（検証用・値の複製）: 環境設定の値・今の倍率（マスター・曲・ノーツ音・メトロノーム・打点の試聴）・ミュージック音量の目盛り（0〜100 を 25 ごと） */
+  vol:()=>({cfg:{...volCfg},master:masterGain.gain.value,music:gain.gain.value,notes:hitGain.gain.value,metro:metroGain.gain.value,onset:onsetClickGain.gain.value,
     musicScale:[0,25,50,75,100].map(musicVolGain)}),
   /** 3Dビューのマス(x=lineIndex,y=lineLayer)の画面座標（ページ座標px）。配置グリッドが出ている時のクリック位置に使う */
   cellScreen:(x,y)=>{ const p=cellPlanes.find(c=>c.userData.x===x&&c.userData.y===y); if(!p) return null;
@@ -8383,12 +8732,13 @@ if(NLM_DEV) window._dbgApp=Object.freeze({
   under:(x,y)=>{ const r=cv.getBoundingClientRect(), p=pointer.clone(); pointer.set(((x-r.left)/r.width)*2-1,-((y-r.top)/r.height)*2+1); const o=objUnder(); pointer.copy(p);
     return o?{kind:o.kind,beat:o.beat??o.b,x:o.x,y:o.y}:null; },
   /** ライトレーンli（0=左端）の拍beatの床の画面座標（ページ座標px。ライト範囲選択の判定点と同じ） */
-  lightLaneScreen:(li,beat)=>{ const r=cv.getBoundingClientRect(), v=new THREE.Vector3(LANE_X0+li*LANE_DX,0.03,(beat-viewBeat())*ZPB).project(camera);
+  lightLaneScreen:(li,beat)=>{ const r=cv.getBoundingClientRect(), v=new THREE.Vector3(LANE_X0+li*LANE_DX,0.03,(beat-worldBeat())*ZPB).project(camera);
     return {x:r.left+(v.x+1)/2*r.width, y:r.top+(1-v.y)/2*r.height, inView:v.z<1}; },
   /** NLE（レイヤービュー）の拍beatのx と各帯・レーンの上端y（ページ座標px）。帯はキャンバスに直接描くのでDOMから取れない */
   nleScreen:beat=>{ const r=ndcv.getBoundingClientRect();
     return {x:r.left+lBeatToX(beat??cur), left:r.left, top:r.top, w:r.width, h:r.height, gut:LGUT,
-      ruler:r.top, marker:r.top+LRULER-MKRH, tempo:r.top+LRULER-MKRH-TPRH, lanes:r.top+LRULER, laneH:laneHt('n'), laneHL:laneHt('l'),   // レーンの高さ（laneH＝ノーツ・laneHL＝ライト。2026-10-20〜別の高さ）
+      ruler:r.top, marker:r.top+LRULER-MKRH, tempo:r.top+LRULER-MKRH-TPRH, lanes:r.top+LRULER, laneH:laneHt('n'), laneHL:laneHt('l'), lanePct,   // レーンの高さ（laneH＝ノーツ・laneHL＝ライト）と環境設定の倍率（%）
+      free:laneVoid().map(y=>r.top+y),   // レーンの下の空き [上端, 下端]（空きが無ければ同じ値）
       notes:Array.from({length:notesLanes},(_,i)=>r.top+laneY('n',i)), lights:Array.from({length:lightLanes},(_,i)=>r.top+laneY('l',i)),
       eo:_eoBtns.map(b=>({t:b.t,x:r.left+b.x,y:r.top+b.y,w:b.w,h:b.h}))}; },   // 溝の単独編集の帯の押せる所（最後の描画の時点・窓の外は無い）
   /** NLEの状態（tests/e2e_nle の検証用）: 今の難易度のクリップ（位置と中身の数）・選択・分割モード・貼り付け・マーカー・レーンの状態・Music */
@@ -8412,6 +8762,12 @@ if(NLM_DEV) window._dbgApp=Object.freeze({
     const b=document.getElementById('lkBand');
     return structuredClone({clips,flats,band:b&&b.classList.contains('on')?{kind:b.dataset.lk,text:b.textContent}:null}); },
   /** 曲の音量補正: 値（dB）・再生へ反映済みの値（dB）・再生の音量部品の今の倍率 */
+  /** 曲の終わりを詰める（tests/e2e_nle/test_song_tail.py 用）: フェードの秒・曲の終わりの秒・書き出す長さ・詰めてあるか・ボタンの様子・再生中のフェードの予約（from・to＝AudioContext の時刻）と
+   *  今の大きさ・試聴（鳴らす範囲・予約・今の秒）・開いている画面の値 */
+  tail:()=>({fade:getSongFade(),end:songEndSec(),egg:eggLength(),on:tailOn(),btn:(b=>({text:b.textContent,tip:b.title,cls:b.className}))(document.getElementById('tailBtn')),
+    play:srcG?{node:!!srcG._tail,at:srcG._tailAt||null,gain:srcG._tail?srcG._tail.gain.value:1}:null,
+    aud:_tailAud?{from:_tailAud.from,end:_tailAud.end,fade:_tailAud.fade,sched:_tailAud.sched,pos:_tailAud.pos()}:null,dlg:_tailDlg?_tailDlg.state():null}),
+  tailX:s=>_tailDlg?_tailDlg.x(s):null,   // 画面の波形の、曲の s 秒の場所（ページ座標 px）
   songGain:()=>({db:getSongGainDb(),applied:_songGainApplied,param:songGain.gain.value}),
   /** NLE・Musicの表示窓（拍）: 左端・幅（ズーム）・手動スクロール中か・追従を始める位置（窓の中の割合） */
   tl:()=>({b0:tlShownB0(),span:tlSpan,manual:tlViewB0!=null,followAt:TL_FOLLOW_AT,seekHover:tlSeekHover}),
@@ -8625,6 +8981,22 @@ reviewPanel=installReviewPanel({t,tf,dispDiff,stat,
 /** タイムライン（NLE の数字の帯の下の方）の審査の指摘の印。今の難易度の分だけ。重さの色・済みは薄く・選んでいる指摘は縦の線（範囲は帯） */
 const _rvRects=[];   // 印の当たり判定（最後の描画の時点・キャンバスの px）
 const RV_SEV_COL={X:'#ff5a6a','?':'#f0a03c',S:'#5aa8ff',N:'#a0a6b0','':'#f2c94c'};
+// ---- 使う打点の印（NLE のルーラー・2026-12-13・docs/開発メモ/打点.md「印」）: マーカー帯の下の縁（LRULER の上 ONSET_TICK_H px）に細い黄の縦線。
+// 数字の帯の下の方（審査の指摘の ▼・REPLAY の点）・テンポパートの帯・マーカーの ◆ と名前に重ならない高さ。レーンの高さ（laneGeom）は変えない。
+// 描くのは窓の範囲だけ（二分探索）・同じ画素の列は 1 本。分割が「打点」の時は濃く、数字の時は薄く（打点のデータがあって今の目盛りで寄せてある時だけ）。
+// 位置と幅はキャンバスの画素で決める（phRect と同じ。CSS の px で丸めると表示の倍率が 125%・150% の PC でスクロールのたびに幅が変わって見えた）
+const ONSET_TICK_H=3;
+var _onTicks=[];   // 最後に描いた印の拍（診断用・窓の範囲だけ）
+function drawOnsetTicks(bx,W){ _onTicks.length=0;
+  const v=onsetPane?onsetPane.nav():null; if(!v||!v.beats.length) return;
+  const bs=v.beats, bEnd=W.b0+W.span+0.05, d=ndW?ndcv.width/ndW:devicePixelRatio, bw=Math.max(1,Math.round(2*d)), half=bw>>1;   // d＝キャンバスの画素 ÷ CSS の px（ndg の倍率と同じ）
+  const y0=Math.round((LRULER-ONSET_TICK_H)*d), yh=Math.round(LRULER*d)-y0;
+  ndg.save(); ndg.beginPath(); ndg.rect(LGUT,0,ndW-LGUT,LRULER); ndg.clip(); ndg.setTransform(1,0,0,1,0,0);
+  ndg.fillStyle='#ffd84a'; ndg.globalAlpha=snapOnset?0.95:0.45;
+  let lx=-1e9;
+  for(let i=onsetLB(bs,W.b0-0.05);i<bs.length&&bs[i]<=bEnd;i++){ const x=Math.round(bx(bs[i])*d); if(x===lx) continue; lx=x;
+    ndg.fillRect(x-half,y0,bw,yh); _onTicks.push(bs[i]); }
+  ndg.globalAlpha=1; ndg.restore(); }
 function drawReviewMarks(bx,ms,up){
   _rvRects.length=0;
   if(!ms||!ms.length) return;
@@ -8696,10 +9068,11 @@ function anaExportMarkers(items){ const plan=[]; let skipped=0;
     markers.sort((a,b)=>a.beat-b.beat); _mkSeq=Math.max(_mkSeq,markers.length); metaDirty=true; }
   return {added,updated,skipped}; }
 // ---- 解析からクリップを作る（2026-10-19・確認の画面は js/analysis/ana-clips.js・入口は解析の帯の右クリック／溝の「⋯」） ----
-// 帯の区間どおりに空のクリップを、一番上に足した新しいノーツのレーンへ作る（既存のノーツ・レーンには触らない）。作った後そのレーンを単独編集にする。
+// 帯の区間どおりに空のクリップを、一番上から続く空いているノーツのレーンへ作る（足りない分だけ一番上に足す・laneSlots・2026-12-21。前はいつも足していた）。
+// 既存のノーツ・クリップには触らない。作った後そのレーンを単独編集にする。
 // 同じ番号（セクション）・グループ（細かい区切り）のクリップは自動でリンクできる（既定オン）。親＝開いている難易度のその番号の一番先頭
 //（空のクリップなので消える物は無い）。他の難易度にも作った分は、開いている難易度の親の子にする（難易度をまたぐリンク）。
-// レーンの追加で全難易度のクリップがずれるので、履歴は常に全難易度 'diffs'＝1回の Ctrl+Z で全部戻る（作った難易度も absent で消える）。
+// レーンを足すと全難易度のクリップがずれ、他の難易度にも作るので、履歴は（足さない時も）常に全難易度 'diffs'＝1回の Ctrl+Z で全部戻る（作った難易度も absent で消える）。
 /** 作る難易度の候補（難易度のプルダウンにある物） */
 function anaClipDiffs(){ const curK=(currentDiffName||'').toLowerCase(), out=[];
   for(const dn of OUT_DIFFS){ const o=diffOptOf(dn); if(!o) continue; const dk=o.value.toLowerCase(), cur=dk===curK, st=cur?null:projDiffs[dk];
@@ -8712,26 +9085,28 @@ async function anaOpenClips(){
   if(!src||(!src.sections.length&&!src.segments.length)){ showErr(t('ana.c.noResult','構成の解析の結果がありません。先に［曲を解析］を押してください')); return; }
   if(src.stale){ showErr(t('ana.c.stale','目盛り（BPM・無音追加・テンポパート・Music の配置）が解析した時と変わったため、帯の区間が今の拍と合っていない可能性があります。解析し直してからクリップを作ってください')); return; }
   if(!currentDiffName){ showErr(t('ana.c.noDiff','クリップを作る難易度がありません')); return; }
-  if(notesLanes>=LANE_MAX){ showErr(tf('ana.c.laneFull','ノーツのレーンが上限（{n}本）です。空いているレーンを消してからもう一度実行してください',{n:LANE_MAX})); return; }
-  const r=await anaClipsDialog({t,tf,src,diffs:anaClipDiffs(),free:LANE_MAX-notesLanes,max:LANE_MAX});
+  if(!laneSlots('n',1)){ anaLaneFull(); return; }
+  const r=await anaClipsDialog({t,tf,src,diffs:anaClipDiffs(),slots:n=>laneSlots('n',n),free:LANE_MAX-notesLanes+laneFreeTop('n'),max:LANE_MAX});
   if(!r) return;
   const now=songAna&&songAna.clipSource();   // 解析は裏で進む＝画面を出している間に結果が変わった（解析し直しが終わった等）なら作らない
   if(!now||JSON.stringify(now)!==JSON.stringify(src)){ showErr(t('ana.c.changed','画面を出している間に解析の結果が変わったため、クリップを作りませんでした。もう一度［クリップを作る…］を押してください')); return; }
   anaMakeClips(src,r); }
+function anaLaneFull(){ showErr(tf('ana.c.laneFull','ノーツのレーンが上限（{n}本）で、一番上のレーンも空いていません。一番上のレーンのクリップを動かすか消して空けてから、もう一度実行してください（ロックしたレーンは使いません）',{n:LANE_MAX})); }
 /** 作る: r={unit:'sec'|'seg'|'both', eo:単独編集にする方, diffs:[難易度のキー], link}。開いている難易度には必ず作る */
 function anaMakeClips(src,r){
   const kinds=r.unit==='both'?['sec','seg']:[r.unit==='seg'?'seg':'sec'], listOf={sec:src.sections||[],seg:src.segments||[]};
   if(kinds.some(k=>!listOf[k].length)) return;
-  if(notesLanes+kinds.length>LANE_MAX){ showErr(tf('ana.c.laneFull','ノーツのレーンが上限（{n}本）です。空いているレーンを消してからもう一度実行してください',{n:LANE_MAX})); return; }
   if(!currentDiffName) return;
-  if(pasteFollow) confirmPasteFollow();   // 貼り付けの追従中・NLEの貼り付けの途中は確定／取り消してから（レーンがずれるため）
+  if(pasteFollow) confirmPasteFollow();   // 貼り付けの追従中・NLEの貼り付けの途中は確定／取り消してから（レーンがずれる・空きが埋まるため）
   if(layerPaste) cancelLayerPaste();
   stashCurrentDiff();
+  const slots=laneSlots('n',kinds.length); if(!slots){ anaLaneFull(); return; }   // 入れるレーン（空いているレーン・足りない分は一番上に足す）
   const curK=currentDiffName.toLowerCase(), cand=anaClipDiffs();
   const keys=[curK,...cand.filter(d=>!d.cur&&(r.diffs||[]).includes(d.dk)).map(d=>d.dk)];
-  pushHist('diffs',dumpDomain('diffs'));   // 画面外の難易度も含めて1回の Undo で戻す（足したレーン・ずれたロック・作った難易度・リンク）
-  for(const _k of kinds) laneAdd('n');     // 一番上に足す（既存のクリップ・フラット・ロック・単独編集は全難易度で1段ずつ下へ）
-  const trOf={sec:0,seg:kinds.length>1?1:0};   // 両方＝上のレーンがセクション・その下が細かい区切り（帯と同じ並び）
+  const eoTr=slots.tr[kinds.length>1&&r.eo==='seg'?1:0];
+  pushHist('diffs','{"eoOff":'+eoTr+','+dumpDomain('diffs').slice(1));   // 画面外の難易度も含めて1回の Undo で戻す（足したレーン・ずれたロック・作った難易度・リンク）。eoOff＝下で自動で入れる単独編集（戻す時にオフ）
+  laneTake('n',slots);                     // 足す分は一番上に（既存のクリップ・フラット・ロック・単独編集は全難易度で1段ずつ下へ）
+  const trOf={}; kinds.forEach((k,i)=>{ trOf[k]=slots.tr[i]; });   // 両方＝上のレーンがセクション・その下が細かい区切り（帯と同じ並び）
   const made=[];
   for(const dk of keys){
     let target=sections;
@@ -8756,7 +9131,6 @@ function anaMakeClips(src,r){
   linkDone();   // 子の控えを作り直し、今の難易度のフラット・配線を作り直す（作ったクリップは空なので中身は変わらない）
   stashCurrentDiff();
   if(songAna) songAna.setMade(true);   // 溝の［クリップを作る］を暗い紫に（もう一度押せる）。印は解析の結果と一緒に保存し、上の 'diffs' の Ctrl+Z で戻る
-  const eoTr=trOf[kinds.length>1&&r.eo==='seg'?'seg':kinds[0]];
   setEditOnly(eoTr);
   { const y=laneY('n',eoTr); if(y<laneTopOf('n')||y+laneHt('n')>laneTopOf('n')+laneVP('n')) setScr('n',eoTr*laneHt('n')); }   // 単独編集にしたレーンが表示窓の外ならスクロール
   const lanes=kinds.map(k=>laneLabel('n',trOf[k])).join(t('ana.sep','・'));
@@ -8769,7 +9143,44 @@ songAna=installSongAnalysis({t,tf,FONT,showErr,showOk,stat,
   hasAudio:()=>!!audioBuf, songFile:getSongFileLike, grid:anaGrid, atGrid:anaAtGrid, applyTempo:anaApplyTempo,
   hasChart:anaHasChart, firstSound:anaFirstSound, tempoParts:()=>tempoParts.length, snapshot:()=>snapshot('ana'), dirty:()=>{ metaDirty=true; },
   tlWindow, phRect, crispVLine, wheel:tlWheel, specResize, seek:anaSeek, inlineEdit:ndInlineEdit, showMenu, exportMarkers:anaExportMarkers, makeClips:anaOpenClips,
-  hoverBeat:()=>tlSeekHover??tlHoverBeat??hoverBeat, setHover:b=>{ tlHoverBeat=(b==null)?null:Math.max(0,snapV(b)); }});
+  hoverBeat:()=>tlSeekHover??tlHoverBeat??hoverBeat, setHover:b=>{ tlHoverBeat=(b==null)?null:Math.max(0,snapV(b)); },
+  // 打点（2026-12-13）: 環境設定「打点も解析する」（自分で選んだ値か、選んでいなければ部品が使えるか）なら構成の後に続けて打点の仕事・届いた結果（成功で true）・
+  // 曲をパートに分ける部品が無い時の案内
+  onsetAuto:()=>!!(onsetPane&&onsetPane.autoOn()), onsetsArrived:(res,grid)=>!!(onsetPane&&onsetPane.arrive(res,grid)),
+  onsetNoSep:auto=>{ if(onsetPane) onsetPane.openSepInstall(auto); },
+  onsetBusy:()=>onsetPane?onsetPane.sepBusy():false,   // 部品をインストールしている間は打点の仕事を始めない（js/onsets/sep-install-dialog.js）
+  // 「曲を解析しますか？」の打点の時間の目安（部品が入っているか・GPU で動くか）・解析の後の案内に打点の段を足すか（打点のデータがある）
+  onsetPack:()=>onsetPane?onsetPane.sepPack():null, onsetHas:()=>!!(onsetPane&&onsetPane.hasData()),
+  // 曲の取り込みから打点の解析までの流れ（2026-12-13 利用者と決めた）: 「曲を解析しますか？」の「打点も解析する」のチェック（次からの既定にも）・
+  // ［部品について…］（部品を入れる画面・その間のキーはそちらへ）・部品の状態の控え（入れ終わった後の「今の曲の打点の解析を始めますか？」）・
+  // 打点が届いた知らせの［打点モードを開く］（打点モードにいる時は出さない）
+  setOnsetAuto:on=>{ if(onsetPane) onsetPane.setAuto(on); }, openSep:()=>{ if(onsetPane) onsetPane.openSepInstall(false); },
+  sepOpen:()=>!!(onsetPane&&onsetPane.sepOpen()), onsetPackNow:()=>onsetPane?onsetPane.packNow():null,
+  onsetModeOn:()=>nodeColMode==='onset', openOnsetMode:()=>setNodeColMode('onset')});
+// ---- 打点モード（「打点で置く補助」・2026-12-13・js/onsets/onset-pane.js）: 下の NLE の列のモード（NLE → 打点 → INFO）。ここは本体の状態との橋渡しだけ ----
+/** 曲の終わりの拍（Music の区間の終わり。区間の既定＝8 小節ごとの終わり） */
+function onsetSongEnd(){ let e=0; for(const sg of msegs()) e=Math.max(e,segEndBeat(sg)); return e; }
+var onsetPane=null;   // var＝作る前に resetAllState・projSig・setNodeColMode 等から参照されても TDZ で落ちない（songAna と同じ）
+// パートの音を聞く（打点モードの溝の 🎧＝ソロ・2026-12-13・js/onsets/stem-play.js）: 本編の再生の源を分けた音に差し替える（schedSongSrcs・stemSwap）。
+// 状態は保存しない・新規/開く（resetAllState）・曲の差し替え（audioBuf が変わった＝stem-play.js が見る）で外す
+var stemPlay=null;   // var＝作る前に songBufs・resetAllState から参照されても TDZ で落ちない
+stemPlay=installStemPlay({t,tf,showErr,showOk,stat,decode:ab=>actx.decodeAudioData(ab),audioBuf:()=>audioBuf,songFile:getSongFileLike,swap:stemSwap,
+  sepBusy:()=>onsetPane?onsetPane.sepBusy():false,sepPack:()=>onsetPane?onsetPane.sepPack():null,openSepInstall:()=>{ if(onsetPane) onsetPane.openSepInstall(false); },
+  onSplit:()=>{ if(stemWave) stemWave.refresh(); }});
+// 分けた音の波形（2026-12-20・js/onsets/stem-wave.js）: 拍の位置は Music の波形・スペクトログラムと同じ表（musicPieces・テンポの境目）で決める。打点モードが want・draw を呼ぶ
+var stemWave=null;   // var＝作る前に resetAllState から参照されても TDZ で落ちない
+stemWave=installStemWave({pieces:musicPieces,bt:beatToTimeTM,tb:timeToBeatTM,cuts:()=>tempoParts.map(p=>p.beat)});
+onsetPane=installOnsetPane({t,tf,FONT,showErr,showOk,stat,stems:stemPlay,waves:stemWave,
+  grid:anaGrid, tlWindow, phRect, crispVLine, wheel:tlWheel, snapV:b=>snapV(b), cur:()=>cur,
+  freeze:on=>{ tlFrozen=on?tlWindow(cur):null; }, panTo:b0=>{ tlFrozen=null; tlViewB0=Math.max(0,b0); },
+  // 目盛りのドラッグ＝NLE の数字の目盛りと同じ headGrab（動かす・離す・端で送るは headGrab の側・再生中なら離した所から続ける）。目盛りの上のマウスの拍＝tlSeekHover（押すと行く所の黄色の線）
+  grab:(x,c)=>headGrab(x,c), setSeekHover:b=>{ tlSeekHover=(b==null)?null:Math.max(0,snapV(b)); },
+  hoverBeat:()=>tlSeekHover??tlHoverBeat??hoverBeat, setHover:b=>{ tlHoverBeat=(b==null)?null:Math.max(0,snapV(b)); },
+  snapshot:()=>snapshot('onset'), dirty:()=>{ metaDirty=true; }, showMenu, songEnd:onsetSongEnd,
+  clipSource:()=>songAna?songAna.clipSource():null, runInfo:()=>songAna?songAna.runInfo():null,
+  analyze:()=>{ if(!songAna) return; if(songAna.running()){ stat(t('ana.busy','曲を解析しています（やめる時は帯の［やめる］）')); return; } songAna.startOnsets(); },
+  // データが無い時の中身（曲があるか）・部品の状態が変わった（「曲を解析しますか？」を書き直す）・入っていなかった部品を入れ終わった（「今の曲の打点の解析を始めますか？」）
+  hasAudio:()=>!!audioBuf, packChanged:p=>{ if(songAna) songAna.packChanged(p); }, sepInstalled:()=>{ if(songAna) songAna.sepInstalled(); }});
 // 難易度を測るプラグインの窓口（状態・測定結果）は「難易度を測る」パネルと譜面チェック（BL評価リストの★/Tech）で共有する
 const ratingClient=createRatingClient({t,collect:collectRatingInput});
 // AutoModder の判定のプラグインの窓口（譜面チェックの3つ目のタブ。js/automodder/・automodder_plugin.py）
@@ -8816,7 +9227,8 @@ async function collectAutoModderInput(){
   return {files:[{name:'Info.dat',text:JSON.stringify(info)}, ...diffFiles.map(d=>({name:d.name,text:JSON.stringify(d.json)}))], songLength:len};
 }
 // ---- 自動ライティング（js/lighting/auto-light.js）: 一番ノーツの多い難易度から作り、中身のある全難易度へ同じものを配る ----
-// 置き方は「ライトのレーンを一番上に1本足し、曲の頭から最後までの1クリップ」。既存のライトには触れない（重なりは利用者がレーン単位で選ぶ）
+// 置き方は「一番上から続く空いているライトのレーンのうち一番下（無ければ一番上に1本足す＝laneSlots・解析からクリップを作るのと同じ・2026-12-21）に、
+// 曲の頭から最後までの1クリップ」。既存のライトには触れない（重なりは利用者がレーン単位で選ぶ）
 function autoLightPlan(){
   if(!currentDiffName) return {error:t('al.noChart','ライトを作る譜面がありません')};
   stashCurrentDiff(); applyInfoGraph();
@@ -8836,14 +9248,15 @@ function autoLightPlan(){
     targetKeys:targets.map(x=>x.key),env,result};
 }
 function applyAutoLight(plan){
-  if(lightLanes>=LANE_MAX){ showErr(tf('al.laneFull','ライトのレーンが上限（{n}本）です。空いているレーンを消してからもう一度実行してください',{n:LANE_MAX})); return; }
   stashCurrentDiff();
-  pushHist('diffs',dumpDomain('diffs'));   // 画面外の難易度も含めて1回のUndoで戻せる
-  laneAdd('l');   // 一番上(track0)に空きレーン。既存のクリップ・フラット・ロックは全難易度で1段下がる（laneShiftAll）
+  const slots=laneSlots('l',1); if(!slots){ autoLightLaneFull(); return; }   // 入れるレーン（全難易度で空いている所・無ければ一番上に足す）
+  pushHist('diffs',dumpDomain('diffs'));   // 画面外の難易度も含めて1回のUndoで戻せる（レーンを足さない時も）
+  laneTake('l',slots);   // 足す時は、既存のクリップ・フラット・ロックが全難易度で1段下がる（laneShiftAll）
+  const tr=slots.tr[0];
   const evs=plan.result.events, len=Math.ceil(plan.result.endBeat-1e-6), col=pickStripCol(), label=t('al.clipName','自動ライト');
-  const mkSec=()=>({id:'n'+(++_nid)+Math.random().toString(36).slice(2,6),beat:0,track:0,lk:'l',col,label,len,kind:'sheet',
+  const mkSec=()=>({id:'n'+(++_nid)+Math.random().toString(36).slice(2,6),beat:0,track:tr,lk:'l',col,label,len,kind:'sheet',
     content:{notes:[],bombs:[],walls:[],arcs:[],chains:[],lights:evs.map(e=>({...e,raw:null}))}});
-  const flat=()=>evs.map(e=>({...e,_tr:0,raw:null}));
+  const flat=()=>evs.map(e=>({...e,_tr:tr,raw:null}));
   const byBeat=(a,b2)=>a.beat-b2.beat, curK=currentDiffName.toLowerCase();
   for(const k of plan.targetKeys){
     if(k===curK){ sections.push(mkSec()); lightEvents.push(...flat()); lightEvents.sort(byBeat); }
@@ -8851,12 +9264,15 @@ function applyAutoLight(plan){
       st.sections=[...(st.sections||[]),mkSec()]; st.lightEvents=[...(st.lightEvents||[]),...flat()].sort(byBeat); }
   }
   relinkDiffEdges(); lightSelection.clear(); rebuild(); stashCurrentDiff();
-  metaDirty=true; renderDiffBar();
+  metaDirty=true; renderDiffBar(); laneReveal('l',tr);
   showOk(tf('al.done','自動ライトを追加しました（{n}個・{diffs}）',{n:evs.length,diffs:plan.targets.join(' / ')}));
 }
+function autoLightLaneFull(){ showErr(tf('al.laneFull','ライトのレーンが上限（{n}本）で、一番上のレーンも空いていません。一番上のレーンのクリップを動かすか消して空けてから、もう一度実行してください（ロックしたレーンは使いません）',{n:LANE_MAX})); }
 function openAutoLight(after){   // after=作成した後に呼ぶ（譜面チェックの再実行）
   const plan=autoLightPlan();
   if(plan.error){ showErr(plan.error); return; }
+  const slots=laneSlots('l',1); if(!slots){ autoLightLaneFull(); return; }
+  plan.lane=slots.add?null:slots.names[0];   // 確認の画面の文: 空いているレーンの名前／足す時は null
   showAutoLightDialog({t,tf,plan,onOk:()=>{ applyAutoLight(plan); if(after) after(); }});
 }
 document.getElementById('tbAutoLight')?.addEventListener('click',()=>openAutoLight(()=>{ if(mapCheckPanel.isOpen()) mapCheckPanel.run(); }));   // LIGHTINGのツールバー
@@ -8911,22 +9327,24 @@ async function exportMap(forceEgg=false){
         const leadInMs=!P.length?getLeadInMs():whole?Math.round(P[0][2]*1000):0;
         const segs=(P.length&&!whole)?P.map(q=>q.map(v=>Math.round(v*1000)/1000)):null;
         const gainDb=getSongGainDb();   // 曲の音量補正（dB）
-        const mark={name:f.name,size:f.size,mtime:f.lastModified,leadInMs,segs,gainDb};
+        const fs=P.length?songFade():null, fade=fs?[fs.a,fs.b-fs.a].map(v=>Math.round(v*1000)/1000):null;   // 曲の終わりのフェードアウト [下げ始める秒（song.egg の秒）, 長さ]
+        const mark={name:f.name,size:f.size,mtime:f.lastModified,leadInMs,segs,gainDb,...(fade?{fade}:{})};   // フェードが無ければキーごと無し（前と同じ印）
         let eggExists=true; try{ await dest.getFileHandle('song.egg'); }catch(_){ eggExists=false; }
         const prev=(!forceEgg&&eggExists)?await readEggMark(dest):null;
         if(prev&&prev.name===mark.name&&prev.size===mark.size&&prev.mtime===mark.mtime&&(prev.leadInMs||0)===leadInMs
-          &&JSON.stringify(prev.segs||null)===JSON.stringify(segs)&&(prev.gainDb||0)===gainDb){
-          eggWritten=true;   // 音源・無音追加・Musicの配置・音量補正が前回と同一＝再変換不要
+          &&JSON.stringify(prev.segs||null)===JSON.stringify(segs)&&(prev.gainDb||0)===gainDb&&JSON.stringify(prev.fade||null)===JSON.stringify(fade)){
+          eggWritten=true;   // 音源・無音追加・Musicの配置・音量補正・フェードアウトが前回と同一＝再変換不要
         } else {
           const buf=await f.arrayBuffer();
           const u=new Uint8Array(buf.slice(0,4)), isOgg=(u[0]===0x4F&&u[1]===0x67&&u[2]===0x67&&u[3]===0x53);   // "OggS"
           let outBuf=buf;
-          if(!isOgg||leadInMs>0||segs||gainDb){   // 無音追加・Musicの配置・音量補正があれば、元がOGGでも必ずffmpegで焼き込む
+          if(!isOgg||leadInMs>0||segs||gainDb||fade){   // 無音追加・Musicの配置・音量補正・フェードアウトがあれば、元がOGGでも必ずffmpegで焼き込む
             stat(t('m:song.eggへ変換中…（ffmpeg）','song.eggへ変換中…（ffmpeg）'));
             const ext=(f.name.match(/\.([^.]+)$/)||[,'bin'])[1].toLowerCase();
             let qs='ext='+encodeURIComponent(ext); if(leadInMs>0) qs+='&leadInMs='+leadInMs;
             if(segs) qs+='&segs='+encodeURIComponent(JSON.stringify(segs));
             if(gainDb) qs+='&gainDb='+gainDb;
+            if(fade) qs+='&fadeAt='+fade[0]+'&fadeOut='+fade[1];
             let r; try{ r=await fetch('__convert/toOgg?'+qs,{method:'POST',headers:{'X-NLM-Request':'1'},body:buf}); }catch(e){ r=null; }
             if(r&&r.ok&&(r.headers.get('content-type')||'').includes('audio')){
               outBuf=await r.arrayBuffer();
@@ -9184,11 +9602,11 @@ function otherLaneObjUnder(e){
 /** 単独編集中に、マウスの下が他のレーンの物だけなら帯を出して true（クリック自体は何もしない） */
 function editOnlyClickOther(e){
   if(editOnlyTr==null||lightMode||objUnder(e)) return false;
-  const o=otherLaneObjUnder(e); if(!o) return false;
+  const o=otherLaneObjUnder(e); if(!o||slidePassing(o)) return false;
   showEditOnlyBand(o); return true; }
 
 // ---- 編集モード（Eトグル・拍ロック・ゴースト） ----
-let hoverBeat=null;
+let hoverBeat=null, hoverRaw=null;   // hoverRaw＝丸める前のマウスの拍（分割「打点」の置く拍）
 let placeMode=false, ghostCell=null, ghostKey='', lockBeat=0;
 const floorPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 const _fv=new THREE.Vector3();
@@ -9292,7 +9710,7 @@ function setPlaceMode(on,keepCam){
   if(placeMode===on) return;
   placeMode=on;
   if(on){ selection.clear(); gizmoMode=null;          // 編集モードに入ったら選択は解除
-    lockBeat=snapV(hoverBeat??cur);
+    lockBeat=onsetNav()?Math.max(0,placeSnap(hoverBeat!=null?(hoverRaw??hoverBeat):cur)):snapV(hoverBeat??cur);   // 分割「打点」は置く拍の決め方（placeSnap）で
     // 回転中心をロック拍の深さへ移す。視線上に置くのでカメラ位置は変わらないが、注視点までの距離は変わる＝
     // 奥行き方向を向いた視点だと注視点が大きく飛び「カメラが動いた」ように見える。
     // keepCam=true（LIGHTING⇄NOTES切替での配置ツール復元など、ユーザーが視点変更を意図していない場面）では行わない（ヘルバ様報告 2026-07-18）
@@ -9328,9 +9746,10 @@ addEventListener('blur',()=>{ _shiftHeld=false; _acHeld=false; });
 const _phA=new THREE.Vector3();
 function placeHit(e){
   const o=objUnder(e);
-  if(opMode==='cm') return o&&(o.kind==='note'||o.kind==='bomb')&&Math.abs(o.beat-autoFlipBeat())<1e-4?o:null;   // ChroMapper モード: 置く拍の物だけを相手にする（奥の物・壁・アークが重なって見えていても、マスに置く）
+  if(slidePassing(o)) return null;   // スクロールの滑りの途中で、指しているマスを通り過ぎていく物
+  if(opMode==='cm') return o&&(o.kind==='note'||o.kind==='bomb')&&Math.abs(o.beat-autoFlipBeat())<1e-4&&!worldSliding()?o:null;   // ChroMapper モード: 置く拍の物だけを相手にする（奥の物・壁・アークが重なって見えていても、マスに置く）
   if(!o||(o.kind!=='note'&&o.kind!=='bomb')||!placeMode||camMode!=='place'||pasteFollow||(e?e.shiftKey:_shiftHeld)) return o;
-  const b=autoFlipBeat(), m=o.beat>b+1e-4?meshes.find(x=>x.obj===o):null; if(!m) return o;
+  const b=autoFlipBeat(), m=o.beat>b+1e-4||worldSliding()?meshes.find(x=>x.obj===o):null; if(!m) return o;   // 滑っている間は、枠へ来る途中・枠から離れる途中の物も同じ決まり
   _noteGP.constant=-editGroup.position.z; if(!raycaster.ray.intersectPlane(_noteGP,_gv)) return o;
   const x=Math.round(1.5-(_gv.x-NOTE_DX)/LANE), y=Math.round((_gv.y-BASE_Y)/LAYER);
   if(x<0||x>3||y<0||y>2||placeCellObj({x,y},b)) return o;   // 枠の外・もう物のあるマスは今までどおり
@@ -9418,11 +9837,12 @@ cv.addEventListener('pointermove', e=>{
   if(lightMove){ applyLightMove(); return; }
   if(placeMode&&(ghostCell||wallHoverCell)) return;   // マス上ではロック維持（壁ブラシは ghostCell を使わず wallHoverCell が立つ）
   if(raycaster.ray.intersectPlane(floorPlane,_fv)){
-    const b=snapV(viewBeat()+_fv.z/ZPB);
-    hoverBeat=Math.max(0,Math.min(cur+20,Math.max(cur-20,b)));   // 有効範囲=描画範囲と同じ「ヘッド±20拍」（アンカー基準の旧クランプが右側不追従の原因だった）
+    const rb=viewBeat()+_fv.z/ZPB, b=snapV(rb);
+    hoverBeat=Math.max(0,Math.min(cur+20,Math.max(cur-20,b)));
+    hoverRaw=Math.max(0,Math.min(cur+20,Math.max(cur-20,rb)));   // 丸める前のマウスの拍（分割「打点」で一番近い打点を選ぶ・placeSnap）   // 有効範囲=描画範囲と同じ「ヘッド±20拍」（アンカー基準の旧クランプが右側不追従の原因だった）
   }
 });
-cv.addEventListener('mouseleave', ()=>{ hoverBeat=null; ghost.visible=false; ghostCell=null; lightHover=null; lightGhost.visible=false;
+cv.addEventListener('mouseleave', ()=>{ hoverBeat=null; hoverRaw=null; ghost.visible=false; ghostCell=null; lightHover=null; lightGhost.visible=false;
   if(!wallDrag){ wallHoverCell=null; wallGhost.visible=false; } });
 // 別アプリ切替（ウィンドウblur/タブ非表示/pointercancel）で進行中のドラッグを全て終了。
 // pointerupが届かず残留したドラッグが「戻った後に触ると勝手に移動する」原因だった（ヘルバ様報告）
@@ -9448,7 +9868,7 @@ function screenPosOf(group){ const v=group.position.clone();
   if(group.userData.obj&&(group.userData.obj.kind==='wall'||group.userData.obj.kind==='arc'||group.userData.obj.kind==='chain')){
     // 位置がz原点基準のオブジェクトは先頭位置で判定
     const o=group.userData.obj; const bb=o.kind==='wall'?o.beat:o.b;
-    v.set(NOTE_DX,BASE_Y+LAYER,(bb-viewBeat())*ZPB); }   // ノーツ帯のXオフセット込み（0のままだと判定点だけ旧位置に残り、壁/アーク/チェーンが範囲選択で拾えない・2026-07-18）
+    v.set(NOTE_DX,BASE_Y+LAYER,(bb-worldBeat())*ZPB); }   // ノーツ帯のXオフセット込み（0のままだと判定点だけ旧位置に残り、壁/アーク/チェーンが範囲選択で拾えない・2026-07-18）
   v.project(camera);
   const r=cv.getBoundingClientRect(); return { x:(v.x+1)/2*r.width, y:(-v.y+1)/2*r.height, in:v.z<1 }; }
 
@@ -9532,8 +9952,8 @@ function overwriteObj(o){
   if(o.kind===brush.type){ o.c=brush.c; o.d=brush.d; refreshMesh(o); recolorLinkedSliders(o); redirLinkedSliders(o); return o; }   // ボム同士は違いが無い＝ここへ来るのはノーツだけ
   removeObj(o); return addBrushObj(o.beat,o.x,o.y,o._tr||0); }
 function placeAt(cell){
-  if(inNullRange(snapV(lockBeat))){ stat('⚠ NULLノードの範囲には配置できません'); return; }
-  const b=snapV(lockBeat);
+  const b=placeBeat();   // 置く拍（分割「打点」なら使う打点の上はその拍のまま＝丸めない・placeSnap）
+  if(inNullRange(b)){ stat('⚠ NULLノードの範囲には配置できません'); return; }
   // 置かない場合の確認はクリップを作る前に済ませる（以前は先にクリップ・レーンを自動で作り、ここで止まると履歴の無い空のクリップが残った）
   if(!sigConnected('notes')){ stat('⚠ ノーツの配線が切断中です（ノードエディタで再接続してから）'); return; }
   const atCell=n=>Math.abs(n.beat-b)<1e-4&&n.x===cell.x&&n.y===cell.y;
@@ -9588,20 +10008,20 @@ function dirDiff(a,b){ const x=Math.abs((DIR_ANGLE[a]??0)-(DIR_ANGLE[b]??0))%360
 // 既定はオン（bsnm_autoFlip が '0' の時だけオフ＝キーが無い＝一度も切り替えていない人はオン・2026-12-13 利用者の決定。前は既定オフ＝'1' の時だけオン）。
 // 入/切は G（noteAutoFlip）・ツールバーの向きの一覧の一番下の行・環境設定のアプリケーション設定の行（#autoFlipChk）。どこで変えても syncAutoFlipUI がほかを合わせる。
 // 手（色 c）ごとの次の向き＝その手の、置く位置より前にある最後のノーツの逆向き（今の難易度・全部のレーン＝swingItemsOf と同じ。チェーンは頭の向き）。
-// ボムは数えない・ドットはさかのぼって前のドットでない向きを使う・見つからなければ今のブラシのまま。
-// 求める時: ①置いた直後（置いた向きの逆）②ブラシの色を切り替えた時（F・色のボタン）③オンにした時。ブラシが自動で決めた向きのままの間は、
+// ボムは数えない・ドットはさかのぼって前のドットでない向きを使う・見つからなければ↓（その手の初めの 1 つは下から＝2026-12-21 利用者の決定。前はブラシのまま＝もう一方の手の反転した向きを持ち越した）。
+// 求める時: ①置いた直後（置いた向きの逆）②ブラシの色を切り替えた時（F・色のボタン・色の画面のノーツの帯）③オンにした時。ブラシが自動で決めた向きのままの間は、
 // 置く位置（配置の拍）が動いた時にも求め直す（autoFlipTick・毎フレーム）。手で向きを変えたら（Alt+ホイール・向きのボタン・D・±90°・ノーツのクリックで写す等）、
 // 次に置くまで求め直さない。手で変えたかは、自動で決めた時の向き・色と今のブラシを比べて見分ける（向きを変える経路ごとに印を付けなくてよい）
 const DIR_OPP={0:1,1:0,2:3,3:2,4:7,7:4,5:6,6:5};   // 逆向き（Beat Saber の cutDirection）
 const loadAutoFlip=()=>{ const v=opGet('autoFlip'); return v==null?opDefault('autoFlip',opMode):v!=='0'; };   // ChroMapper モードは別のキー・初めはオフ
 let autoFlipOn=loadAutoFlip();
-const _af={d:null,c:null,at:null};   // 自動で決めた向き（d=null＝手で決めた向き・オフ）・その時のブラシの色・置く位置（拍。null＝まだ一度も求めていない）
-/** 手 c の、拍 beat より前（1e-4 より前）にある最後のノーツ（ドットは飛ばす）の逆向き。無ければ null */
+var _af={d:null,c:null,at:null};   // 自動で決めた向き（d=null＝手で決めた向き・オフ）・その時のブラシの色・置く位置（拍。null＝まだ一度も求めていない）
+/** 手 c の、拍 beat より前（1e-4 より前）にある最後のノーツ（ドットは飛ばす）の逆向き。無ければ↓ */
 function autoFlipDirFor(c,beat){ let best=null;
   for(const it of swingItemsOf(c)){ if(it.d===8||!(it.beat<beat-1e-4)) continue; if(!best||it.beat>best.beat) best=it; }
-  return best&&DIR_OPP[best.d]!=null?DIR_OPP[best.d]:null; }
+  return best&&DIR_OPP[best.d]!=null?DIR_OPP[best.d]:1; }
 /** 今の置く位置（placeAt と同じ拍）。配置しない時は再生位置 */
-function autoFlipBeat(){ return Math.max(0,snapV((camMode==='place'||placeMode)?lockBeat:cur)); }
+function autoFlipBeat(){ return Math.max(0,placeSnap((camMode==='place'||placeMode)?lockBeat:cur)); }
 function autoFlipBrush(d){ if(d==null) return; _bBase.d=d; if(d===brush.d) return; brush.d=d; refreshPal(); if(placeMode) refreshGhost(); }
 function autoFlipMark(at){ _af.d=brush.d; _af.c=brush.c; _af.at=at; }
 /** 置く位置 beat（省略＝今の置く位置）での今の手の次の向きをブラシへ入れ、自動の向きとして覚える */
@@ -9612,6 +10032,9 @@ function autoFlipPlaced(n){ if(!autoFlipOn||!n||n.kind!=='note') return;
   autoFlipBrush(n.d!==8?DIR_OPP[n.d]:autoFlipDirFor(n.c,n.beat+2e-4)); autoFlipMark(autoFlipBeat()); }
 /** ②ブラシの色を切り替えた時（手で決めた向きでも求め直す＝前の手のための向きを持ち越さない） */
 function autoFlipColor(){ if(autoFlipOn) autoFlipSet(); }
+/** 譜面が入れ替わった時（次の描画の autoFlipTick が求め直す）。all＝新規・開く: 手で決めた向きも持ち越さない／難易度の切り替え: 自動の向きの時だけ */
+function autoFlipFresh(all){ if(!_af) return;   // _af は var＝作る前に loadDiff・resetAllState から呼ばれても落ちない
+  if(all){ _af.d=null; _af.at=null; } else if(_af.d!=null) _af.at=NaN; }
 /** 毎フレーム: 自動の向きのまま置く位置が動いたら求め直す。ブラシの向き・色が自動で決めた時と違えば手で変えた＝止める */
 function autoFlipTick(){
   if(!autoFlipOn) return;
@@ -9748,7 +10171,7 @@ function wallPlaceClick(e){
   const cHit=raycaster.intersectObjects(cellPlanes)[0];   // 新規: 一番小さい壁を仮配置
   if(!cHit) return;
   const {x,y}=cHit.object.userData;
-  const wb=snapV(lockBeat);
+  const wb=placeBeat();
   if(inNullRange(wb)){ stat('⚠ NULLノードの範囲には配置できません'); return; }
   if(!sigConnected('notes')){ stat('⚠ ノーツの配線が切断中です（ノードエディタで再接続してから）'); return; }   // クリップを自動で作る前に確認（placeAtと同じ）
   if(editOnlyRefuse()) return;   // 単独編集のレーンがミュート中等＝置かずに知らせる
@@ -9816,7 +10239,7 @@ function mainDown(e,through){
     const chH=pickChainHandle(e);
     if(chH){ startChainDrag(chH,e); return; }
     const ep=pickCurveEndpoint(e);
-    if(ep&&(!cm||selection.has(ep.obj))){   // ChroMapper モード: 選んでいないアーク・チェーンの上では、つかまずに置く
+    if(ep&&!slidePassing(ep.obj)&&(!cm||selection.has(ep.obj))){   // ChroMapper モード: 選んでいないアーク・チェーンの上では、つかまずに置く
       selection=new Set([ep.obj]);
       if(ep.obj.kind==='chain'){   // 部位でモード決定: 頭=親選択(緑+全体移動) / 尾=修正モード(青+スライダー)（ヘルバ様指定）
         chainSelPart=(ep.role==='head')?'head':'child';
@@ -9962,7 +10385,7 @@ addEventListener('pointerup', e=>{
   if(pasteFloorClick&&!box&&!wasHandleDrag){ pasteFloorClick=false; confirmPasteFollow(); return; }
   pasteFloorClick=false;
   if(wallDrag){                                       // 壁: ドラッグ確定
-    const wb=snapV(lockBeat);
+    const wb=placeBeat();
     if(!sigConnected('notes')){ wallDrag=null; updateWallGhost();   // クリップを自動で作る前に確認（placeAtと同じ）
       stat('⚠ ノーツの配線が切断中です（ノードエディタで再接続してから）'); return; }
     if(editOnlyRefuse()){ wallDrag=null; updateWallGhost(); return; }   // 単独編集のレーンがミュート中等＝置かずに知らせる
@@ -9986,7 +10409,7 @@ addEventListener('pointerup', e=>{
       if(box.light){                                     // ライトイベントの範囲選択（Shiftなし=置き換え/Shift=追加。NLEと同じ）
         if(!box.add) lightSelection.clear();
         let added=0; const r=cv.getBoundingClientRect(), v=new THREE.Vector3();
-        const vb=viewBeat();   // チップの描画基準(drawの db=ev.beat-viewB)と必ず揃える。curで判定すると編集モード/ビュー固定中に
+        const vb=worldBeat();   // チップの描画基準(drawの db=ev.beat-viewS)と必ず揃える。curで判定すると編集モード/ビュー固定中に
                                // vwB!=cur となり、枠を描いても当たり判定だけ (cur-viewBeat())*ZPB ぶんズレて何も選べなかった（ヘルバ様報告）
         for(const ev of lightEvents){ const li=laneIdxByType[ev.et]; if(li===undefined) continue;
           if(lightHiddenEv(ev)||!layerVisible('l',ev._tr||0)||objLockedL(ev)) continue;   // 見えていないライト(Chroma中のBOOST/ミュート/ソロ対象外)とロック中レーンは選ばない＝ノーツ側(m.group.visible/objLockedN)と同じ流儀
@@ -10012,10 +10435,14 @@ addEventListener('pointerup', e=>{
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 // ---- wheel ----
 let lastRotTime=0, lastRotTarget=null;
-function tlScrub(e,invert){ e.preventDefault();   // ホイール=再生ヘッドをスナップ幅でスクラブ（3D・2D共通）。
-  // invert は3D/2Dそれぞれの環境設定「ホイール操作を反転」（別項目）。2Dの窓も追従させる＝3Dと2Dが連動して見える
-  const up=invert?(e.deltaY>=0):(e.deltaY<0);
-  cur=Math.max(0,snapV(cur+(up?snap:-snap))); offset=beatToTimeTM(cur); tlFollow(cur);
+const WHEEL_BACK_SEC=0.5;   // 再生中に U で戻る時: 通ってからこの秒数（実時間）の内の線は飛ばす（MARKER_BACK_SEC と同じ考え方）
+function tlScrub(e,invert,numeric,u){ e.preventDefault();   // ホイール=再生ヘッドをスナップ幅でスクラブ（3D・2D共通）。
+  // invert は3D/2Dそれぞれの環境設定「ホイール操作を反転」（別項目）。2Dの窓も追従させる＝3Dと2Dが連動して見える。
+  // 行き先は ←→ と同じ stepBeat（分割「打点」なら使う打点へ）。numeric＝Shift＋ホイール＝数字の分割で動く（Shift は Windows で横の量 deltaX に移ることがある）。
+  // u＝NLE の上の素のホイールの量（拍・tlWheel だけが渡す）: 分割に関わらず u の倍数の拍へ
+  const dy=(numeric&&!e.deltaY)?e.deltaX:e.deltaY;
+  const dir=(invert?(dy>=0):(dy<0))?1:-1;
+  stepTo(u?wheelTo(cur,dir,u,playing?cur-timeToBeatTM(beatToTimeTM(cur)-songSpan(WHEEL_BACK_SEC)):0):stepBeat(cur,dir,!!numeric));
   if(playing) play();   // 再生中は止めず新位置から再スケジュール（A/Dと同じ流儀）
 }
 // ---- ズームの中心（環境設定のカメラ設定・bsnm_zoomAt・2026-12-17）: 'mouse'＝マウスの指す床（初めの値・原作者の指定）／'head'＝再生ヘッドの枠の真ん中 ----
@@ -10131,6 +10558,8 @@ cv.addEventListener('wheel', e=>{ e.preventDefault();
         tf('msg.chainSc','チェーン 分割数 sc={v}',{v:cs[0].sc??5}));
       return; }
   }
+  // Shift+ホイール（チェーンを選んでいない時・LIGHTING も）＝数字の分割で時間移動（分割「打点」の時に打点の無い所へ置く・2026-12-13。分割が数字なら素と同じ）
+  if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey){ tlScrub(e,invert3DScroll,true); return; }
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){ // 向き回転（Alt+ホイール・カーソル直下が選択中ノーツなら選択全体を回転 / それ以外は配置済み・選択の有無に関わらずブラシ向きのみ）
     const delta=(e.deltaY!==0?e.deltaY:e.deltaX); const step=delta>0?1:-1;   // スクロール下=ROT順（下→左下→…→ドット＝プルダウンと同順・ドットは最後。ヘルバ様指定）
     const hov=objUnder(e);
@@ -10153,7 +10582,7 @@ cv.addEventListener('wheel', e=>{ e.preventDefault();
       stat(tf('msg.brushDir','ブラシ向き: {dir}',{dir:DIRICON[brush.d]})); }
     return; }
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey){ wheelZoom(e); return; }   // Ctrl+ホイール=ズーム（マウス位置に向かって寄る・ヘルバ様指定 2026-07-13。2026-09-28にShiftから移動＝2Dのズームと統一）
-  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;   // 他の修飾+ホイールは無効（Shiftはチェーン未選択なら何もしない）
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;   // 他の修飾+ホイールは無効
   tlScrub(e,invert3DScroll);   // 素のホイール=タイムライン操作（スクラブ）（ヘルバ様指定 2026-07-13）。3Dビューのみ環境設定で向きを反転できる
 }, {passive:false});
 /** 3D のホイールのズーム（NLM＝Ctrl+ホイール・ChroMapper モード＝右ボタンを押しながらホイール） */
@@ -10207,9 +10636,13 @@ gizmoHandles.forEach(tagHelper);
 const GIZ_PICK_PX=10, GIZ_PICK_MIN=5;
 const _gzA=new THREE.Vector3(), _gzB=new THREE.Vector3();
 function gizmoPick(){
+  const g=gizmoPickAt(0);   // スクロールの滑りの間は、滑り終わった所でもつかめる矢印だけ（通り過ぎていく矢印が、置くクリックを奪わない）
+  return g&&worldSliding()&&!gizmoPickAt(slideNow()*ZPB)?null:g; }
+/** dz＝世界をこれだけ奥へずらした所で調べる（0＝今の絵） */
+function gizmoPickAt(dz){
   if(!gizmo.visible||wallStage) return null;
   const hs=gizmoHandles.filter(g=>g.visible);
-  if(lightMode||pasteFollow){ raycaster.setFromCamera(pointer,camera);
+  if(lightMode||pasteFollow){ raycaster.setFromCamera(pointer,camera); raycaster.ray.origin.z-=dz;
     const gh=raycaster.intersectObjects(hs,true)[0]; if(!gh) return null;
     if(!lightMode) for(const h of raycaster.intersectObjects(meshes.filter(m=>m.group.visible&&!objLockedN(m.obj)).map(m=>m.group),true)){   // 手前に未選択の物が見えていれば、そちらを優先（ライト編集中はノーツを盾にしない＝重なっているため）
       let ob=h.object; while(ob&&!ob.userData.obj)ob=ob.parent; const oo=ob&&ob.userData.obj; if(!oo) continue;
@@ -10217,7 +10650,7 @@ function gizmoPick(){
     let o=gh.object; while(o&&!o.userData.arrow)o=o.parent; return hs.find(g=>g.userData.arrow===o.userData.arrow)||null; }
   if(_shiftHeld) return null;   // Shift は選択に足す・範囲選択
   const r=cv.getBoundingClientRect(), sx=(pointer.x+1)/2*r.width, sy=(1-pointer.y)/2*r.height;
-  const px=v=>{ v.project(camera); v.x=(v.x+1)/2*r.width; v.y=(1-v.y)/2*r.height; return v; };
+  const px=v=>{ v.z+=dz; v.project(camera); v.x=(v.x+1)/2*r.width; v.y=(1-v.y)/2*r.height; return v; };
   let best=null, bd=1e9;
   for(const g of hs){ g.updateWorldMatrix(true,false);
     px(_gzA.set(0,0,0).applyMatrix4(g.matrixWorld)); px(_gzB.set(0,0.32,0).applyMatrix4(g.matrixWorld)); if(_gzA.z>=1||_gzB.z>=1) continue;
@@ -10234,7 +10667,7 @@ let gizmoCenter=new THREE.Vector3(), gizmoHalf=new THREE.Vector3(), gizmoValid=f
 const _LCHIP_H={x:LLANE*0.42, y:0.13, z:0.17};   // チップ1個ぶんの半径（矢印を箱に密着させる）。幅はレーンに追従＝隣へはみ出さない
 function updateGizmoLight(){
   if(!lightSelection.size||box){ gizmo.visible=false; gizmoValid=false; return; }
-  const vb=viewBeat();
+  const vb=worldBeat();
   let mn=new THREE.Vector3(1e9,1e9,1e9), mx=new THREE.Vector3(-1e9,-1e9,-1e9), any=false;
   for(const ev of lightSelection){
     const li=laneIdxByType[ev.et]; if(li===undefined) continue;
@@ -10267,6 +10700,7 @@ function chipBB(kind){
 // マウス直下のノーツ/ライトを黄色枠で囲う。ドラッグ中や3D外は出さない（枠がチラついて邪魔になるため）
 function updateHoverBox(){
   hoverBox.visible=false;
+  if(worldSliding()) return;   // スクロールの滑りの間は出さない（マウスの下を物が次々に通り、枠が点滅する）
   if(hoverPane!=='main'||box||orbitDrag||panDrag||handleDrag||wallDrag||lightMove||pasteFollow){ if(_rpTip3) rpTip3D(null); return; }
   if(lightMode){ if(_rpTip3) rpTip3D(null);
     const ev=lightUnder(null);   // 直近のマウス位置(pointer)でチップを拾う
@@ -10801,7 +11235,9 @@ function hoverGridCell(){
   const cHit=raycaster.intersectObjects(cellPlanes)[0];
   return cHit?cHit.object.userData:null;
 }
-const snapPieDefs=snapVals.map(([v,l],i)=>({label:l,val:v,angle:i*(360/snapVals.length)}));
+// , のパイ: 数字の分割 7 つ＋最後に「打点」（8 つを 45 度ずつ・打点は左上＝315 度）。「打点」の文字は開く時に訳す（getter）
+const snapPieDefs=[...snapVals.map(([v,l])=>({label:l,val:v})),{get label(){ return t('on.snap','打点'); },val:SNAP_ONSET}].map((d,i,a)=>Object.assign(d,{angle:i*(360/a.length)}));
+function openSnapPie(){ syncSnapUI(); openPie(snapPieDefs,snapOnset?SNAP_ONSET:snap,setSnap,','); }
 // 配置モードのパイ（W長押し）: セレクト/ノーツ/ボム/壁（ヘルバ様指定・N/B/W単体ショートカットの置き換え）
 // ※アイコンの先読みは TB_ICONS 定義後（下部）で行う＝ここで tbIcon を呼ぶと const TB_ICONS のTDZで失敗する
 // セレクト枠は廃止（ヘルバ様指定）。ノーツを頂点(0°)に置き、時計回りに ノーツ→ボム→壁（ライトパイと同じ流儀・ヘルバ様指定 2026-07-18）
@@ -11253,6 +11689,7 @@ function cmFrameCell(z){ _noteGP.constant=-z; if(!raycaster.ray.intersectPlane(_
 function cmDragStart(e,o,btn){ setPtr(e);
   const sel=lightMode?lightSelection:selection, objs=sel.has(o)?(lightMode?[...sel]:movables()):[o];   // 選んである物をつかんだら、選んだ物を全部
   if(!startHandleDrag({axis:'z',sign:1,dir:[0,0,1]},objs)) return;
+  viewSlide.stop();   // つかんだらスクロールの滑りはやめる（次のフレームでも slideOk が止める）
   const b0=lightMode?o.beat:headBeat(o), c=lightMode?null:cmFrameCell((b0-viewBeat())*ZPB);
   handleDrag.free={btn,b0,fb:cmFloorBeat(),gx:c?c.x:o.x,gy:c?c.y:o.y,wheel:0}; }
 function cmDragApply(){ const f=handleDrag.free; let dx=0, dy=0, db=0;
@@ -11269,7 +11706,7 @@ function cmDragApply(){ const f=handleDrag.free; let dx=0, dy=0, db=0;
 /** true＝ここで済んだ。false＝素のホイール（拍送り）へ */
 function cmWheel(e){
   const d=e.deltaY!==0?e.deltaY:e.deltaX, up=d<0, c=e.ctrlKey||e.metaKey, a=e.altKey, s=e.shiftKey;   // Shift を押していると横のホイールとして届く
-  const ev={clientX:e.clientX,clientY:e.clientY,deltaY:d,preventDefault(){}}, scrub=()=>{ tlScrub(ev,invert3DScroll); return true; };
+  const ev={clientX:e.clientX,clientY:e.clientY,deltaY:d,preventDefault(){}}, scrub=()=>{ tlScrub(ev,invert3DScroll,s); return true; };   // Shift＝数字の分割（分割「打点」の間も打点へ飛ばない＝NLM と同じ）
   if(handleDrag&&handleDrag.free){ handleDrag.free.wheel+=up?1:-1; cmDragApply(); return true; }
   if(cmInput.flying()||(e.buttons&2)){ wheelZoom(ev); return true; }   // 右ボタンを押しながら＝ズーム
   if(c&&!a){ const n=snapN(), v=s?snapStep(n,up):snapDouble(n,up); setSnap(1/v); return true; }   // 分割: 奥へ回す＝細かく
@@ -11332,7 +11769,7 @@ cmInput=installCmInput({on:()=>opMode==='cm',cv,hit,binds:effBinds,keyOf,pane:()
   dialogOpen:()=>!!document.querySelector('#dirtyDlgBg,#busyDlgBg,#updDlgBg')||settingsOpen(),
   dirBrush:cmDirBrush,dirHover:cmDirHover,brush:cmBrush,delTool:()=>delTool,setDelTool,
   lightBehav:commitLightPie,lightColor:cmLightColor,lightMul:x=>{ lightMul=x; refreshLightHover(); },
-  snapSwap:cmSnapSwap,snapPie:()=>{ if(!pieOpen) openPie(snapPieDefs,snap,setSnap,','); },
+  snapSwap:cmSnapSwap,snapPie:()=>{ if(!pieOpen) openSnapPie(); },
   flip:cmFlip,move:cmMove,pasteOver:()=>pasteSel3D(true),diff:switchDiffByIndex,
   goBeat:async()=>{ if(playing) pause(); const b=await opDialogs.askBeat(cur); if(b!=null) seekEase(beatTidy(b)); },
   play:()=>{ const was=playing, b=curAnim?curAnim.to:cur; playToggle(); return !was&&playing?b:null; },
@@ -11383,6 +11820,7 @@ addEventListener('keydown', e=>{
     if(!e.repeat){ hdGrab.resume=!hdGrab.resume; stat(hdGrab.resume?t('msg.grabPlay','離すと、その位置から再生します'):t('msg.grabStop','離しても止めたままにします')); } return; }
   if(cmInput&&cmInput.keydown(e)) return;   // ChroMapper モードだけの操作（js/input/cm-input.js。NLM オリジナルモードでは何もしない）
   if(hit(e,'play')){ e.preventDefault(); playToggle(); return; }   // Phase2: 実効バインドで判定（再割当対応）
+  if(hit(e,'snapToggle')){ e.preventDefault(); if(!e.repeat&&!pieOpen) toggleSnapOnset(); return; }   // T＝分割「打点」⇔ 数字（どのペイン・どの画面にマウスがあっても効く。パイを開いている間は、離して決まる方が後から上書きするので何もしない）
   { const _mp=hit(e,'markerPrev'), _mn=hit(e,'markerNext'); if(_mp||_mn){ e.preventDefault(); if(!e.repeat) jumpMarker(_mp?-1:1); return; } }   // 前/次のマーカーへ（全画面共通）
   if(lightMode&&hoverPane==='main'){ const ci=[1,2,3].find(i=>hit(e,'lightCol'+i));   // LIGHTINGの3D上: 色を選ぶ（既定1/2/3）
     if(ci){ e.preventDefault(); if(!e.repeat) pickLightColor(ci-1); return; } }
@@ -11394,7 +11832,7 @@ addEventListener('keydown', e=>{
       if(_ease4){ const dir=e.key==='ArrowRight'?1:-1; seekEase(Math.max(0,cur+dir*4),0,true); return; }   // Shift+Ctrl+←/→=4拍・イージング
       if(_js||_je){ const dir=_je?1:-1; const tgt=dir<0?0:timelineEndBeat();                        // スタート/末尾へ（曲無しでもNLEクリップ末尾へ・窓もスクロール）
         if(!e.repeat&&(dir<0||tgt>0)){ seekEase(tgt,0,dir<0); tlViewB0=null; tlB0=Math.max(0,tgt-tlSpan*0.5); } return; }
-      const dir=_fn?1:-1; cur=Math.max(0,snapV(cur+dir*snap)); offset=beatToTimeTM(cur); tlFollow(cur); return; }        // 素の←/→=スナップ幅・即時（2Dの窓も追従）
+      const dir=_fn?1:-1; stepTo(stepBeat(cur,dir)); return; }        // 素の←/→=スナップ幅・即時（2Dの窓も追従）。行き先はホイールと同じ stepBeat（分割「打点」なら使う打点へ）
   }
   // F=色の巡回/反転は「ブラシの色」を変える操作＝どのペインにマウスがあっても効かせる（全画面共通）。
   // 下のNODE分岐より前に置く＝NLE/INFO上にマウスがあると効かなかった（ヘルバ様報告「Fがちょこちょこ効かない」2026-07-18）。
@@ -11491,6 +11929,20 @@ addEventListener('keydown', e=>{
         if(dumpDomain('info')!==pre) pushHist('info',pre); } return; }
       if(e.key==='Tab'){ e.preventDefault(); if(!e.repeat) setNodeColMode('nle'); return; }
       return; }
+    if(nodeColMode==='onset'){                                            // 打点モードのキー（NLE のクリップ操作はここで遮断。打点の選択はノーツに触らない）
+      { const _sa=hit(e,'saveAs'),_sv=hit(e,'save'); if(_sa||_sv){ e.preventDefault(); saveProject(_sa); return; } }
+      if(hit(e,'open')){ e.preventDefault(); openProjectFile(); return; }
+      { const _rd=hit(e,'redo'),_un=hit(e,'undo'); if(_rd||_un){ e.preventDefault(); _rd?redo():undo(); return; } }
+      if(hit(e,'deselect')){ e.preventDefault(); if(!e.repeat&&onsetPane&&onsetPane.deselect()) stat(t('msg.deselect','選択解除')); return; }
+      if(hit(e,'snapPie')){ e.preventDefault(); if(!e.repeat&&!pieOpen) openSnapPie(); return; }
+      if(hit(e,'jumpHead')){ if(!e.repeat){ tlViewB0=null; tlB0=Math.max(0,cur-tlSpan*0.5); } return; }
+      const omod=e.ctrlKey||e.altKey||e.metaKey||e.shiftKey;   // 決め打ちのキー（Esc・Tab）は素の時だけ（NLE の分岐の mod と同じ・ChroMapper モードの修飾キー付きの割り当てと混ざらない）
+      if(!omod&&e.key==='Escape'){ if(pieOpen){ closePie(false); return; } if(onsetPane) onsetPane.deselect(); return; }
+      if(!omod&&e.key==='Tab'){ e.preventDefault(); if(!e.repeat) setNodeColMode(nodeColNext('onset')); return; }
+      if(hit(e,'markerAdd')){ e.preventDefault(); if(!e.repeat) addMarkerAt(tlHoverBeat??cur); return; }   // マーカー（NLE と同じ＝マウスの拍。すぐ下の Music の欄と 3D に線が出る）
+      if(hit(e,'nleCut')){ e.preventDefault(); if(!e.repeat&&onsetPane) onsetPane.splitAt(tlHoverBeat??snapV(cur)); return; }   // C＝マウスの拍で区間を分ける（NLE の上でなければ再生位置）
+      if(hit(e,'nleMerge')){ e.preventDefault(); if(!e.repeat&&onsetPane) onsetPane.joinSel(); return; }   // 選んだ隣り合う区間をつなぐ
+      return; }
     // NLE（レイヤー）画面の編集キー
     { const _sa=hit(e,'saveAs'),_sv=hit(e,'save'); if(_sa||_sv){ e.preventDefault(); saveProject(_sa); return; } }
     if(hit(e,'open')){ e.preventDefault(); openProjectFile(); return; }
@@ -11521,9 +11973,9 @@ addEventListener('keydown', e=>{
     if(hit(e,'nleLinkPaste')){ e.preventDefault(); if(!e.repeat) startLayerPaste(true); return; }   // リンクして貼り付け（既定 Ctrl+Shift+V）
     if(hit(e,'nleLink')){ e.preventDefault(); if(!e.repeat) linkSelected(); return; }   // 選んだクリップをリンク（既定 K）
     const mod=e.ctrlKey||e.altKey||e.metaKey||e.shiftKey;   // 決め打ちのキー（R・Delete・Esc・Tab）は素の時だけ。割り当てられる操作は hit が修飾キーも見る（以前はここで修飾キー付きを全部止めていて、修飾キーを付けた割り当てが下の操作で効かなかった・2026-12-17）
-    if(hit(e,'nleLock')&&_ndMouseY>=LRULER){ if(!e.repeat){ const la=laneAtY(_ndMouseY); toggleLaneState('l',la.lk,la.gi); } return; }   // L=マウス下トラックをロック切替(on/off)
-    if(hit(e,'nleMute')&&_ndMouseY>=LRULER){ if(!e.repeat){ const la=laneAtY(_ndMouseY); toggleLaneState('m',la.lk,la.gi); } return; }   // M=ミュート切替
-    if(hit(e,'nleSolo')&&_ndMouseY>=LRULER){ if(!e.repeat){ const la=laneAtY(_ndMouseY); toggleLaneState('s',la.lk,la.gi); } return; }   // S=ソロ切替
+    if(hit(e,'nleLock')&&_ndMouseY>=LRULER){ if(!e.repeat&&!inLaneVoid(_ndMouseY)){ const la=laneAtY(_ndMouseY); toggleLaneState('l',la.lk,la.gi); } return; }   // L=マウス下トラックをロック切替(on/off)
+    if(hit(e,'nleMute')&&_ndMouseY>=LRULER){ if(!e.repeat&&!inLaneVoid(_ndMouseY)){ const la=laneAtY(_ndMouseY); toggleLaneState('m',la.lk,la.gi); } return; }   // M=ミュート切替
+    if(hit(e,'nleSolo')&&_ndMouseY>=LRULER){ if(!e.repeat&&!inLaneVoid(_ndMouseY)){ const la=laneAtY(_ndMouseY); toggleLaneState('s',la.lk,la.gi); } return; }   // S=ソロ切替
     if(hit(e,'nleEditOnly')&&_ndMouseY>=LRULER){ if(!e.repeat){ const la=laneAtY(_ndMouseY); if(la.lk==='n') toggleEditOnly(la.gi); } return; }   // E=単独編集の入/切（ノーツのレーンだけ。ライトのレーンの上では何もしない）
     if(!mod&&(e.key==='r'||e.key==='R')){ if(!e.repeat){ layerRazor=!layerRazor; stat(layerRazor?'分割モード ON（クリップをクリックで分割）':'分割モード OFF'); } return; }
     // マーカー挿入は Ctrl+E（上のCtrl系ハンドラで処理）。旧Qは廃止（ヘルバ様指定）
@@ -11545,10 +11997,10 @@ addEventListener('keydown', e=>{
         if(tlHoverBeat>b0+1e-6&&tlHoverBeat<b0+L-1e-6){ splitSectionAt(s,tlHoverBeat); did=true; } }
       if(!did) stat('C: カーソル位置が選択ボックスの範囲内にありません');
       return; }
-    if(hit(e,'snapPie')){ e.preventDefault(); if(!e.repeat&&!pieOpen) openPie(snapPieDefs,snap,setSnap,','); return; }   // スナップパイ（全画面共通）
+    if(hit(e,'snapPie')){ e.preventDefault(); if(!e.repeat&&!pieOpen) openSnapPie(); return; }   // スナップパイ（全画面共通）
     if(!mod&&e.key==='Escape'){ if(pieOpen){ closePie(false); return; } if(layerPaste){ cancelLayerPaste(); return; } selWatch('node'); layerRazor=false; layerSel=new Set(); return; }
     if(hit(e,'jumpHead')){ if(!e.repeat){ tlViewB0=null; tlB0=Math.max(0,cur-tlSpan*0.5); } return; }   // .=再生ヘッドへジャンプ（窓をヘッド中心へ）
-    if(!mod&&e.key==='Tab'){ e.preventDefault(); if(!e.repeat) setNodeColMode(nodeColMode==='nle'?'info':'nle'); return; }   // Tab=NLE⇄INFO切替（他ペインと同じ流儀）
+    if(!mod&&e.key==='Tab'){ e.preventDefault(); if(!e.repeat) setNodeColMode(nodeColNext(nodeColMode)); return; }   // Tab=NLE→打点→INFO切替（他ペインと同じ流儀）
     return;
   }
   if(e.key==='Tab'&&hoverPane==='pv'){ e.preventDefault(); setPvMode(pvNext(pvMode)); return; }   // Tab=MEDIA→PREVIEW→REPLAY→MEDIA（pvペイン。ペイン切替はTab固定）
@@ -11566,7 +12018,7 @@ addEventListener('keydown', e=>{
   if(hit(e,'jumpHead')){ e.preventDefault(); if(!e.repeat){ // 再生ヘッドにジャンプ: カメラの角度・高さ・横位置は不変、タイムライン軸(Z)の平行移動のみ
     vwB=null;   // ビュー固定を解除してヘッド追従に戻る（ヘッド=z0）
     camToHead(); } return; }
-  if(hit(e,'snapPie')){ e.preventDefault(); if(!e.repeat&&!pieOpen) openPie(snapPieDefs,snap,setSnap,','); return; }
+  if(hit(e,'snapPie')){ e.preventDefault(); if(!e.repeat&&!pieOpen) openSnapPie(); return; }
   if(!mod&&e.key==='Escape'&&pieOpen){ closePie(false); return; }
   if(hit(e,'camMode')){ if(!e.repeat) toggleCamMode(); return; }   // Q=配置/編集モード切替（配置=カメラ追従+定位置ビュー・編集=カメラ自由）。ライトモードでも有効（ヘルバ様指定 2026-07-13）
   // A=選択解除（NOTES/LIGHTING 共通）
@@ -11626,7 +12078,7 @@ let _chartInfoKey='';
 function refreshChartInfo(){   // 譜面データ: NLE/NOTES/LIGHTINGの実データを背景に直書き（Blender風・表示専用。書き出しには常時この本体が流れる）
   const el=document.getElementById('chartInfo'); if(!el) return;
   const nm2=(songNode&&songNode.name)||TL('ci.noAudio','（音源未読込）');
-  const dur=audioBuf?`${Math.floor(songDur/60)}:${String(Math.floor(songDur%60)).padStart(2,'0')}`:'--:--';
+  const sec=eggLength()||songDur, dur=audioBuf?`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,'0')}`:'--:--';   // 書き出す曲の長さ（曲の終わりを詰めた・無音追加も数える）
   let html2=`<div>${TL('ci.song','曲')}<b>${escHtml(nm2)} ・ ${dur}</b></div><div>BPM<b>${escHtml(BPM)}</b></div>`
     +`<div style="display:flex;align-items:center;gap:9px;border:1px solid #43434a;border-radius:6px;background:rgba(43,43,43,.85);padding:5px 11px;margin-top:8px;min-width:150px;"><img src="icons/char_standard.svg" alt="Standard" style="width:20px;height:20px;flex:0 0 auto;"><span style="font-size:12.5px;color:#c8ccd4;">${TL('ui.dualStandard','二刀流（Standard）')}</span></div>`;   // 二刀流アイコンを横長の四角で囲む（設定ノードと統一・ヘルバ様指示）
   const curK=(currentDiffName||'').toLowerCase();
@@ -12408,6 +12860,7 @@ function tick(){   // 1フレームの例外で描画ループごと死なない
     requestAnimationFrame(tick); }   // 本体末尾のRAF登録に到達していないので自前で継続
 }
 function _tick(){
+  const now0=_frameAt=performance.now();
   if(opMode==='cm') cmInput.tick();   // 向きの同時押しの猶予・飛ぶカメラの移動
   if(hdGrab) headEdge();   // 目盛りをつかんだまま端にいる間、窓を送る
   if(rpLink) rpFollow();   // REPLAY とつないでいる間: リプレイの時刻へ（NLM の曲の音・通過音・メトロノーム・曲末の繰り返しは無し）
@@ -12420,8 +12873,12 @@ function _tick(){
       if(mn&&mn.data&&mn.data.on&&Math.floor(cur)>Math.floor(prevPlayBeat)){   // 拍頭（整数拍）をまたいだ
         metroTick(); metroFlashMs=performance.now(); } }
     prevPlayBeat=cur;
-    { const _mend=msegs().reduce((m,sg)=>Math.max(m,beatToTimeTM(sg.beat)+sg.dur),0);   // 曲末（最後のセグメント末尾）で自動リピート
-      if(_mend>0&&aTime()>=_mend-0.03){ pause(); if(opMode==='cm'){ cur=timeToBeatTM(_mend); offset=_mend; } else { cur=0; offset=0; prevPlayBeat=-1; play(); } } } }   // ChroMapper モードは曲の終わりで止まる
+    { const _mend=songEndSec();   // 曲末（最後のセグメント末尾）で自動リピート
+      if(_mend>0&&aTime()>=_mend-songSpan(0.03)){ pause(); if(opMode==='cm'){ cur=timeToBeatTM(_mend); offset=_mend; } else { cur=0; offset=0; prevPlayBeat=-1; play(); } } } }   // ChroMapper モードは曲の終わりで止まる
+  if(playing&&!rpLink) tailSync();   // 曲の終わりのフェードアウトを、今の曲の終わりに合わせておく
+  slowTick();   // 再生速度を遅くしている間: 曲の先の分を作って予約する
+  if(onsetClick) onsetClick.tick();   // 打点の試聴（入で再生中なら、先の使う打点を予約する・止めた・つないだら取り消す）
+  if(stemPlay) stemPlay.sync();       // パートの音を聞く（曲が変わったら外す・外したパートの音を手放す・札を合わせる）
   // ジャンプのイージング（停止中のみ。介入検知=前フレームと違うcurなら他操作が動かした→中断）
   if(playing) curAnim=null;
   else if(curAnim){
@@ -12430,20 +12887,24 @@ function _tick(){
       cur=curAnim.from+(curAnim.to-curAnim.from)*(1-Math.pow(1-p,3));   // ease-out
       offset=beatToTimeTM(cur); curAnim.last=cur; if(p>=1) curAnim=null; } }
   // 音声出力レイテンシ補正 + 手動AVオフセット: 再生中は「耳に届いている時刻」に映像を合わせる
-  const latB=(playing&&!rpLink)?(((actx.outputLatency||actx.baseLatency||0)+avOffset/1000)*bpmAtBeat(cur)/60):0;   // 微小量の近似でOK（viewBeatと同じ理由）。REPLAY とつないでいる間は0
+  const latB=(playing&&!rpLink)?latBeats():0;   // REPLAY とつないでいる間は0
   const curV=(playing&&!rpLink)?Math.max(playStartB,cur-latB):cur;   // 補正は開始拍を下回らない（再生開始時に一瞬後退して見えるのを防止）。REPLAY とつないでいる間はリプレイの側で前へ戻すこともある＝開始拍で止めない
   // 3Dビューの原則（2026-07-14改）: 配置モード=再生中はビューがヘッドに追走＝世界がスクロール（vwB=nullの定点機構）。編集モード=カメラと再生ヘッドは非連動＝ビューは固定しヘッドだけが動く（ヘルバ様指定）
   if(vwB!=null&&playing&&camMode!=='edit'){ if(vwPlayD==null) vwPlayD=cur-vwB;
     vwB=Math.max(0,curV-vwPlayD); }             // 編集モードはvwB固定＝ヘッド非追従（配置モードはvwB=nullで別機構により追従）
   const viewB=(vwB!=null)?vwB:curV;             // 3Dワールドの表示アンカー（座標の基準。再生中は下の追走でvwBがヘッドに追随＝世界スクロール）
-  let vLo=curV-24, vHi=curV+24;   // 両モード共通=再生ヘッド±24拍のみ描画（過去24拍超は消え、未来が順次現れる・ヘルバ様指定 2026-07-13）
-  playFrame.position.z=(curV-viewB)*ZPB;        // 再生ヘッド（赤枠/床線/◆）はアンカー基準で画面内を移動（追従時はz=0）
+  // スクロールの滑り（stepTo）: slB＝絵のヘッドが再生位置からずれている分（拍）。世界の物は viewS、絵のヘッドの周りを描く範囲は curS を基準にする
+  // （滑っていない時は viewB・curV と同じ値）。画面の同じ所に止まる物（置く枠・ゴースト）は今までどおり viewB
+  const slB=slideOk()&&!curAnim?viewSlide.step(cur,now0):viewSlide.stop(), curS=curV+slB, viewS=vwB!=null?viewB:viewB+slB;
+  if(slB!==_slideDrawn){ _slideDrawn=slB; for(const m of meshes) m.group.position.z=(headBeat(m.obj)-viewS)*ZPB; }   // 滑っている間は、先に物を今の位置へ＝この下の矢印・選択の線が 1 フレーム遅れて付いてこないように
+  let vLo=curS-24, vHi=curS+24;   // 両モード共通=再生ヘッド±24拍のみ描画（過去24拍超は消え、未来が順次現れる・ヘルバ様指定 2026-07-13）
+  playFrame.position.z=(curS-viewS)*ZPB;        // 再生ヘッド（赤枠/床線/◆）はアンカー基準で画面内を移動（追従時はz=0）
   if(camMode==='place') lockBeat=viewBeat();   // 配置モード=赤の再生ラインに配置グリッドを追従（ノーツ/ライト共通＝ライトはplaceMode=falseだが同じ拍に置けるようlockBeatを更新・ヘルバ様指定 2026-07-13）
   // 編集モードはマウスの拍へ配置グリッドを追従。マス上にいる間は pointermove 側(placeMode&&ghostCell)で
   // hoverBeat が凍結されるので、そのまま拍が固定される＝マスのXY選びで拍が飛ばない。
   // ※旧実装は setPlaceMode(true) の瞬間にしか lockBeat を更新せず、セレクトツールで持ち替えて再ロックする前提だった。
   //   セレクト廃止で解除手段が消え「一度ロックしたら黄ラインもグリッドも動かない」状態になっていた（ヘルバ様報告 2026-07-17）
-  else if(placeMode&&!lightMode&&!wallStage&&!ghostCell&&!wallHoverCell&&hoverBeat!=null) lockBeat=snapV(hoverBeat);   // 段階式の壁を調整中(wallStage)は拍を動かさない
+  else if(placeMode&&!lightMode&&!wallStage&&!ghostCell&&!wallHoverCell&&hoverBeat!=null) lockBeat=onsetNav()?Math.max(0,placeSnap(hoverRaw??hoverBeat)):snapV(hoverBeat);   // 段階式の壁を調整中(wallStage)は拍を動かさない。分割「打点」＝マウスの拍に一番近い使う打点（打点を使わない区間は数字の分割）
   autoFlipTick();   // 置いたら向きを反転（オンで自動の向きのままなら、置く位置が動いた時に次の向きを求め直す）
   // 黄色ライン: 編集モード中はロック拍（=マウス追従）に表示、通常時はマウス追従
   if(camMode==='place'){ mouseLine.visible=false; }   // 配置モード=赤の再生ラインに固定配置。黄ラインは非表示（ヘルバ様指定 2026-07-13）
@@ -12488,22 +12949,22 @@ function _tick(){
   const rpMap=(!lightMode&&rpMarksOn())?rpMarksMatch().map:null; let ri=0, xi=0;   // REPLAY の点を重ねている間: 合った物の輪（点の段の色）・ミスの ✕
   for(const m of meshes){ const o=m.obj;
     let head, tail;
-    if(o.kind==='note'||o.kind==='bomb'){ head=o.beat; tail=o.beat; m.group.position.z=(o.beat-viewB)*ZPB;
+    if(o.kind==='note'||o.kind==='bomb'){ head=o.beat; tail=o.beat; m.group.position.z=(o.beat-viewS)*ZPB;
       const dts=beatToTimeTM(curV)-beatToTimeTM(o.beat);
       if(o.kind==='note'){ const bm=m.group.userData.body;                    // 白枠（判定面）通過直後の一瞬だけ発光。LIGHT編集中は編集ビューのノーツを減光
         if(bm) bm.material=(playing&&dts>=0&&dts<0.16)?NOTE_MATS_HOT[o.c===0?0:1]:(o._ghost?NOTE_MATS_GHOST[o.c===0?0:1]:((objLockedN(o))?NOTE_MATS_DIM[o.c===0?0:1]:mat(o.c))); }   // 配置前(ペースト追従)=ゴースト半透明／LIGHT編集・ロックは減光
       { const gone=dts>=0.16;                                                 // 発光が終わったらプレビューからは消す（停止中も=通過済みは常に非表示。編集ビューには残る）
         if(m.group.userData._pvGone!==gone){ m.group.userData._pvGone=gone;
           m.group.traverse(c=>{ if(gone) c.layers.disable(5); else c.layers.enable(5); }); } } }
-    else if(o.kind==='wall'){ head=o.beat; tail=o.beat+o.dur; m.group.position.z=(o.beat-viewB)*ZPB;
+    else if(o.kind==='wall'){ head=o.beat; tail=o.beat+o.dur; m.group.position.z=(o.beat-viewS)*ZPB;
       { const gone=(curV-(o.beat+(o.dur||0)))>=0.5;                           // 壁は白枠を抜けてから半拍でプレビューから消す（停止中も。編集ビューには残る）
         if(m.group.userData._pvGone!==gone){ m.group.userData._pvGone=gone;
           m.group.traverse(c=>{ if(gone) c.layers.disable(5); else c.layers.enable(5); }); } } }
-    else if(o.kind==='chain'){ head=o.b; tail=o.tb; m.group.position.z=(o.b-viewB)*ZPB;
+    else if(o.kind==='chain'){ head=o.b; tail=o.tb; m.group.position.z=(o.b-viewS)*ZPB;
       const dts=beatToTimeTM(curV)-beatToTimeTM(o.b);                                             // 頭ノーツ通過直後の一瞬だけ発光（ノーツと同じ演出・ヘルバ様指摘: 無反応だった）
       const bm=m.group.userData.body;
       if(bm) bm.material=(playing&&dts>=0&&dts<0.16)?NOTE_MATS_HOT[o.c===0?0:1]:(o._ghost?NOTE_MATS_GHOST[o.c===0?0:1]:((objLockedN(o))?NOTE_MATS_DIM[o.c===0?0:1]:mat(o.c))); }
-    else { head=o.b; tail=o.tb; m.group.position.z=(o.b-viewB)*ZPB; }
+    else { head=o.b; tail=o.tb; m.group.position.z=(o.b-viewS)*ZPB; }
     m.group.visible=tail>=vLo&&head<=vHi;
     if(!lightMode&&selection.has(o)&&m.group.visible){ const sb=selPool[si++]; sb.visible=true;   // LIGHTING中はノーツの選択枠を出さない（Undo等で選択が復活すると光レーンの上に浮く・2026-07-18）
       { const colHex=((o.kind==='chain'&&chainSelPart==='child')||o.kind==='arc')?0x55aaff:0x50ffb8;   // 子選択チェーン・アーク=青枠 / 他=緑枠
@@ -12530,8 +12991,8 @@ function _tick(){
   for(;wi<swingPool.length;wi++) swingPool[wi].visible=false;
   for(let i=ri;i<rpRingPool.length;i++) rpRingPool[i].visible=false;
   for(let i=xi;i<rpCrossPool.length;i++) rpCrossPool[i].visible=false;
-  // 段階式壁の寸法矢印は、上のループで壁の group.z が (o.beat-viewB) へ更新された「後」に位置を取り直す。
-  // pointermove時だけの更新では、viewB が動いたフレームで矢印だけ前の位置に取り残される（ヘルバ様報告「一瞬変な場所に←が出る」2026-07-18）
+  // 段階式壁の寸法矢印は、上のループで壁の group.z が (o.beat-viewS) へ更新された「後」に位置を取り直す。
+  // pointermove時だけの更新では、viewS が動いたフレームで矢印だけ前の位置に取り残される（ヘルバ様報告「一瞬変な場所に←が出る」2026-07-18）
   if(wallStage) updateWallDimArrows();
   for(let i=si;i<selPool.length;i++) selPool[i].visible=false;
   // 2つ以上選択で全体を囲む枠（矢印と同じAABB＝ぴったり一致）。ライトも同じ枠を出す（ヘルバ様指定）＝
@@ -12546,7 +13007,7 @@ function _tick(){
   if(_beatLineSub!==beatLine){ _beatLineSub=beatLine; for(const m of [...subPool,...laneSubPool]) m.material.color.setHex(BEAT_LINES[beatLine].sub); }
   let idx=0; const startB=Math.floor(vLo);
   for(let bn=startB; bn<=Math.ceil(vHi)&&idx<beatPool.length; bn++){ if(bn<vLo) continue; if(bn>vHi) break;
-    const z=(bn-viewB)*ZPB;
+    const z=(bn-viewS)*ZPB;
     const b=beatPool[idx]; b.visible=true; b.position.set(NOTE_DX,FLOOR_LINE_Y,z); const down=(((bn%4)+4)%4)===0;
     const k=down?'down':'beat', ln=BEAT_LINES[beatLine][k]; b.material.color.setHex(ln[0]); b.scale.z=BEAT_LINE_W[k];
     const lb=laneBeatPool[idx]; lb.visible=true; lb.position.y=FLOOR_LINE_Y; lb.position.z=z;
@@ -12560,7 +13021,7 @@ function _tick(){
   for(;idx<beatPool.length;idx++){ beatPool[idx].visible=false; numPool[idx].visible=false; laneBeatPool[idx].visible=false; }
   numStrip.position.x=-NUMX;   // 灰色バーも左右フリップしない（通常視点側=ノーツとライトの間）
   numStrip.position.z=playFrame.position.z;     // クリック判定帯も数字と同じくヘッド±20拍に追従（右側が押せなくなる回帰の修正）
-  updateSpecBand(curV,viewB);   // 帯の位置もここで決める（拍と同じワールド座標に固定＝再生ヘッドには連動させない）。曲未解析時は元の単色のまま
+  updateSpecBand(curV,viewS,slB);   // 帯の位置もここで決める（拍と同じワールド座標に固定＝再生ヘッドには連動させない）。曲未解析時は元の単色のまま
   playDiamond.position.x=numStrip.position.x;   // ◆は常に拍番号レーンの上
   // 3Dビューのマーカー: NLEのレイヤークリップと完全同期（4サブレーンの薄板・クリップ色・S/M反映）
   let mi=0;
@@ -12574,7 +13035,7 @@ function _tick(){
       mp.position.set(mkSide*(mkBaseX()+((laneCount()-1)/2-rowOf(secLk(s),t))*0.20),0,0);     // 上段レーンほど外側=NLEと同じ並び
       const col=stripColOf(s);                              // NLEのクリップボックスと同じ色
       const u=mp.userData; u.mat.color.set(col);
-      const z0=Math.max((e0-viewB)*ZPB,(vLo-viewB)*ZPB), z1=Math.min((e1-viewB)*ZPB,(vHi-viewB)*ZPB);
+      const z0=Math.max((e0-viewS)*ZPB,(vLo-viewS)*ZPB), z1=Math.min((e1-viewS)*ZPB,(vHi-viewS)*ZPB);
       u.bar.position.z=(z0+z1)/2; u.bar.scale.z=Math.max(z1-z0,0.01);
       u.label.material.map=markNameTex(s.label);
       u.label.rotation.y=Math.PI;   // 常に通常視点（camera.x<0側）の向きで固定（反転しない）
@@ -12585,7 +13046,7 @@ function _tick(){
   let tmi=0;
   for(const m of markers){ if(m.beat<vLo||m.beat>vHi||tmi>=tmPool.length) continue;
     const g=tmPool[tmi++]; g.visible=true;
-    g.position.z=(m.beat-viewB)*ZPB;
+    g.position.z=(m.beat-viewS)*ZPB;
     const tx=tmNameTex(m.name||'');
     const lb=g.userData.lb;
     if(lb.material.map!==tx){ const had=!!lb.material.map; lb.material.map=tx; if(!had) lb.material.needsUpdate=true; } }
@@ -12595,7 +13056,7 @@ function _tick(){
   let ei=0, _curBoost=false;
   const _lastByLane={};                        // 数字表示の間引き用（値変化 or 1拍以上空いた時だけ）
   for(const ev of lightEvents){
-    const db=ev.beat-viewB; if(ev.beat>vHi) break;
+    const db=ev.beat-viewS; if(ev.beat>vHi) break;
     if(ev.et===5) _curBoost=(ev.i>0);          // Boostイベント通過＝以降のライトチップに反映（範囲外の前方Boostも含めて正しく積算）
     const pl=_lastByLane[ev.et];
     const numShow=!pl||pl.i!==ev.i||(pl.f??1)!==(ev.f??1)||ev.beat-pl.beat>=1;
@@ -12630,13 +13091,21 @@ function _tick(){
   for(;di<dupPool.length;di++) dupPool[di].visible=false;   // 重複枠の余りを隠す
   // snap subdivision lines
   let sj=0;
-  if(snap<1){ const R=Math.min(16,(subPool.length-2)*snap/2), k0=Math.ceil(Math.max(0,curV-R)/snap), k1=Math.floor((curV+R)/snap);   // 1/16 までは ±16 拍・それより細かい分割（ChroMapper モード）は線の数に収まる範囲
+  if(snap<1){ const R=Math.min(16,(subPool.length-2)*snap/2), k0=Math.ceil(Math.max(0,curS-R)/snap), k1=Math.floor((curS+R)/snap);   // 1/16 までは ±16 拍・それより細かい分割（ChroMapper モード）は線の数に収まる範囲
     for(let k=k0;k<=k1&&sj<subPool.length;k++){ const b=k*snap;
       if(Math.abs(b-Math.round(b))<1e-6) continue;
-      const m=subPool[sj]; m.visible=true; m.position.set(NOTE_DX,0.012,(b-viewB)*ZPB);
-      const lm=laneSubPool[sj]; lm.visible=true; lm.position.y=0.012; lm.position.z=(b-viewB)*ZPB;
+      const m=subPool[sj]; m.visible=true; m.position.set(NOTE_DX,0.012,(b-viewS)*ZPB);
+      const lm=laneSubPool[sj]; lm.visible=true; lm.position.y=0.012; lm.position.z=(b-viewS)*ZPB;
       sj++; } }
   for(;sj<subPool.length;sj++){ subPool[sj].visible=false; laneSubPool[sj].visible=false; }
+  { const nav=!lightMode&&onsetPane?onsetPane.nav():null, n0=_onFloorB.length; let oj=0; _onFloorB.length=0;   // 使う打点（窓の範囲だけ二分探索）: 印はデータがあって今の目盛りで寄せてあればいつも・床の線は分割が「打点」の時だけ
+    if(nav){ const bs=nav.beats, mz=onsetMarks.instanceMatrix.array;
+      for(let i=onsetLB(bs,curS-16);i<bs.length&&bs[i]<=curS+16&&oj<ONSET_FLOOR_N;i++){ const z=(bs[i]-viewS)*ZPB;
+        if(snapOnset){ const m=onsetFloorPool[oj]; m.visible=true; m.position.set(NOTE_DX,FLOOR_LINE_Y,z); _onFloorB.push(bs[i]); }
+        mz[16*oj+14]=z; oj++; } }   // 印は行列の z だけ書き換える
+    onsetMarks.count=oj; onsetMarks.visible=oj>0; if(oj) onsetMarks.instanceMatrix.needsUpdate=true;
+    if(_onMarkLit!==snapOnset){ _onMarkLit=snapOnset; onsetMarks.material.color.setHex(snapOnset?ONSET_MARK_ON:ONSET_MARK_DIM); }
+    for(let i=_onFloorB.length;i<n0;i++) onsetFloorPool[i].visible=false; }   // 前のフレームで出した分だけ隠す（毎フレーム全部をなめない）
   drawMeter();
   if(playing!==_lastPlaying){ _lastPlaying=playing; syncPlayIcons(); }
   if(pasteFollow&&!lightMode){            // ペースト追従: マウスの列・段・拍へ
@@ -12644,14 +13113,16 @@ function _tick(){
     const cell=hoverGridCell();
     const ax2=cell?cell.x:pasteFollow.ax, ay2=cell?cell.y:pasteFollow.ay;
     applyPasteFollowPosition(ax2, ay2, at2); }
-  if(nodeColMode!=='info'){ drawOverview(curV); drawSpecPane(curV); drawLayers(curV); }   // INFO表示中は nodepane/overview が display:none＝毎フレームの描画を丸ごとスキップ
+  if(nodeColMode!=='info'){ drawOverview(curV); drawSpecPane(curV);   // INFO表示中は nodepane/overview が display:none＝毎フレームの描画を丸ごとスキップ
+    if(nodeColMode==='onset'){ flushFlatEdits(); if(onsetPane) onsetPane.draw(curV); } else drawLayers(curV); }   // 打点モードは NLE の代わりに打点の画面（3D の編集はクリップへ確定だけしておく）
   else { flushFlatEdits(); syncOutDiffs(); }   // 設定ノードの「書き出される難易度」（配列の長さを見るだけ・変わった時だけ書く）。先に3Dの編集を確定する（drawLayers と同じ＝他の難易度のリンクの子も合う）
+  if(onsetPane) onsetPane.tick();   // 目盛りが変わったら打点を寄せ直す（打点モードでなくても＝使う打点は後の段階がいつでも使う）
   syncEditOnlyUI();   // 3Dの隅の「✎ 単独編集: Notes n」（レーンの増減・言語・NOTES/LIGHTINGの切替に追従。変わった時だけ書き換える）
   drawPRoll(curV);
   if(nodeColMode!=='info'&&songAna) songAna.draw(curV);   // 曲の解析の帯（スペクトログラムの箱の上の段。結果がある時・解析中だけ出る）
   if(curTab==='bodyPv') pv4Frame();   // pv4エンジン（現行プレビュー）
   else if(curTab==='bodyRp'&&replayPane) replayPane.frame();   // REPLAY（曲名・マッパーが変わったら一覧を読み直す。pv4 は描かない）
-  document.getElementById('time').textContent=`${fmt(beatToTimeTM(cur))} / ${fmt(songDur)} ・ beat ${cur.toFixed(2)} ・ ♪ ${notes.length}${selection.size?` ・ ${tf('ui.selN','選択{n}',{n:selection.size})}`:''}`;
+  document.getElementById('time').textContent=`${fmt(beatToTimeTM(cur))} / ${fmt(audioBuf?songEndSec():songDur)} ・ beat ${cur.toFixed(2)} ・ ♪ ${notes.length}${selection.size?` ・ ${tf('ui.selN','選択{n}',{n:selection.size})}`:''}`;
   // 診断HUD: FPS / フレーム時間 / 音声レイテンシ
   perfFrames++; const nowMs=performance.now();
   if(nowMs-perfLast>500){
@@ -12786,11 +13257,10 @@ async function helpPost(path,body){
 function helpOpen(path,body){
   helpPost(path,{...body,lang:helpLang()}).then(j=>{ if(!j||!j.ok) throw 0; }).catch(()=>showErr(t('about.openFail','開けませんでした'))); }
 function openSettings(tab){   // 環境設定の画面（環境設定のメニューの「環境設定…」・ヘルプの「ショートカットの一覧・変更…」）。tab＝そのタブで開く
-  { const el=document.getElementById('laneRatio'), lv=document.getElementById('laneRatioVal');   // 開くたび現在のレーン数へ同期
-    if(el){ el.value=notesLanes; if(lv) lv.textContent=String(notesLanes); } }
   document.getElementById('settingsBg').style.display='flex';
   backups.refreshPrefs();   // 「プロジェクトの控え」の今の合計
   if(document.querySelector('#settingsBox .setPanel.on[data-panel=media]')) libOnline.refreshPrefs();   // MEDIA タブを開いたまま閉じていた時も状態を聞き直す
+  if(onsetPane) onsetPane.prefsOpened();   // 「打点も解析する」の行（自動＝部品の状態で決まる）を今の部品の状態に合わせる
   if(tab) document.querySelector(`#settingsBox .setTab[data-tab="${tab}"]`)?.click(); }
 function runMenuAct(act){
   if(act==='new') newProject();
@@ -12815,6 +13285,7 @@ function runMenuAct(act){
   else if(act==='reviewlist') reviewPanel.open();   // 審査の指摘の一覧
   else if(act==='reviewexport') reviewPanel.exportDialog();   // 一覧の［書き出す…］と同じ
   else if(act==='settings') openSettings();
+  else if(act==='sepinstall'){ if(onsetPane) onsetPane.openSepInstall(false,true); }   // 曲をパートに分ける部品を入れる画面（打点の解析・環境設定の［打点の解析の部品…］と同じ）
   else if(act==='tutorial') helpOpen('__help/open',{doc:'tutorial'});
   else if(act==='advanced') helpOpen('__help/open',{doc:'advanced'});
   else if(act==='keys') openSettings('keys');
@@ -12882,13 +13353,13 @@ async function tbIcon(name){ if(TB_ICONS[name]) return TB_ICONS[name];
   catch(e){ TB_ICONS[name]='?'; }
   return TB_ICONS[name]; }
 ['select','note','bomb','wall','light_on','light_boost'].forEach(n=>tbIcon(n));   // W長押し配置パイ＋カラーピッカーのアイコンを先読み（tbIcon/ICON_V定義後＝TDZ回避・パイ/パネルは同期でTB_ICONSから即引く）
-const MARKER_BACK_SEC=1;   // 再生中の「前のマーカーへ」: 通り過ぎてからこの秒数の内なら、そのマーカーではなくもう 1 つ前へ
+const MARKER_BACK_SEC=1;   // 再生中の「前のマーカーへ」: 通り過ぎてからこの秒数（実時間）の内なら、そのマーカーではなくもう 1 つ前へ
 function jumpMarker(dir){   // 矢印方向の一番近いマーカーへ（マーカーが無ければ従来どおりボックス先頭へ）
   const beats=markers.length?markers.map(m=>m.beat):[...sections].map(x=>x.beat||0);
   if(!beats.length) return;
   beats.sort((a,b)=>a-b);
   let tgt=null;
-  const back=playing?Math.min(cur-1e-3,timeToBeatTM(beatToTimeTM(cur)-MARKER_BACK_SEC)):cur-1e-3;   // 再生中は、通ったばかりのマーカーを飛ばす（続けて押すと 1 つずつ前へ戻れる）
+  const back=playing?Math.min(cur-1e-3,timeToBeatTM(beatToTimeTM(cur)-songSpan(MARKER_BACK_SEC))):cur-1e-3;   // 再生中は、通ったばかりのマーカーを飛ばす（続けて押すと 1 つずつ前へ戻れる）
   if(dir<0){ for(const b of beats){ if(b<back) tgt=b; } if(tgt===null) tgt=0; }
   else { tgt=beats.find(b=>b>cur+1e-3); if(tgt===undefined) return; }
   seekEase(tgt,0,true); }   // 再生中は、飛んだ先から続ける
@@ -12957,7 +13428,7 @@ function togglePanel(btnId,panelId){
   document.querySelectorAll('#maintb .tbi.on').forEach(x=>x.classList.remove('on'));
   if(show){ pnl.style.display='block'; document.getElementById(btnId).classList.add('on'); }
 }
-document.getElementById('tbSnapBtn').onclick=()=>togglePanel('tbSnapBtn','tbSnapPanel');
+document.getElementById('tbSnapBtn').onclick=()=>{ syncSnapUI(); togglePanel('tbSnapBtn','tbSnapPanel'); };   // 開く時に「打点」の行の薄さ（データの有無）を今の状態へ
 // ---- 難易度バー（プルダウン廃止→5ボタン均等・ON=難易度色。選択中クリック=転送/受信/削除メニュー。ヘルバ様設計2026-07-05） ----
 let _dfMenuFor=null;   // 直前にメニューを開いた難易度（トグル閉じ判定）
 function diffColOf(dn){ return {Easy:'#3ddc84',Normal:'#3092ff',Hard:'#ffd23d',Expert:'#ff9d3d',ExpertPlus:'#ff3b52'}[dn]||'#8a8a8a'; }   // 関数宣言=巻き上げ（起動時のinitScratchDiff→renderDiffBarがこの定義より先に走るため。constはTDZでモジュール評価ごと死ぬ）
@@ -13270,13 +13741,14 @@ document.getElementById('settingsReset').onclick=async()=>{   // 全ての環境
   location.reload();
 };
 document.getElementById('settingsBg').addEventListener('pointerdown',e=>{ if(e.target.id==='settingsBg') closeSettings(); });
-// 音量（マスター/ミュージック/ノーツ音/メトロノーム。localStorage保存）。右のフェーダー（マスター）・その上のボタンのポップアップ・環境設定の 3 か所が同じ volCfg を見る（js/audio/volume-panel.js）
+// 音量（マスター/ミュージック/ノーツ音/メトロノーム/打点の試聴。localStorage保存）。右のフェーダー（マスター）・その上のボタンのポップアップ・環境設定の 3 か所が同じ volCfg を見る（js/audio/volume-panel.js）
 // 初めの値: 全部 100（2026-12-18 利用者の決定。前は全部 50＝ヘルバ様指定で、曲が元の大きさより約 33dB 小さく聞こえた）。保存（bsnm_vol）があればその値。
 // 保存はあるがキーが欠けている時は前の初めの値 50 で補う（前から使っている人の音が急に大きくならない）。config/settings.default.json の bsnm_vol（保存の無い人が読む）も同じ値にする
 const VOL_FIRST=localStorage.getItem('bsnm_vol')==null?100:50;
 let volCfg={m:VOL_FIRST,mu:VOL_FIRST,n:VOL_FIRST,mt:VOL_FIRST};
 try{ Object.assign(volCfg,JSON.parse(localStorage.getItem('bsnm_vol')||'{}')); }catch(e){}
 if(volCfg.mt==null) volCfg.mt=50;   // 旧保存データ（mt無し）でも既定値を補完
+if(volCfg.on==null) volCfg.on=VOL_FIRST;   // 打点の試聴の音量（2026-12-13・無いキー＝ほかと同じ初めの値。保存の無い人は 100・前からの保存に無い時は 50）
 /** ミュージック音量のつまみ（0〜100）→ 曲の音の倍率（2026-12-13 利用者の決定・docs/開発メモ/音と書き出し.md「ミュージック音量」）:
  *  50 以下は前と同じ (mu/100)²×0.35（原作者の既定 50＝−21.16dB の聞こえ方を変えない）、50 より上は dB で直線に伸ばして 100＝1.0（0dB＝曲の元の大きさ）。0＝無音。
  *  ＝50 より上は (50 の倍率)^((100−mu)/50)。作業中の聞こえ方だけで、書き出し（song.egg）には入れない（曲の音量補正 gainDb とは別物） */
@@ -13288,6 +13760,7 @@ function applyVolumes(){
   gain.gain.value=musicVolGain(volCfg.mu);
   hitGain.gain.value=hitMuted?0:(volCfg.n/100)**2;   // hitMuted＝ChroMapper モードの Alt+F1（覚えない）
   metroGain.gain.value=(volCfg.mt/100)**2*1.2;   // 従来の既定0.6相当（60%^2*1.2≈0.43、100%で1.2）
+  onsetClickGain.gain.value=(volCfg.on/100)**2*0.9;   // 打点の試聴（三角波＝メトロノームの矩形波と同じくらいに聞こえる大きさ）
   const f=document.getElementById('vol'); if(f) f.value=volCfg.m;
   const db=document.getElementById('vmDb');
   if(db) db.textContent=volCfg.m<=0?'-∞':(20*Math.log10((volCfg.m/100)**2)).toFixed(1);   // マスターの倍率（2 乗）の dB（2026-12-17。前は 2 乗が抜けて半分の値＝50 で -6.0 と出ていた。実際は -12.0）
@@ -13331,6 +13804,14 @@ let invert3DScroll=(localStorage.getItem('bsnm_invert3dscroll')==='1');
 let invert2DScroll=(localStorage.getItem('bsnm_invert2dscroll')==='1');
 { const el=document.getElementById('invert2DScroll'); if(el){ el.checked=invert2DScroll;
   el.addEventListener('change',()=>{ invert2DScroll=el.checked; localStorage.setItem('bsnm_invert2dscroll',invert2DScroll?'1':'0'); }); } }
+// NLE のホイールの量（bsnm_wheel2d・2026-12-21）: 'view'＝見えている広さに合わせる（初めの値）／'snap'＝分割どおり（前の動き）。使うのは tlWheel だけ・両モード共通
+let wheel2d=viewSetting('wheel2d',['view','snap']);
+{ const el=document.getElementById('wheel2dSel'); if(el){ el.value=wheel2d;
+  el.addEventListener('change',()=>{ if(el.value!=='view'&&el.value!=='snap') return; wheel2d=el.value; setViewSetting('wheel2d',wheel2d); }); } }
+// スクロールを滑らかに動かす（bsnm_slide・2026-12-21・stepTo）。すぐ効く・両モード共通。初めの値は loadSlide（自分で選んだ時だけ保存する）
+{ const el=document.getElementById('slideChk'), sync=()=>{ if(el) el.checked=slideOn; }; sync();
+  if(el) el.addEventListener('change',()=>{ slideOn=el.checked; setViewSetting('slide',slideOn?'1':'0'); });
+  _reduceMotion.addEventListener('change',()=>{ slideOn=loadSlide(); sync(); }); }   // 開いている間に Windows の「アニメーション効果」を変えた時も
 // preview設定（bloom/ambient等。bsnm_pv4に%で保存=100%が既定・pv4へはrawでpush。Previewを開くと反映）
 let pvCfg={str:100,rad:100,thr:100,amb:100,ems:100,refl:100};
 try{ Object.assign(pvCfg,JSON.parse(localStorage.getItem('bsnm_pv4')||'{}')); }catch(e){}
@@ -13369,11 +13850,40 @@ document.querySelectorAll('#settingsBox .slRow').forEach(row=>{
     inp.addEventListener('blur',()=>done(true));
   });
 });
-// ノーツのレーンの本数のスライダー（今のプロジェクトのノーツのレーンを直接編集＋新規作成の既定。既存のレーン増減を流用。ライトは変えない）
+// 新規作成のノーツのレーンの本数（2026-12-21 利用者の決定）: 値を覚えるだけ。使うのは次の新規作成（resetLanes）とプロジェクト無しの起動（laneDefN）＝今のプロジェクトのレーン・未保存・履歴は変えない
+//（前は今のプロジェクトの本数も変え、一番上のレーンにクリップがあると断っていた）
 { const el=document.getElementById('laneRatio'), lv=document.getElementById('laneRatioVal');
-  if(el){ el.value=notesLanes; if(lv) lv.textContent=String(notesLanes);
+  if(el){ el.value=laneDefN(); if(lv) lv.textContent=el.value;
     el.addEventListener('input',()=>{ if(lv) lv.textContent=String(+el.value); });   // ドラッグ中はラベルだけ
-    el.addEventListener('change',()=>{ try{ localStorage.setItem('bsnm_noteLanes',String(el.value)); }catch(e){} setNoteLanes(+el.value); }); } }   // 個人の初期設定として保存＋現プロジェクトへ適用
+    el.addEventListener('change',()=>{ try{ localStorage.setItem('bsnm_noteLanes',String(el.value)); }catch(e){} }); } }
+// レーンの高さのスライダー（NLE の溝の上の端・#laneHGrp・ノーツとライトに同じ倍率・すぐ効く・2026-12-21。同日まで環境設定にあったが、NLE を見ながら変えられないので移した）。
+// PC ごとの設定（bsnm_laneH）で、プロジェクト・projSig・履歴には入れない。縦の位置は syncLaneSb が決める
+/** スライダーの位置とツールチップ（今の値）を合わせる。値が変わった時と、言語を読んだ・切り替えた時（loadLang） */
+function syncLaneHSl(){ const g=document.getElementById('laneHGrp'), el=document.getElementById('laneHSl'); if(!g||!el) return;
+  el.value=lanePct; g.title=tf('nle.laneHTip','レーンの高さ {n}%（ダブルクリックで 100% に戻す）',{n:lanePct}); el.setAttribute('aria-label',g.title); }
+{ const g=document.getElementById('laneHGrp'), el=document.getElementById('laneHSl');
+  const put=v=>{ setLanePct(v); syncLaneHSl(); try{ localStorage.setItem('bsnm_laneH',String(lanePct)); }catch(e){} };
+  if(g&&el){ syncLaneHSl();
+    el.addEventListener('input',()=>put(el.value));
+    g.addEventListener('dblclick',()=>put(100));
+    el.addEventListener('pointerdown',()=>addEventListener('pointerup',()=>el.blur(),{once:true,capture:true}));   // 離したらフォーカスを外す（付いたままだと Space・←→・数字などのショートカットが「入力中」として止まる。volume-panel.js と同じ）
+    // スライダーの上でも、溝のほかの所と同じ操作: ホイール＝時間の移動・Ctrl＋ホイール＝拡大縮小・中ドラッグ＝表示の移動・右クリック＝貼り付けの取消（ブラウザのメニューは出さない）
+    g.addEventListener('wheel',tlWheel,{passive:false});
+    g.addEventListener('pointerdown',e=>{ if(e.button===1){ e.preventDefault(); ndcv.dispatchEvent(new PointerEvent('pointerdown',e)); } });
+    g.addEventListener('contextmenu',e=>{ e.preventDefault(); if(layerPaste) cancelLayerPaste(); }); } }
+// 再生速度のスライダー（下の再生のツールバー・#tbgSpeed・2026-12-21）。働きは「再生速度」（setPlaySpeed）。覚えない＝起動・新規・開くで 100%
+/** つまみ・数字・色と説明を今の速さに合わせる。REPLAY とつないでいる間は、時計がリプレイの側にあるので動かせなくする */
+function syncSpeedUI(){ const g=document.getElementById('tbgSpeed'), el=document.getElementById('speedSl'), v=document.getElementById('speedVal'); if(!g||!el||!v) return;
+  el.value=playSpeed; v.textContent=playSpeed+'%'; el.disabled=!!rpLink;
+  g.classList.toggle('off',!!rpLink); g.classList.toggle('slow',!rpLink&&playSpeed<100);
+  g.title=rpLink?t('tb.speedRp','REPLAY とつないでいる間は、再生速度を変えられません（リプレイの速さで進むため）。つなぐのをやめると、元の速さに戻ります')
+    :tf('tb.speedTip','再生速度 {n}%（曲をゆっくり再生します。音の高さは変わりません。ダブルクリックで 100% に戻す）',{n:playSpeed});
+  el.setAttribute('aria-label',g.title); }
+{ const g=document.getElementById('tbgSpeed'), el=document.getElementById('speedSl');
+  if(g&&el){ syncSpeedUI();
+    el.addEventListener('input',()=>setPlaySpeed(el.value));
+    g.addEventListener('dblclick',()=>{ if(!rpLink) setPlaySpeed(100); });
+    el.addEventListener('pointerdown',()=>addEventListener('pointerup',()=>el.blur(),{once:true,capture:true})); } }   // 離したらフォーカスを外す（#laneHSl と同じ＝Space・←→ を取られない）
 // 環境設定の「言語 / Language」: 選び（自動＝Windows の表示言語・日本語・English・入れた言語パック＝名前と訳した数／全部）と［言語パック…］（2026-12-09）。
 // 選ぶと bsnm_lang に書いて（自動は 'auto'）読み込み直さずに訳し直す（loadLang）。選びの一覧はサーバーの答え（/__lang/dict・status の list）から作る
 const langSel=document.getElementById('langSel');
@@ -13416,7 +13926,7 @@ function wireStepper(el,{get,set,fmt,editFmt,prefix='',step=1,shiftStep=0.1}){  
   el._sync=sync; sync();
 }
 // ※試聴区間（旧ヘッダーの「プレビュー開始/プレビュー長」）はINFO画面の試聴ノードへ移設（2026-09-28）
-function refreshMusicHdr(){ ['bpmField','njsField','offField','leadInField','gainField'].forEach(id=>{ const el=document.getElementById(id); if(el&&el._sync) el._sync(); }); applySongGain(); refreshJdInfo(); refreshChainPanel(); refreshArcPanel(); }
+function refreshMusicHdr(){ ['bpmField','njsField','offField','leadInField','gainField'].forEach(id=>{ const el=document.getElementById(id); if(el&&el._sync) el._sync(); }); applySongGain(); syncTailBtn(); refreshJdInfo(); refreshChainPanel(); refreshArcPanel(); }
 wireStepper(document.getElementById('bpmField'),{get:()=>BPM,set:setBPMv,fmt:x=>x.toFixed(2)});   // 見出し「BPM」は .bfLbl（フィールド内）に分離
 wireStepper(document.getElementById('njsField'),{get:()=>njsOffCur().njs, set:v=>setNjsCur('njs',Math.max(0,Math.round(v*100)/100)), fmt:x=>String(parseFloat((+x).toFixed(2)))});   // 飛来速度NJS（難易度別・整数～小数）
 wireStepper(document.getElementById('offField'),{get:()=>njsOffCur().offset, set:v=>setNjsCur('offset',Math.round(v*1000)/1000), fmt:x=>(+x).toFixed(3), step:0.01, shiftStep:0.001});   // 飛来オフセット（難易度別・0.000表示・‹›=±0.01・Shift=±0.001）
@@ -13494,6 +14004,61 @@ async function autoSongGain(){
 }
 { const b=document.getElementById('gainAutoBtn'); if(b) b.addEventListener('click',()=>autoSongGain()); }
 { const b=document.getElementById('tempoDetectAllBtn'); if(b) b.addEventListener('click',()=>autoDetectAllTempoParts()); }
+// ---- 曲の終わりを詰める（2026-12-21・計算 js/audio/song-tail.js・画面 song-tail-dialog.js・docs/開発メモ/音と書き出し.md「曲の終わりを詰める」）----
+// 入口はスペクトログラムの溝のボタン（#tailBtn・いつも出す）と Music の右クリック。元の音源は変えず、切る所は Music の区間（musicSegs）の終わりを縮めて持つ
+// （右端のドラッグと同じ形）。フェードアウトは songNode.fadeOut（秒・0 の時はキーを持たない＝gainDb と同じ）で、いつも曲の終わり（songEndSec）の手前に掛かる。
+// 再生＝newSrcG・tailArm、書き出し＝/__convert/toOgg の fadeAt・fadeOut、Music の波形＝drawOverview
+function getSongFade(){ const f=songNode?+(songNode.fadeOut||0):0; return f>0?Math.min(f,FADE_MAX):0; }   // ファイル由来＝数でない・範囲の外は使わない
+function songFade(){ const s=getSongFade(); return s?fadeSpan(songEndSec(),s):null; }
+/** 今の区間に、頭の秒 at を足した物 */
+function tailSegs(){ return msegs().map(s=>({...s,at:beatToTimeTM(s.beat)})); }
+function tailOn(){ return !!audioBuf&&(getSongFade()>0||isTrimmed(tailSegs(),getSongOff(),audioBuf.duration)); }
+var _tailLv=null, _tailAud=null, _tailDlg=null;   // 音の大きさの表（音源ごとに 1 回だけ調べる）・鳴らしている試聴・開いている画面（開発用の読み取り）。var＝作る前に stopPrevPlay から参照されても TDZ で落ちない
+/** 終わりの試聴: 区間 segs・フェード fade 秒（まだ決めていない値）で、フェードの始まりの 3 秒前から終わりまで。本編・試聴ノードとは排他（stopPrevPlay が止める）。音は元の曲・100% の速さ */
+const TAIL_PRE=3;
+function tailAudition(segs,fade,onEnd){
+  stopPrevPlay(); if(playing) pause(); if(actx.state==='suspended') actx.resume();
+  const end=segs.reduce((m,s)=>Math.max(m,beatToTimeTM(s.beat)+s.dur),0), f=fadeSpan(end,fade), from=Math.max(0,end-fade-TAIL_PRE), t0=actx.currentTime+0.05, g=actx.createGain(), srcs=[];
+  g.connect(songGain); g.gain.setValueAtTime(fadeGain(f,from),t0); if(f){ g.gain.setValueAtTime(fadeGain(f,Math.max(from,f.a)),t0+Math.max(0,f.a-from)); g.gain.linearRampToValueAtTime(0,t0+end-from); }
+  songPieces(t0,from,(b,when,bo,du)=>{ const s=actx.createBufferSource(); s.buffer=b; s.connect(g); s.start(when,bo,du); srcs.push({s,when:when-t0,bo,du}); },segs,[audioBuf]);
+  const a=_tailAud={from,end,fade,sched:srcs.map(({s,...r})=>r),pos:()=>Math.max(from,Math.min(end,from+actx.currentTime-t0)),stop:()=>{ if(_tailAud!==a) return; _tailAud=null; clearTimeout(a.timer);
+    for(const {s} of srcs){ try{ s.stop(); }catch(_){} try{ s.disconnect(); }catch(_){} } try{ g.disconnect(); }catch(_){} onEnd(); }};
+  a.timer=setTimeout(a.stop,(end-from+0.1)*1000);
+  return a; }
+/** 画面を開く（溝のボタン・Music の右クリック） */
+async function openSongTail(){
+  if(!audioBuf||!msegs().length){ showErr(t('tail.noSong','曲を読み込んでください')); return; }
+  if(_tailDlg) return;
+  flushFlatEdits();
+  const buf=audioBuf, off0=getSongOff(), dur=buf.duration, segs=tailSegs(), full=fullSegs(segs,off0,dur), key=()=>JSON.stringify([msegs(),songNode&&songNode.offset,BPM,tempoParts]), key0=key();
+  if(!_tailLv||_tailLv.buf!==buf) _tailLv={buf,v:tailLevels(Array.from({length:buf.numberOfChannels},(_,i)=>buf.getChannelData(i)),buf.sampleRate)};
+  const curK=(currentDiffName||'').toLowerCase(), bodies=[{notes,bombs,walls,arcs,chains,lightEvents},...Object.keys(projDiffs).filter(k=>k!==curK&&projDiffs[k]).map(k=>projDiffs[k])];   // 今の難易度は退避前＝今の配列
+  const lastB=lastObjectBeat(bodies), last=lastB==null?null:beatToTimeTM(lastB);
+  const lights=bodies.flatMap(st=>(st.lightEvents||[]).filter(ev=>lastB==null||ev.beat>lastB).map(ev=>+ev.beat)).sort((a,b)=>a-b);   // 線は最後の物より前へは行かない＝その後ろだけ覚える
+  const pid=connectedNodeId('prev'), pn=pid&&infoGraph.nodes[pid], ps=pn?+pn.data.start||0:0, pp=pn&&piecesOf(full,off0,dur).find(([s,e])=>ps>=s-1e-6&&ps<e);
+  const r=await songTailDialog({t,tf,FONT,levels:_tailLv.v,segs:full,off0,dur,cur:{end:songEndSec(),fade:getSongFade(),on:tailOn()},last,
+    lightsAfter:s=>{ const b=timeToBeatTM(s)+1e-6; let a=0,z=lights.length; while(a<z){ const m=(a+z)>>1; if(lights[m]>b) z=m; else a=m+1; } return lights.length-a; },
+    prevEnd:pp?pp[2]+ps-pp[0]+(+pn.data.dur||0):null, audition:(cut,fade,onEnd)=>tailAudition(cutSegs(full,cut),fade,onEnd), expose:c=>{ _tailDlg=c; }});
+  if(!r) return;
+  if(audioBuf!==buf||key()!==key0){ showErr(t('tail.changed','画面を出している間に曲か Music が変わったため、詰めませんでした')); return; }
+  const len0=eggLength(), out=r.restore?full.map(({at,...s})=>s):cutSegs(full,r.cut), fade=r.restore?0:r.fade;
+  snapshot('node');   // 区間とフェードは同じ 'node' の控え＝1 回の Ctrl+Z で両方戻る
+  if(out.length===1&&Math.abs(out[0].off)<1e-9&&Math.abs(out[0].dur-(dur-off0))<1e-6){ musicBeat=out[0].beat; musicSegs=null; }   // 切っていない 1 本＝未分割に戻す（元に戻せば未保存のランプも消える）
+  else musicSegs=out;
+  if(fade) songNode.fadeOut=fade; else delete songNode.fadeOut;
+  musicSelSet=new Set(); metaDirty=true; syncTailBtn();
+  if(playing) stemSwap();
+  const v={a:fmtSec(len0),b:fmtSec(eggLength()||0)};
+  showOk(r.restore?tf('tail.restored','曲の長さを元に戻しました: {a} → {b}（Ctrl+Z で戻せます）',v):tf('tail.done','曲の終わりを詰めました: {a} → {b}（Ctrl+Z で戻せます）',v)); }
+/** 溝のボタン: 詰めてある間は色と ✓・ツールチップに今の長さ・曲が無い時は薄く（変わった時だけ書き換える） */
+var _tailBtnKey='';
+function syncTailBtn(){ const el=document.getElementById('tailBtn'); if(!el||!songGain) return;   // songGain が無い＝起動の途中（audioBuf もまだ無い）
+  const on=tailOn(), key=langCode+'|'+!!audioBuf+'|'+on+'|'+(on?getSongFade()+'|'+songEndSec():''); if(key===_tailBtnKey) return; _tailBtnKey=key;
+  el.classList.toggle('off',!audioBuf); el.classList.toggle('on',on);
+  el.textContent=on?t('tail.btnOn','✓ 終わりを詰めた'):t('tail.btn','✂ 終わりを詰める');
+  el.title=on?tf('tail.btnOnTip','曲の終わりを詰めてあります（{len}・フェードアウト {n} 秒）。押すと、切る所を変える・元の長さに戻す事ができます',{len:fmtSec(eggLength()||0),n:getSongFade().toFixed(1)})
+    :t('tail.btnTip','曲の終わりの、無音・小さな音・もうノーツの無い所を切ります（元の音源のファイルは変えません）'); }
+{ const b=document.getElementById('tailBtn'); if(b) b.addEventListener('click',()=>{ b.blur(); openSongTail(); }); }
 setInterval(refreshMusicHdr,300);   // BPM/プレビュー/NJS/オフセットは曲読込・難易度切替・マーカー転送など外部からも変わるため定期同期
 // ---- 簡易レベルメーター ----
 // varで宣言: 初期化時のresize()がこの定義より先に走ってもTDZにならない
@@ -14134,8 +14699,6 @@ let perfFrames=0, perfLast=performance.now();
   try { rt.setScr = setScr; } catch (_) {}
   try { rt.laneMaxScroll = laneMaxScroll; } catch (_) {}
   try { rt.laneAdd = laneAdd; } catch (_) {}
-  try { rt.laneRemove = laneRemove; } catch (_) {}
-  try { rt.setNoteLanes = setNoteLanes; } catch (_) {}
   try { rt.laneY = laneY; } catch (_) {}
   try { rt.laneAtY = laneAtY; } catch (_) {}
   try { rt.laneLabel = laneLabel; } catch (_) {}
@@ -14302,6 +14865,10 @@ let perfFrames=0, perfLast=performance.now();
   try { rt.firstFreeTrackIn = firstFreeTrackIn; } catch (_) {}
   try { rt.resetAllState = resetAllState; } catch (_) {}
   try { rt.applyProject = applyProject; } catch (_) {}
+  try { rt.onsetModeOn = onsetModeOn; rt.onsetUsedBeats = onsetUsedBeats; } catch (_) {}   // 打点（後の段階が使う口）
+  try { rt.setSnap = setSnap; rt.stepBeat = stepBeat; rt.placeSnap = placeSnap; rt.rpSetLink = rpSetLink; } catch (_) {}   // 分割「打点」・試聴（テストは rpSetLink で偽のリプレイとつなぐ）
+  try { rt.stemPlay = stemPlay; } catch (_) {}   // パートの音を聞く（js/onsets/stem-play.js・テストは reset で覚えた「分けた音のあるなし」を忘れさせる）
+  try { rt.stemWave = stemWave; } catch (_) {}   // 分けた音の波形（js/onsets/stem-wave.js・テストが want・draw を呼ぶ）
   try { rt.tryAutoLoadSongNative = tryAutoLoadSongNative; } catch (_) {}
   try { rt.restoreLineAssets = restoreLineAssets; } catch (_) {}
   try { rt.applyOpenedProject = applyOpenedProject; rt.sigRebase = sigRebase; } catch (_) {}

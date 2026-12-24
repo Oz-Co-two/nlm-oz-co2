@@ -7,8 +7,8 @@ from pathlib import Path
 
 for _d in ("_lib", "e2e_nle"):   # NLE の操作の部品（nle_helpers）も使う
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / _d))
-from e2e_helpers import hover_3d, place_at, project, switch_diff   # noqa: E402
-from info_helpers import (click_sel, hover_info, install_pickers, open_fixture, to_info, toast, type_text, undo, wait_until,   # noqa: E402
+from e2e_helpers import hover_3d, node_col_to, place_at, project, switch_diff   # noqa: E402
+from info_helpers import (click_sel, install_pickers, open_fixture, to_info, toast, type_text, undo, wait_until,   # noqa: E402
                           written_text)
 from nle_helpers import clips, select, take_errors   # noqa: E402
 
@@ -58,9 +58,7 @@ def _export(ed, folder="outt"):
 
 
 def _to_nle(ed):
-    hover_info(ed)
-    ed.key("Tab")
-    wait_until(ed, "window._dbgApp.view()!=='info'", label="NLE への切替")
+    node_col_to(ed, "nle")   # 見出しの NLE を押す（Tab は NLE → 打点 → INFO と回る）
 
 
 def _delete_clip(ed, lk):

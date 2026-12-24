@@ -6,7 +6,7 @@ This tutorial walks you step by step through loading a song, placing notes, expo
 
 > **Switching the UI to English**
 > NLM starts in the Windows display language (Japanese on Japanese Windows, otherwise English). To switch, click **環境設定** (Preferences — in the menu bar at the top left, between 審査 and ヘルプ),
-> choose **環境設定…** in the menu that opens, and set **言語 / Language** to **English** on the first tab. The screenshots in this tutorial show the English UI (v2.3.0-oz).
+> choose **環境設定…** in the menu that opens, and set **言語 / Language** to **English** on the first tab. The screenshots in this tutorial show the English UI (v3.0.0-oz).
 
 This tutorial covers only the basic flow. For the details of each panel, see the original
 [reference manual](https://helba.flashhub.net/nlm/manual/) (Japanese).
@@ -39,16 +39,17 @@ Faster workflows and the checks before publishing are covered in the [advanced t
 | No. | Name | What it is for |
 |---|---|---|
 | ① | **MEDIA / PREVIEW / REPLAY** | MEDIA lists songs and assets. Switch to PREVIEW for a preview that looks close to Beat Saber. REPLAY shows the replays of your plays in Beat Saber |
-| ② | **NLE / INFO** | NLE is a timeline where you arrange the map and the song along time. Switch to INFO to set the song name, the export folder and so on |
+| ② | **NLE / ONSETS / INFO** | NLE is a timeline where you arrange the map and the song along time. ONSETS is a screen for placing notes where the vocals and drums sound (explained in the advanced tutorial). Switch to INFO to set the song name, the export folder and so on |
 | ③ | **NOTES / LIGHTING** | The 3D view. This is where you place notes and lights |
 | ④ | Toolbar | Choose what to place (note, bomb, wall), its color and direction |
-| ⑤ | Transport bar | Play / stop, and the current time and beat |
+| ⑤ | Transport bar | Play / stop, and the current time and beat. The slider at the right end slows the song down (25–100%) |
 
 The "TAB" next to the headings of ① to ③ means: **put the mouse over that area and press Tab to switch the view**
 (for example, Tab over ③ switches NOTES ⇄ LIGHTING). You can also click the "TAB" and the name next to it to switch.
 
 The heading of ① shows three names, **MEDIA, PREVIEW and REPLAY**, and the current one is shown large in a purple frame.
 Each Tab over ① switches MEDIA → PREVIEW → REPLAY → MEDIA. Click one of the other two names to switch to that view directly.
+The heading of ② (**NLE, ONSETS and INFO**) works the same way.
 
 The menu bar at the very top is arranged in the order you work.
 
@@ -167,7 +168,7 @@ The guide describes these next steps:
 
 1. Play the song and check by ear whether the divisions of the bands match it (top row = sections: large divisions such as the intro, verse and chorus; bottom row = segments)
 2. Decide which divisions you want to map with
-3. Press **🧩 Create clips** at the left of the band and choose the divisions in the window that opens; empty clips following those divisions are created on a new lane (repeats of the same number are linked automatically)
+3. Press **🧩 Create clips** at the left of the band and choose the divisions in the window that opens; empty clips following those divisions are created on the notes lanes (repeats of the same number are linked automatically)
 
 - When you close the guide with **Got it** (or Esc), **🧩 Create clips** at the left of the band glows for a moment to show where it is. This button is always there while there are analysis results (after you create clips, it turns dark purple)
 - Check "Don't show this again" before closing, and the guide is not shown from then on. Turn it back on in **Preferences** → "Application" → "Song analysis" → "Show the next steps when an analysis finishes"
@@ -177,6 +178,9 @@ see chapter 6 of the advanced tutorial, [Analyzing the song (tempo and structure
 for creating clips, see [Creating clips from the analysis](tutorial-advanced.en.md#creating-clips-from-the-analysis) in the advanced tutorial.
 The rest of the images in this tutorial were taken without analysis bands.
 
+With "**Also analyze onsets**" in "Analyze this song?", NLM also finds where the vocals and drums sound (onsets), and you can jump from onset to onset as you place notes.
+It needs a large component that you install separately, so you can leave it unchecked for now (see [Placing notes on the onsets (ONSETS)](tutorial-advanced.en.md#placing-notes-on-the-onsets-onsets) in the advanced tutorial).
+
 ### Adjust the song volume
 
 A quiet song sounds quieter than the songs before and after it in Beat Saber.
@@ -185,6 +189,8 @@ The adjustment applies both to playback and to the exported song (song.egg). You
 
 When you use the volume adjustment, the song is converted with ffmpeg on export even if it is an ogg.
 For details, see [Song volume (volume adjustment)](tutorial-advanced.en.md#song-volume-volume-adjustment) in the advanced tutorial.
+
+When the song ends with a long silence, you can cut it off with **✂ Trim song end** at the bottom left of the spectrogram ([Trimming the end of the song](tutorial-advanced.en.md#trimming-the-end-of-the-song) in the advanced tutorial).
 
 ---
 
@@ -200,7 +206,7 @@ The red frame in the middle is **the current beat (playhead)**, and you place no
 | No. | Name | Description |
 |---|---|---|
 | ① | Mode | The current mode. Press Q to switch between Place mode ⇄ Camera-lock mode |
-| ② | Snap | How far ←/→ and the wheel move (1/2 beat at first). You can also change it with the "," key |
+| ② | Snap | How far ←/→ and the wheel over the 3D view move (1/2 beat at first). You can also change it with the "," key. If the onsets of the song have been analyzed, the **T** key switches between "Onsets" and the number |
 | ③ | Note | Places notes. Use ▾ to choose the cut direction |
 | ④ | Bomb | Places bombs |
 | ⑤ | Wall | Places walls |
@@ -212,7 +218,7 @@ Use them to check that the next swing flows naturally from the previous note (to
 
 ### How to place
 
-1. Move to the beat where you want to place a note with **→ / ←** (or the wheel)
+1. Move to the beat where you want to place a note with **→ / ←** (or the wheel over the 3D view). To go farther, turn the wheel over the NLE: it moves in larger steps
 2. Choose the color with **F** (as in Beat Saber, red = left hand, blue = right hand)
 3. Choose the cut direction with **▾** on the note button in the toolbar (you can also rotate it by 45° with **Alt + wheel** or by 90° with the **V / B keys**)
 4. When you point at a cell, a semi-transparent note with a white frame (where it will be placed) appears. **Left-click** to place it
@@ -233,9 +239,10 @@ but you don't need to worry about them at first.
 
 ![After placing notes. Clips have been created in the NLE](images/tutorial-en/07-notes-placed.png)
 
-In a new map, the NLE starts with one note lane (row), **Notes 1**, and three light lanes, **Light 1–3**.
+In a new map, the NLE starts with two note lanes (rows), **Notes 1** and **Notes 2**, and one light lane, **Light 1**.
+The clips for the notes you place go into **Notes 1**, the lowest one, first.
 When you drop a clip from MEDIA or paste a clip and no lane is free at that time, a lane is added at the top automatically.
-To start with more note lanes, change "Note lanes" in **Preferences**
+You can change the height of the lanes with the slider just above the name of the top lane, and the number of note lanes in a new map with "Note lanes in new projects" in **Preferences**
 (for adding and removing lanes, see [Adding lanes, lock, solo and mute](tutorial-advanced.en.md#adding-lanes-lock-solo-and-mute) in chapter 3 of the advanced tutorial).
 
 ---
@@ -323,6 +330,7 @@ You can check notes and lights in a view close to Beat Saber.
 ![Switched to PREVIEW](images/tutorial-en/12-preview.png)
 
 Press **Space** (or the play button ②) to play / stop.
+If it is too fast to follow by eye or ear, lower the **playback speed** slider in the transport bar at the bottom: the song plays slower without changing its pitch (see [chapter 1 of the advanced tutorial](tutorial-advanced.en.md#slowing-the-song-down)).
 The buttons at the top right of PREVIEW toggle the notes, lights and stage (the rightmost one brightens the stage so you can see its motion more easily).
 Choose the stage (environment) in the "Default" field at the top right of the NLE.
 
@@ -334,7 +342,7 @@ REPLAY plays that replay back together with NLM's playhead. You can also overlay
 
 ## 8. Enter the song info and export
 
-Put the mouse over the NLE and press **Tab** to switch to the **INFO** screen.
+Click **INFO** in the heading at the top left of the NLE (NLE, ONSETS, INFO) to switch to the **INFO** screen (pressing **Tab** over the NLE switches NLE → ONSETS → INFO in turn).
 This is where you set the song name and the export folder.
 
 ![The INFO screen](images/tutorial-en/13-info.png)
@@ -442,6 +450,8 @@ Once you are used to the basics, try these features too. They are explained in t
 - **Analyze song (structure bands)**: **Analyze song** in chapter 2 also analyzes the structure of the song (larger parts such as the intro and the chorus) and shows it as bands above the spectrogram.
   Click a band to jump there, or place markers at the start of each part (see chapter 6 of the advanced tutorial, [Analyzing the song (tempo and structure)](tutorial-advanced.en.md#6-analyzing-the-song-tempo-and-structure)).
   Press **🧩 Create clips** at the left of the band to create empty NLE clips that follow the bands (repeats of the same part are linked automatically; see [Creating clips from the analysis](tutorial-advanced.en.md#creating-clips-from-the-analysis) in the advanced tutorial)
+- **Placing notes on the onsets (ONSETS)**: splits the song into vocals, drums, bass and other and finds where they sound (onsets). Choose the parts to follow for each section of the song, then jump from onset to onset with the wheel or ← / → and place notes.
+  Only people who want it install the separate component (about 1 GB for the CPU version, about 5 GB for the GPU version) (see [Placing notes on the onsets (ONSETS)](tutorial-advanced.en.md#placing-notes-on-the-onsets-onsets) in chapter 6 of the advanced tutorial)
 - **Markers**: place a marker with Ctrl + E and jump between markers with Ctrl + [ / ]
 - **REPLAY (watching your replays)**: after you play your exported map in Beat Saber, **REPLAY** in the top-left area lists the replays of that song (saved by the BeatLeader mod).
   Play one back in the BL replay app, moving together with NLM's playhead. Turn on **Score** in the heading to overlay misses, bad cuts, bombs and walls on the NLE's beat-number strip,

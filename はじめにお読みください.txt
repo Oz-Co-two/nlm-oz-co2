@@ -25,7 +25,7 @@ exe と同じ場所にあるフォルダへ保存されています。
  1. アプリを閉じ、今使っているフォルダをまるごとコピーしてバックアップしておく
  2. 新しいzipを「今のフォルダとは別の場所」に展開する（上書き展開はしない）
  3. 古いフォルダの config と asset を、新しいフォルダ（exeと同じ場所）へコピーする
-    （lang は言語パックを入れた・訳を自分で書き換えた場合のみ。plugins＝取り込んだプラグイン、replays＝REPLAY 用の
+    （lang は言語パックを入れた・訳を自分で書き換えた場合のみ。plugins＝取り込んだプラグインと、曲をパートに分ける部品（打点の解析用）、replays＝REPLAY 用の
     書き出しの控え（v2.2.0 から）、backup＝プロジェクトのバックアップも、あればコピー）
  4. 新しい NonLinearMapper.exe を起動し、版番号（タイトル・画面右上）が新しくなっていることを確認
  5. 問題なければ古いフォルダは削除して構いません
@@ -81,7 +81,7 @@ Projects (.nlmf) are saved wherever you chose, so they are not affected.
  1. Close the app and back up the folder you are using now (copy the whole folder)
  2. Extract the new zip to a different place from your current folder (do not extract it over the old one)
  3. Copy config and asset from the old folder to the new folder (next to the exe)
-    (copy lang only if you installed a language pack or edited translations yourself; also copy plugins (installed plugins),
+    (copy lang only if you installed a language pack or edited translations yourself; also copy plugins (installed plugins and the component that splits songs),
     replays (copies of exported maps for REPLAY, from v2.2.0) and backup (project backups) if you have them)
  4. Start the new NonLinearMapper.exe and check that the version number (title / top right) is the new one
  5. If everything works, you can delete the old folder

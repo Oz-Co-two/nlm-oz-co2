@@ -6,7 +6,7 @@ import json
 import time
 
 from e2e_helpers import wait_until, counts, cell, place_at, switch_diff, hover_3d
-from nle_helpers import (open_nle, clips, select, hover, menu, clip_xy, export_dat, nle, nle_mouse, scr, lane_y, show_lane,
+from nle_helpers import (fit_lanes, open_nle, clips, select, hover, menu, clip_xy, export_dat, nle, nle_mouse, scr, lane_y, show_lane,
                          undo, redo, take_errors)
 
 OBJ_KEYS = ("colorNotes", "bombNotes", "obstacles", "sliders", "burstSliders", "basicBeatmapEvents")
@@ -236,6 +236,7 @@ def test_music_trim_only_real_edge(t):
 def test_music_and_clip_linked_move(t):
     '''Musicとクリップを同時に選びクリップを拍+4へドラッグ→Musicも+4（音とノーツの関係が保たれる）→Undo1回で両方戻る／Musicのドラッグでもクリップが連動／左へは先頭が拍0で揃って止まる'''
     ed = open_nle(t, "basic")
+    fit_lanes(ed)   # クリップは一番下の Notes 1
     c0 = clips(ed, "n")[0]
     y = _my(ed)
     nle_mouse(ed)
@@ -282,6 +283,7 @@ def test_music_and_clip_linked_move(t):
 def test_drag_blocked_at_zero_no_history(t):
     '''拍0にあるMusic・クリップを左へドラッグしても動かない時は、履歴を積まない（Undoが空振りしない）'''
     ed = open_nle(t, "basic")
+    fit_lanes(ed)   # クリップは一番下の Notes 1
     y = _my(ed)
     t.eq(_music(ed)["sel"], [0], "読込直後はMusicが選ばれている")
     u0 = _undo_n(ed)
@@ -452,7 +454,7 @@ def test_mirror_clip(t):
 
 # ---- 5. パン/ズーム ----
 def test_nle_zoom_pan(t):
-    '''NLEのCtrl+ホイール＝マウスの拍を支点にズーム（縮小は曲の全長まで）／素のホイール＝再生位置だけ動く／Shift・Alt+ホイールは何もしない／中ボタンのドラッグ＝表示の移動（上下はレーンのスクロール）。どれも中身・書き出し・履歴は変わらない'''
+    '''NLEのCtrl+ホイール＝マウスの拍を支点にズーム（縮小は曲の全長まで）／素のホイール＝再生位置だけ動く（見えている広さに合わせた量＝40 拍の窓で 2 拍）／Shift+ホイール＝数字の分割で動く・Alt+ホイールは何もしない／中ボタンのドラッグ＝表示の移動（上下はレーンのスクロール）。どれも中身・書き出し・履歴は変わらない'''
     ed = open_nle(t, "rich")
     before, clips0 = export_dat(ed), clips(ed)
     w_start = _win(ed)
@@ -466,12 +468,14 @@ def test_nle_zoom_pan(t):
         ed.wheel(x8, y, 100, ctrl=True)
     t.eq(_win(ed), {"b0": 0, "span": 40}, "縮小はタイムラインの全長（曲の終わり拍36＋4拍）まで")
     ed.wheel(x8, y, -100)   # 素のホイール（上）
-    t.eq((ed.js("window._dbgApp.state().cur"), _win(ed)), (0.5, {"b0": 0, "span": 40}), "素のホイールは再生位置がスナップ幅（0.5拍）進むだけ")
+    t.eq((ed.js("window._dbgApp.state().cur"), _win(ed)), (2, {"b0": 0, "span": 40}), "素のホイールは再生位置が 2 拍（40 拍の窓の 20 分の 1）進むだけ")
     ed.wheel(x8, y, 100)
     t.eq(ed.js("window._dbgApp.state().cur"), 0, "逆向きで戻る")
     ed.wheel(x8, y, -100, shift=True)
+    t.eq((ed.js("window._dbgApp.state().cur"), _win(ed)), (0.5, {"b0": 0, "span": 40}), "Shift+ホイール＝数字の分割で再生位置が進む（分割「打点」の時に打点の無い所へ・2026-12-13）")
+    ed.wheel(x8, y, 100, shift=True)
     ed.wheel(x8, y, -100, alt=True)
-    t.eq((ed.js("window._dbgApp.state().cur"), _win(ed)), (0, {"b0": 0, "span": 40}), "Shift・Alt+ホイールでは何も変わらない")
+    t.eq((ed.js("window._dbgApp.state().cur"), _win(ed)), (0, {"b0": 0, "span": 40}), "Shift+ホイールの逆向きで戻る・Alt+ホイールでは何も変わらない")
     for _ in range(3):
         ed.wheel(x8, y, -100, ctrl=True)
     w0 = _win(ed)

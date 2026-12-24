@@ -4,8 +4,11 @@
 - structure.py … 区切り・同じ/似ている区間・セクション・名前の推測（tools/analyze_structure.py の中身）
 - service.py   … 音源の一時保存と、解析を1件ずつ別スレッドで回す仕事の列（serve.py が使う）
 - hpss()       … 調波・打楽器成分を1回で分ける（テンポの推定と構成の解析で使い回す）
+- stem_wave.py … 分けた音の波形の材料（打点モードのラインの後ろに描く・docs/開発メモ/打点.md）
+- onsets.py・onset_snap.py・stems.py … 打点（分けた音から拾う・形と目盛りへの寄せ・分けた音の置き場と分ける部品の口。2026-12-13・
+  docs/開発メモ/打点.md）。Auto Note Plotter の打点の計算を移した物で、以後は NLM の物が正（ANP は写さない・後で NLM の形に合わせる）
 
-Auto Note Plotter（別のリポジトリ nlm-automap）がこのフォルダの4つのファイルを手を加えずに写して使っている。関数の名前・引数・
+Auto Note Plotter（別のリポジトリ nlm-automap）がこのフォルダの4つのファイル（__init__.py・service.py・structure.py・tempo.py）を手を加えずに写して使っている。関数の名前・引数・
 戻り値の形を変える時と、ファイルを足す時はその写し方（nlm-automap の tools/sync_nlm_analysis.py）も考えること。
 
 librosa・numpy・scipy・scikit-learn は解析を始めた時に読み込む（serve.py の起動を遅くしないため。この __init__ と

@@ -4,6 +4,7 @@
 from pathlib import Path
 
 from english_ui_helpers import SCAN_JS, found, nle, scan, start_english, tab_over, tour
+from e2e_helpers import node_col_to, show_lane
 from misc_helpers import close_prefs, open_prefs, wait_until
 
 OUT = Path(__file__).resolve().parents[2] / "test-out" / "english_ui.txt"
@@ -59,6 +60,7 @@ def test_link_english_wording(t):
     texts = [s for s, _ in found(ed)]
     t.eq(texts, [], "日本語が出ない")
     kid = next(c for c in ed.js("window._dbgApp.nle().clips") if c["link"] and not c["par"])
+    show_lane(ed, "n", kid["track"])
     g = nle(ed, kid["beat"] + 1)
     v1 = ed.js("window._dbgApp.nle().vp.n[1]")
     ed.click(g["x"], min(g["notes"][kid["track"]] + g["laneH"] * 0.7, v1 - 3), button="right"); ed.wait(0.4)
@@ -75,9 +77,8 @@ def test_switch_to_english_later(t):
     '''日本語でINFO・NLEを開いて作り済みにしてから、環境設定で English に切り替える→作り済みの画面にも日本語が残らない'''
     ed = t.fresh("basic")
     wait_until(ed, "!document.getElementById('bootCover')", label="起動中の覆いが外れる")
-    g = nle(ed)
-    tab_over(ed, g["left"] + g["w"] * 0.6, g["lanes"] + 40)   # INFO（カードを作らせる）
-    tab_over(ed, g["left"] + g["w"] * 0.6, g["lanes"] + 40)   # NLE へ戻す
+    node_col_to(ed, "info")   # INFO（カードを作らせる）。下の列の見出しの名前を押す（Tab は NLE → 打点 → INFO と回る）
+    node_col_to(ed, "nle")    # NLE へ戻す
     open_prefs(ed)
     ed.js("(()=>{const s=document.getElementById('langSel'); s.value='en'; s.onchange(); return 1})()")
     wait_until(ed, "document.getElementById('mFileBtn').textContent.trim()==='File'", label="英語に切り替わる")
@@ -85,8 +86,9 @@ def test_switch_to_english_later(t):
     ed.js("(()=>{const e=document.getElementById('errToast'); if(e) e.textContent=''; return 1})()")   # 切り替える前（日本語の時）に出た通知は対象外
     ed.js(SCAN_JS)
     scan(ed, "切替後 NLE")
-    tab_over(ed, g["left"] + g["w"] * 0.6, g["lanes"] + 40); scan(ed, "切替後 INFO")
-    tab_over(ed, g["left"] + g["w"] * 0.6, g["lanes"] + 40); scan(ed, "切替後 NLE（INFOから戻った後）")
+    node_col_to(ed, "onset"); ed.wait(0.6); scan(ed, "切替後 打点")
+    node_col_to(ed, "info"); ed.wait(0.6); scan(ed, "切替後 INFO")
+    node_col_to(ed, "nle"); ed.wait(0.6); scan(ed, "切替後 NLE（INFOから戻った後）")
     tab_over(ed, 280, 300); scan(ed, "切替後 PREVIEW"); tab_over(ed, 280, 300); scan(ed, "切替後 MEDIA")
     _report(t, found(ed), "切り替えた後に残っていた日本語")
     t.no_errors()

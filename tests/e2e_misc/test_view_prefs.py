@@ -1,7 +1,9 @@
 """環境設定のうち、3Dビューの見え方・操作の選び（2026-12-17）: 床の拍の線（bsnm_beatLine）・
-ズームの中心（bsnm_zoomAt・動きは tests/e2e_edit/test_zoom.py）。一度も選んでいない時はキーを持たず、初めの値（editor-app.js の viewDefault）で動く。自分で選んだ時だけ保存する。すぐ効く。"""
-from e2e_helpers import hover_3d, wait_until
-from misc_helpers import close_prefs, ls, open_prefs, prefs_page, prefs_tab, reload_keep, wait_mirrored
+ズームの中心（bsnm_zoomAt・動きは tests/e2e_edit/test_zoom.py）・NLE のホイールの量（bsnm_wheel2d・2026-12-21・動きは tests/e2e_nle/test_wheel_step.py）・
+スクロールを滑らかに動かす（bsnm_slide・2026-12-21・動きは tests/e2e_edit/test_view_slide.py）。一度も選んでいない時はキーを持たず、初めの値（editor-app.js の viewDefault）で動く。自分で選んだ時だけ保存する。すぐ効く。"""
+from cm_helpers import set_mode
+from e2e_helpers import go_clock, hover_3d, stop_clock, wait_until
+from misc_helpers import close_prefs, ls, open_prefs, prefs_page, prefs_tab, prefs_toggle, reload_keep, wait_mirrored
 
 LINES = "window._dbgApp.beatLines()"
 
@@ -103,4 +105,110 @@ def test_zoom_at_pref(t):
         open_prefs(ed)
         prefs_tab(ed, 'cam')
         t.eq(ed.js("document.getElementById('zoomAtSel').value"), 'head', '選択欄も残る')
+        t.no_errors()
+
+
+def test_wheel2d_pref(t):
+    '''NLE のホイールの量: 選んでいない時は「見えている広さに合わせる」（キーは持たない・32 拍の窓で 2 拍ずつ）。「分割どおり」を選ぶとすぐ効いて保存され、開き直しても残る・戻せる。
+    3D の上のホイールは変わらない。ChroMapper モードにしても同じ設定。知らない値（壊れた設定・後の版の値）なら初めの値'''
+    def step(ed, pane='nle'):
+        """先頭から 1 目盛り進んだ拍（先頭へ戻しておく）"""
+        s = ed.js("window._dbgApp.nleScreen(8)")
+        c = ed.js("(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(document.getElementById('cv').getBoundingClientRect())")
+        x, y = (s['x'], s['lanes'] + 20) if pane == 'nle' else (c['x'], c['y'])
+        ed.move(x, y)
+        ed.js("window._dbg.rt.seekEase(0,0)")
+        wait_until(ed, "window._dbgApp.state().cur===0&&!window._dbgApp.cam().anim", label='先頭へ')
+        ed.wheel(x, y, -100)
+        return ed.js("window._dbgApp.state().cur")
+
+    def choose(ed, key, want):
+        open_prefs(ed)
+        prefs_tab(ed, 'cam')
+        _pick(ed, 'wheel2dSel', key)
+        wait_until(ed, f"localStorage.getItem('bsnm_wheel2d')==='{want}'", label=f'{want} を選ぶ')
+        close_prefs(ed)
+    with prefs_page(t) as ed:
+        t.eq((ls(ed, 'bsnm_wheel2d'), step(ed), step(ed, '3d')), (None, 2, 0.5), '最初はキーが無い＝NLE は 2 拍・3D は 1/2 拍')
+        open_prefs(ed)
+        prefs_tab(ed, 'cam')
+        t.eq(ed.js("[document.getElementById('wheel2dSel').value,...[...document.getElementById('wheel2dSel').options].map(o=>o.textContent)]"),
+             ['view', '見えている広さに合わせる', '分割どおり'], '選択欄の初めの値と並び')
+        close_prefs(ed)
+        t.eq(ls(ed, 'bsnm_wheel2d'), None, '見ただけでは保存しない')
+        choose(ed, 'ArrowDown', 'snap')
+        t.eq((step(ed), step(ed, '3d')), (0.5, 0.5), 'すぐ効く: NLE も 1/2 拍')
+        wait_mirrored(ed, 'bsnm_wheel2d')
+        reload_keep(ed)
+        t.eq(step(ed), 0.5, '開き直しても残る')
+        set_mode(ed, 'cm')   # 初めの分割は 1/1
+        t.eq((ls(ed, 'bsnm_wheel2d'), step(ed)), ('snap', 1), 'ChroMapper モードでも同じ設定＝分割どおり（1/1 拍）')
+        choose(ed, 'ArrowUp', 'view')
+        t.eq(step(ed), 2, '戻すとすぐ 2 拍（ChroMapper モード）')
+        set_mode(ed, 'nlm')
+        t.eq((ls(ed, 'bsnm_wheel2d'), step(ed), step(ed, '3d')), ('view', 2, 0.5), 'NLM オリジナルモードへ戻しても同じ設定')
+        ed.js("localStorage.setItem('bsnm_wheel2d','xx')")
+        wait_mirrored(ed, 'bsnm_wheel2d')
+        reload_keep(ed)
+        t.eq(step(ed), 2, '知らない値なら初めの値')
+        t.no_errors()
+
+
+def test_slide_pref(t):
+    '''スクロールを滑らかに動かす: 選んでいない時はオン（キーは持たない・見ただけでは保存しない）。チェックを外すとすぐ効いて保存され、開き直しても残る・戻せる。ChroMapper モードでも同じ設定。
+    知らない値なら初めの値。Windows の「アニメーション効果」を切っている人は、自分で選んでいなければオフ（開いている間に変えた時も）・自分で選んだ方が勝つ'''
+    def left(ed):
+        """3D の上で 1 目盛り進めた直後の、絵のずれ（拍）"""
+        hover_3d(ed)
+        stop_clock(ed)
+        ed.js("window._dbg.rt.seekEase(0,0)")
+        go_clock(ed, 400)
+        p = ed.js("(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(document.getElementById('cv').getBoundingClientRect())")
+        ed.wheel(p['x'], p['y'], -100)
+        return go_clock(ed, 0)['left']
+
+    def motion(ed, v):
+        ed.call('Emulation.setEmulatedMedia', features=[{'name': 'prefers-reduced-motion', 'value': v}])
+        ed.wait(0.1)
+
+    def ui(ed):
+        return ed.js("[document.getElementById('slideChk').checked,window._dbgApp.slide().on]")
+    with prefs_page(t) as ed:
+        ed.js("localStorage.removeItem('bsnm_slide'); true")
+        wait_until(ed, "fetch('config/settings.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(o=>!('bsnm_slide' in o))", label='settings.json からも消える')
+        reload_keep(ed)
+        t.eq((ls(ed, 'bsnm_slide'), ui(ed), left(ed)), (None, [True, True], -0.5), '最初はキーが無い＝オン・滑る')
+        open_prefs(ed)
+        prefs_tab(ed, 'cam')
+        t.eq(ed.js("document.getElementById('slideChk').closest('label').textContent.trim()"), 'スクロールを滑らかに動かす', '行の名前')
+        t.eq(ls(ed, 'bsnm_slide'), None, '見ただけでは保存しない')
+        prefs_toggle(ed, 'slideChk')
+        t.eq((ls(ed, 'bsnm_slide'), ui(ed)), ('0', [False, False]), '外す＝保存')
+        close_prefs(ed)
+        t.eq(left(ed), 0, 'すぐ効く: 滑らない')
+        wait_mirrored(ed, 'bsnm_slide')
+        reload_keep(ed)
+        t.eq((ui(ed), left(ed)), ([False, False], 0), '開き直しても残る')
+        set_mode(ed, 'cm')
+        t.eq(ui(ed), [False, False], 'ChroMapper モードでも同じ設定')
+        open_prefs(ed)
+        prefs_tab(ed, 'cam')
+        prefs_toggle(ed, 'slideChk')
+        close_prefs(ed)
+        t.eq((ls(ed, 'bsnm_slide'), left(ed)), ('1', -1), '戻すとすぐ滑る（ChroMapper モード・分割 1/1）')
+        set_mode(ed, 'nlm')
+        t.eq(ui(ed), [True, True], 'NLM オリジナルモードへ戻しても同じ設定')
+        try:
+            motion(ed, 'reduce')
+            t.eq(ui(ed), [True, True], '自分でオンにしていれば、「アニメーション効果」を切っていてもオン')
+            ed.js("localStorage.setItem('bsnm_slide','xx')")
+            wait_mirrored(ed, 'bsnm_slide')
+            reload_keep(ed)
+            t.eq((ui(ed), left(ed)), ([False, False], 0), '選んでいない（知らない値）＋「アニメーション効果」オフ＝オフ')
+            motion(ed, 'no-preference')
+            t.eq(ui(ed), [True, True], '開いている間に「アニメーション効果」を入れたらオン')
+            motion(ed, 'reduce')
+            t.eq(ui(ed), [False, False], '切ったらオフ')
+        finally:
+            motion(ed, 'no-preference')   # cdp の既定へ戻す
         t.no_errors()

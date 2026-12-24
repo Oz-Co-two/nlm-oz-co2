@@ -1,6 +1,6 @@
 """保存で、この版が知らない最上位の項目を消さない（2026-12-13）。
 
-後の版が .nlmf に足す最上位の項目（例: 打点のデータ onsets）を、この版で開いて保存しても消さずに書き戻すこと。
+後の版が .nlmf に足す最上位の項目（例: 2026-12-13 の打点のデータ onsets のような物。onsets はもう知っている項目＝見本の名前は futureMap）を、この版で開いて保存しても消さずに書き戻すこと。
 意図して捨てている古い項目（v1 のトップレベルの sections）・この版が書く項目は蘇らせないこと、新規・別のファイルを開いた後には残らないこと、
 未保存の判定（projSig）に入らないことを確かめる（決まりは CLAUDE.md「プロジェクトと保存」・詳しくは docs/開発メモ/プロジェクトと保存.md）。
 見本は今の版で保存した tools/fixtures/rich.nlmf に項目を足して作る。"""
@@ -14,7 +14,7 @@ RICH = Path(__file__).resolve().parents[2] / "tools" / "fixtures" / "rich.nlmf"
 
 # 後の版が足す（かもしれない）最上位の項目の見本。値の形はいろいろ（物・配列・文字・数・null・入れ子）
 FUTURE = {
-    "onsets": {"version": 1, "parts": [{"b0": 0, "b1": 8, "hits": [0.5, 1, 4 / 3, 2.25]}], "note": "日本語も そのまま"},
+    "futureMap": {"version": 1, "parts": [{"b0": 0, "b1": 8, "hits": [0.5, 1, 4 / 3, 2.25]}], "note": "日本語も そのまま"},
     "futureList": [1, "two", None, {"x": [3]}],
     "futureNum": 42,
     "futureNull": None,
@@ -51,7 +51,7 @@ def test_unknown_keys_kept_on_save(t):
     _open(ed, 'future.nlmf', _rich(**FUTURE))
     t.eq(sorted(ed.js("window._dbgApp.pjKeys().extra")), sorted(FUTURE), '開いた時に知らない項目を控える')
     wait_until(ed, "window._dbgApp.dirty().lamp===false", timeout=5, label='開いた直後は未保存でない')
-    t.eq('onsets' in ed.js("window._dbgApp.sigPair().now"), False, '未保存の判定（projSig）には入れない')
+    t.eq('futureMap' in ed.js("window._dbgApp.sigPair().now"), False, '未保存の判定（projSig）には入れない')
     saved = _save(ed)
     for k, v in FUTURE.items():
         t.eq(saved.get(k, '（無い）'), v, f'保存した物に {k} がそのまま残る')
@@ -69,13 +69,13 @@ def test_known_and_old_keys_not_revived(t):
     '''この版が知っている項目は控えない: 捨てる古い項目（v2 のファイルのトップレベルの sections）は保存で蘇らない・
     この版が空の時に書かない項目（analysis・review）はファイルの古い値が蘇らない'''
     ed = t.fresh()
-    pj = _rich(sections=[{"beat": 0, "label": "古いクリップ", "content": {}}], analysis="壊れた値", review=12345, onsets=[1, 2])
+    pj = _rich(sections=[{"beat": 0, "label": "古いクリップ", "content": {}}], analysis="壊れた値", review=12345, futureMap=[1, 2])
     _open(ed, 'mixed.nlmf', pj)
-    t.eq(ed.js("window._dbgApp.pjKeys().extra"), ['onsets'], '控えるのは知らない項目だけ')
+    t.eq(ed.js("window._dbgApp.pjKeys().extra"), ['futureMap'], '控えるのは知らない項目だけ')
     saved = _save(ed)
     t.eq('sections' in saved, False, '捨てる古い項目（トップレベルの sections）は蘇らない')
     t.eq(('analysis' in saved, 'review' in saved), (False, False), '空の時に書かない項目は、開いたファイルの古い値が蘇らない')
-    t.eq(saved.get('onsets'), [1, 2], '知らない項目は残る')
+    t.eq(saved.get('futureMap'), [1, 2], '知らない項目は残る')
     t.no_errors()
 
 
@@ -97,7 +97,7 @@ def test_unknown_keys_cleared_by_new_and_open(t):
     '''新規・別のファイルを開いた後は、前のファイルの知らない項目を書かない'''
     ed = t.fresh()
     _open(ed, 'future.nlmf', _rich(**FUTURE))
-    t.eq('onsets' in project(ed), True, '前提: 開いたファイルの知らない項目は保存に入る')
+    t.eq('futureMap' in project(ed), True, '前提: 開いたファイルの知らない項目は保存に入る')
     file_menu(ed, 'new')
     wait_until(ed, "window._dbgApp.state().counts.notes===0", label='新規')
     t.eq(ed.js("window._dbgApp.pjKeys().extra"), [], '新規で控えを消す')

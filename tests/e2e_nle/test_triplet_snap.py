@@ -6,7 +6,7 @@
 import json
 
 from e2e_helpers import counts, export_files, hover_3d, place_at, wait_until
-from nle_helpers import clips, hover, open_nle, select
+from nle_helpers import fit_lanes, clips, hover, open_nle, select
 
 SNAPS = ['1/1', '1/2', '1/3', '1/4', '1/6', '1/8', '1/16']
 CUR = "window._dbgApp.state().cur"
@@ -37,12 +37,12 @@ def _beats(ed):
 
 
 def test_snap_choices_and_3d_grid(t):
-    '''分割の一覧は 1/1・1/2・1/3・1/4・1/6・1/8・1/16（大きさの順）・, のパイも同じ並び。1/3 にすると 3D の細線は 1/3・2/3 拍に出る'''
+    '''分割の一覧は 1/1・1/2・1/3・1/4・1/6・1/8・1/16（大きさの順）と最後に打点・, のパイも同じ並び。1/3 にすると 3D の細線は 1/3・2/3 拍に出る'''
     ed = open_nle(t, 'basic')
     ed.js("document.getElementById('tbSnapBtn').click()")
-    t.eq(ed.js("[...document.querySelectorAll('#snaps .dirRow')].map(e=>e.textContent)"), SNAPS, 'ツールバーの分割の一覧')
+    t.eq(ed.js("[...document.querySelectorAll('#snaps .dirRow')].map(e=>e.textContent)"), SNAPS + ['打点'], 'ツールバーの分割の一覧（最後に打点＝test_onset_place.py）')
     ed.js("document.getElementById('tbSnapBtn').click()")
-    t.eq([d['label'] for d in ed.js("window._dbg.rt.snapPieDefs.map(d=>({label:d.label}))")], SNAPS, ', のパイの並び')
+    t.eq([d['label'] for d in ed.js("window._dbg.rt.snapPieDefs.map(d=>({label:d.label}))")], SNAPS + ['打点'], ', のパイの並び')
     _pick_snap(ed, '1/3')
     t.eq(ed.js("window._dbgApp.nle().snap"), 1 / 3, '分割が 1/3 になる')
     t.eq(ed.js("getComputedStyle(document.getElementById('tbSnapPanel')).display"), 'none', '選ぶと一覧は閉じる')
@@ -60,6 +60,7 @@ def test_triplet_place_split_export_save(t):
     '''1/3・1/6 で置いた拍は k/3・k/6 と最後の桁まで同じ。3連符の拍でクリップを分けても（頭が 2/3 拍のクリップを 5/3 拍で分ける）
     物は消えず拍もずれない。書き出しの .dat の拍・保存して開き直した拍も同じ'''
     ed = open_nle(t, 'basic')
+    fit_lanes(ed)   # クリップは一番下の Notes 1
     _pick_snap(ed, '1/3')
     _step(ed, 7)
     _cur_is(ed, 7 / 3, '←→ で 1/3 拍ずつ 7 回＝拍 7/3（7×(1/3) ではなく 7÷3 と同じ値）')

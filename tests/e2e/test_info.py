@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from e2e_helpers import bulk_load_rich_map, wait_until
+from e2e_helpers import bulk_load_rich_map, node_col_to, wait_until
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -12,11 +12,8 @@ _RECTS_JS = """[...document.querySelectorAll('#infoWorld .iGrp[data-node]')].fil
 
 
 def _to_info(ed):
-    """NLEの上にマウスを置いてTab＝INFOへ"""
-    g = ed.js("window._dbgApp.nleScreen(0)")
-    ed.move(g["left"] + g["w"] * 0.6, g["lanes"] + 40)
-    ed.key("Tab")
-    wait_until(ed, "window._dbgApp.view()==='info'", label="INFOへの切替")
+    """下の列の見出しの「INFO」を押して INFO へ（Tab は NLE → 打点 → INFO と回る）"""
+    node_col_to(ed, "info")
     ed.wait(0.3)
 
 

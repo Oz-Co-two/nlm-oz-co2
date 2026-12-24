@@ -23,6 +23,10 @@ GPLv3で公開されている ArcViewer (https://github.com/AllPoland/ArcViewer/
 MIT/BSD/ISC/Apache-2.0/PSF/LGPL 等）は、いずれも GPLv3 のプログラムと組み合わせて
 配布できるライセンスです。各部品のライセンス文・著作権表示と、LGPL 等の部品のソースの
 入手先は THIRD_PARTY_NOTICES.txt を参照。
+例外として separator/ の 3 つのファイル（打点の分ける部品を入れる道具 sep_install.py と
+分ける台本 separate.py ほか）は MIT License です（ファイルの頭と THIRD_PARTY_NOTICES.txt の
+第4部。NVIDIA・Intel の部品を含む PyTorch を別のプロセスで動かすため。PyTorch 等の部品は
+NLM には入っておらず、使う人が入れた時に利用者の PC が公式の置き場から取ります）。
 
 =====================================================================
 

@@ -1,0 +1,47 @@
+/* Non-Linear Mapper — song-tail.css
+   曲の終わりを詰める（2026-12-21・js/audio/song-tail-dialog.js）: スペクトログラムの溝の下の端の［✂ 終わりを詰める］と、押した時の画面。 */
+
+/* 溝のボタン: いつも同じ場所＝スペクトログラムの箱（#specPane・96px）の左の溝（128px）の一番下。上には［🎼 曲を解析］（〜27px）か、構成の帯の溝と
+   ［🧩 クリップを作る］（〜66px）がある＝どちらとも重ならない。主な操作ではないので［曲を解析］の紫にはせず、Music の溝の［自動調整］と同じ灰色 */
+#tailBtn{position:absolute;left:6px;bottom:5px;width:117px;height:20px;z-index:3;padding:0 4px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  background:#2b2b2b;border:1px solid #3a3a40;border-radius:8px;color:#cfcfd4;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer;}
+#tailBtn:hover{color:#fff;border-color:#6a6a74;}
+/* 詰めてある間: Music のクリップと同じ青緑の塗りと、✓ の印（文字は editor-app.js の syncTailBtn） */
+#tailBtn.on{background:#1f5a5a;border-color:#3f9d9d;color:#d8f6f3;}
+#tailBtn.on:hover{background:#277070;border-color:#5cc0bd;color:#fff;}
+/* 曲が無い時は薄く（押すと理由を知らせる） */
+#tailBtn.off{opacity:.45;}
+
+/* 画面（#dirtyDlg の様式）。注意の文が増えても波形・つまみが動かないように、上の端をそろえる */
+#dirtyDlgBg.songTailBg{align-items:flex-start;padding-top:min(11vh,110px);box-sizing:border-box;}
+#dirtyDlg.songTail{width:682px;max-width:calc(100vw - 60px);max-height:86vh;overflow-y:auto;}
+#dirtyDlg.songTail .stHead{font-weight:700;margin-bottom:4px;}
+#dirtyDlg.songTail .stNote{margin-bottom:10px;color:#a9adb8;font-size:12px;line-height:1.5;}
+#dirtyDlg.songTail .stWave{display:block;width:100%;aspect-ratio:640/132;border:1px solid #3d3d46;border-radius:6px;cursor:ew-resize;touch-action:none;}
+#dirtyDlg.songTail .stOpts{display:flex;flex-direction:column;gap:5px;margin:10px 0 5px;}
+#dirtyDlg.songTail .stOpt,#dirtyDlg.songTail .stFade{display:grid;grid-template-columns:190px 1fr 108px;align-items:center;gap:10px;min-height:32px;box-sizing:border-box;padding:3px 10px;
+  background:#2e2e35;border:1px solid #3d3d46;border-radius:7px;}
+#dirtyDlg.songTail .stOpt.on{border-color:#ffd65a;background:#35332a;}
+#dirtyDlg.songTail .stOpt.dis{opacity:.5;}
+#dirtyDlg.songTail .stPick{display:flex;align-items:center;gap:7px;color:#f0f0f4;cursor:pointer;}
+#dirtyDlg.songTail .stFade .stPick{padding-left:21px;cursor:default;}
+#dirtyDlg.songTail .stPick input{margin:0;flex:0 0 auto;}
+#dirtyDlg.songTail .stBody{display:flex;align-items:center;gap:9px;min-width:0;}
+#dirtyDlg.songTail .stBody input[type=range]{flex:1;min-width:0;margin:0;accent-color:#ffd65a;}
+#dirtyDlg.songTail .stVal{flex:0 0 58px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#e4e4ea;}
+#dirtyDlg.songTail .stAt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#a9adb8;}
+#dirtyDlg.songTail .stOpt.on .stAt{color:#ffe08a;}
+#dirtyDlg.songTail .stSec{flex:0 0 74px;width:74px;height:23px;box-sizing:border-box;padding:0 7px;background:#141418;border:1px solid #4a4a55;border-radius:5px;color:#eee;font:inherit;text-align:right;outline:none;font-variant-numeric:tabular-nums;}
+#dirtyDlg.songTail .stSec:focus{border-color:var(--accent);}
+#dirtyDlg.songTail .stSec.bad{border-color:#e2605b;}
+#dirtyDlg.songTail .stHint{color:#8d919c;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#dirtyDlg.songTail .stAud{padding:4px 0;font-size:12px;white-space:nowrap;}
+#dirtyDlg.songTail .stAud.on{background:#5b2830;border-color:#ff6b7a;color:#ffe3e6;}
+#dirtyDlg.songTail .stLen{margin:11px 2px 0;font-weight:700;font-size:14px;color:#c9ccd6;font-variant-numeric:tabular-nums;}
+#dirtyDlg.songTail .stLen.cut{color:#bfe3ff;}
+#dirtyDlg.songTail .stWarns{margin:5px 2px 0;}
+#dirtyDlg.songTail .stWarn{font-size:12px;line-height:1.5;color:#f0d79a;}
+#dirtyDlg.songTail .stWarn.info{color:#a9adb8;}
+#dirtyDlg.songTail .ddBtns{margin-top:14px;}
+#dirtyDlg.songTail .stRestore{margin-right:auto;}
+#dirtyDlg.songTail button:disabled{opacity:.5;cursor:default;}

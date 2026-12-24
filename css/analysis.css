@@ -23,6 +23,11 @@
 #anaMsg{position:absolute;right:8px;top:5px;height:30px;display:none;align-items:center;gap:9px;padding:0 6px 0 10px;box-sizing:border-box;
   background:rgba(18,18,24,.94);border:1px solid #3a3a46;border-radius:7px;font-size:11.5px;color:#d8dce4;white-space:nowrap;}
 #anaMsg.stale{border-color:#8a6d2a;color:#f0d79a;}
+/* 打点が届いた知らせ（2026-12-13・song-analysis.js の doneBtns）: 右寄せのまま・緑の枠・［打点モードを開く］は紫の塗り・［×］で閉じる（動きは付けない） */
+#anaMsg.done{border-color:#3f8f63;color:#c8f0d8;}
+#anaMsg .amBtn.amGo{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;}
+#anaMsg .amBtn.amGo:hover{filter:brightness(1.15);background:var(--accent);}
+#anaMsg .amBtn.amX{padding:0 7px;}
 #anaMsg .amTxt{min-width:0;overflow:hidden;text-overflow:ellipsis;}
 #anaMsg .amBar{width:120px;height:5px;border-radius:3px;background:#2a2a32;overflow:hidden;flex:0 0 auto;}
 #anaMsg .amBar i{display:block;height:100%;background:#56c7ff;}
@@ -91,7 +96,7 @@
 #dirtyDlg.anaTempo button:disabled{opacity:.5;cursor:default;}
 
 /* 曲を取り込んだ時の「曲を解析しますか？」（#dirtyDlg の様式・2026-10-20） */
-#dirtyDlg.anaAsk{max-width:540px;}
+#dirtyDlg.anaAsk{max-width:540px;max-height:90vh;overflow-y:auto;}
 #dirtyDlg.anaAsk .aaHead{font-weight:700;margin-bottom:10px;}
 #dirtyDlg.anaAsk .aaLead{margin-bottom:6px;color:#d6d6de;}
 #dirtyDlg.anaAsk .aaList{margin:0 0 10px;padding-left:20px;line-height:1.55;}
@@ -99,6 +104,12 @@
 #dirtyDlg.anaAsk .aaNote{margin-bottom:10px;color:#a9adb8;font-size:12px;line-height:1.5;}
 #dirtyDlg.anaAsk .aaChk{display:flex;align-items:center;gap:7px;width:fit-content;margin-bottom:14px;color:#d6d6de;font-size:12.5px;cursor:pointer;}
 #dirtyDlg.anaAsk .aaChk input{margin:0;}
+/* 「打点も解析する」のチェック（切り替えると次からの既定にも）と、部品が使えない時の注意・［部品について…］（2026-12-13・song-analysis.js の showAsk） */
+#dirtyDlg.anaAsk .aaOnRow{margin:0 0 10px;padding:7px 10px;border:1px solid #3d3d46;border-radius:7px;background:#202026;}
+#dirtyDlg.anaAsk .aaOnChk{display:flex;align-items:center;gap:7px;width:fit-content;color:#e8e8ee;font-size:12.5px;font-weight:700;cursor:pointer;}
+#dirtyDlg.anaAsk .aaOnChk input{margin:0;}
+#dirtyDlg.anaAsk .aaSep{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px;color:#f0d79a;font-size:12px;}
+#dirtyDlg.anaAsk .aaSep .aaSepBtn{padding:2px 10px;font-size:11.5px;}
 
 /* 解析からクリップを作る画面（js/analysis/ana-clips.js・#dirtyDlg の様式。一覧の行はリンクの画面の .lkOpt） */
 #dirtyDlg.anaClips{max-width:580px;max-height:90vh;overflow-y:auto;}
@@ -114,7 +125,8 @@
 #dirtyDlg.anaClips .acDiffName{font-weight:700;color:#f0f0f4;}
 #dirtyDlg.anaClips .acDiffSub{color:#a9a9b4;font-size:11px;}
 #dirtyDlg.anaClips .acWarn{margin:0 0 6px;}
-#dirtyDlg.anaClips .acSum{margin:6px 0 12px;color:#bfe3ff;}
+#dirtyDlg.anaClips .acSum{margin:6px 0 0;color:#bfe3ff;}
+#dirtyDlg.anaClips .acLanes{margin:2px 0 12px;}
 
 /* 溝の［🧩 クリップを作る］（2026-10-20・利用者の要望: 「⋯」を開かないと次にやることが分からなかった）。結果がある時だけ。
    帯（#anaPane・40px）の溝だけを 26px 下へ延ばした所（#anaAct）に置く＝スペクトログラムの溝（何も描いていない）に重ねるだけで、スペクトログラムは詰めない。

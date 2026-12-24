@@ -15,7 +15,7 @@ ITEMS = {
     "mMapMenu": ["loadsong", "|", "analyze", "anaclips", "anamarkers", "|", "autolight", "|", "export"],
     "mCheckMenu": ["mapcheck", "mapcheckbl", "mapcheckam", "|", "rating"],
     "mReviewMenu": ["reviewload", "reviewpaste", "|", "reviewlist", "reviewexport"],
-    "mPrefsMenu": ["settings"],
+    "mPrefsMenu": ["settings", "|", "sepinstall"],
     "mHelpMenu": ["tutorial", "advanced", "keys", "changelog", "|", "update", "|", "about"],
 }
 OPEN = "[...document.querySelectorAll('#menubar .mbWrap.open')].map(w=>w.id)"

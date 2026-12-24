@@ -10,6 +10,7 @@ export const VOL_ROWS = [
   ['mu', 'set.volMusic', 'ミュージック音量', 'vol.s.music', 'ミュージック'],
   ['n', 'set.volNotes', 'ノーツ音音量', 'vol.s.notes', 'ノーツ音'],
   ['mt', 'set.volMetro', 'メトロノーム音量', 'vol.s.metro', 'メトロノーム'],
+  ['on', 'set.volOnset', '打点の試聴の音量', 'vol.s.onset', '打点'],   // 打点の試聴（打点モード・再生中のクリック・js/onsets/onset-click.js）
 ];
 const GAP = 8;   // ボタンとの間・画面の端との間（画面の px）
 

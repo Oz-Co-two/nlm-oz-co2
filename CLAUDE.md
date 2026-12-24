@@ -76,6 +76,7 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
 - 画面の「要確認」は、まず`test-out/visual/review.png`（変化した画面だけのまとめ1枚）を見る。意図どおりと言い切れない時は
   ユーザーに`test-out/visual/report.html`を見てもらう。意図どおりなら`--accept`で基準画像を更新する。
 - 新しい機能を足したら、その機能のテストも足す（`tests/<グループ>/test_*.py`）。新しい画面・ダイアログは`tests/visual/`の画面一覧にも足す。
+- テストのサーバーは、打点の分ける部品の案内ファイル・ANP の設定を一時フォルダで読む（`NLM_SEP_SHARED`・`NLM_ANP_CONFIG`＝`unitpy_helpers.py`・`tools/cdp.py`。利用者の本物の `%LOCALAPPDATA%` を読まない・書かない）。
 
 ## 構成（領域ごと）
 
@@ -137,23 +138,23 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
   - 決まり: プロジェクトごとのカバーの控えを足したら `resetCoverState`、書き出し先の控えを足したら `resetOutDirState` でも消す。
   - 決まり: 画像を非同期に読む所・書き出し先を確かめる所は、終わった時に今も同じ物かを確かめてから入れる（`_coverSeq`・`_coverGen`・`_outGen`）。
   - 決まり: Blob からカバーの参照を作る時は `coverBlobHandle` を通す（名前の無い Blob では書き出しが失敗する）。
-- 保存（`saveProject`・`saveProjectCopy`）— クリップが無くても保存する（曲・解析だけの作業・空の新規も。書き出しの「空なら止める」は別）。exe の開く・保存先はネイティブのファイル選び＋サーバーが書く（`_projTarget`）。
-  - 決まり: 利用者の .nlmf を、空にしてから書かない。サーバーが書く所は serve.py の `_write_project`（一時ファイルに書き終えてから置き換え）を通し、失敗は種類（`SaveError`）で返す。
+- 保存（`saveProject`・`saveProjectCopy`）— クリップが無くても保存する（書き出しの「空なら止める」は別）。保存先は `_projTarget`（サーバーが書く＝exe のファイル選び・ダブルクリック）か `projFileHandle`（ブラウザ版）のどちらか 1 つ。
+  - 決まり: 利用者の .nlmf を空にしてから書かない（サーバーは `_write_project`＝一時ファイルに書いてから置き換え・失敗は種類 `SaveError`）。
   - 決まり: 開くのに失敗したら保存先（`projFileHandle`・`_projTarget`）を外す（途中まで読んだ中身で開いたファイルを上書きしない）。
-  - 決まり: 保存先は `_projTarget`（サーバーが書く＝exe・ダブルクリック）か `projFileHandle`（ブラウザ版）のどちらか 1 つ。落ちた後に戻した時に元のファイルを保存先にするのは、サーバーがその時のままと確かめた時だけ（戻した後に変わったら最初の保存で聞く・「バックアップから開く…」は付けない）。
-- プロジェクトの控え（`project_backup.py`・serve.py の `/__backup/*`・`js/project/backup.js`）— exe の隣の `backup/` に、保存のたび・上書きする前・編集中は選んだ間隔（`bsnm_bakAuto`・既定 2 分・オフあり）で残し、期間（`bsnm_bakKeep`・既定 6 か月）で片付ける。「バックアップから開く…」・落ちた後の「バックアップから戻しますか」。
-  - 決まり: 保存の経路を足したら `saveQueue`（同じ保存先へは 1 つずつ）と `saveRun` を通し、基準は書いた中身の印にする（`savedAs`・書き終わった時に取り直すと、書いている間の編集が保存済みになる）。開いたファイルへ書く前には `backupOld` を通す。開いている最中は `_opening` を立てる（半端な中身を自動の控えに残さない）。
-  - 決まり: JS から受けるのは控えの id・名前・中身だけ（場所を受けない）。片付けで消すのは NLM の形の名前のふつうのファイルだけ（リンクの先・ほかの物に触らない）。
+  - 決まり: 落ちた後に戻した時に元のファイルを保存先にするのは、サーバーがその時のままと確かめた時だけ（後で変わったら最初の保存で聞く・「バックアップから開く…」は付けない）。
+- プロジェクトの控え（`project_backup.py`・serve.py の `/__backup/*`・`js/project/backup.js`）— exe の隣の `backup/`（保存のたび・上書きの前・編集中は `bsnm_bakAuto` の間隔）と片付け（`bsnm_bakKeep`）・「バックアップから開く…」・落ちた後の問い合わせ。
+  - 決まり: 保存の経路を足したら `saveQueue`（同じ保存先へは 1 つずつ）と `saveRun` を通し、基準は書いた中身の印（`savedAs`）にする。開いたファイルへ書く前は `backupOld`・開いている最中は `_opening` を立てる。
+  - 決まり: JS から受けるのは控えの id・名前・中身だけ。片付けで消すのは NLM の形の名前のふつうのファイルだけ（リンクの先・ほかの物に触らない）。
   - 決まり: 落ちた回の印（`backup/.runs/`）は未保存の自動の控えがある間だけ。アプリを閉じる経路を足したら `_closing_handler`（`end_run`）を通す。
   - 決まり: 起動の時に出す画面は editor-app.js の `STARTUP` の列に足す（1 つが閉じてから次）。
-- `js/project/save-place.js` — 保存先が書き出した譜面のフォルダの中だと分かった時の注意（公式エディタが消すことがある）。
+- `js/project/save-place.js` — 保存先が譜面のフォルダの中の時の注意（公式エディタが消すことがある）。
   - 決まり: 保存先を選ぶ所は `pickSaveFile` を通す（選び直した時に空のファイルを残さない）。調べるだけで、フォルダ・ファイルを作らない。
 - 未保存検知（`projSig()`）— `buildProjectText` と同じ項目を副作用なしで直列化し、保存した時の値と比べる。閉じる確認は app.py の `events.closing`→JS の `__nlmAskQuit`。
   - 決まり: `buildProjectText` へ保存する項目を足したら `projSig` にも足す。自動で書き足される派生値（例 `infoBase._beatsPerMinute`）は除く。
   - 決まり: `view`（再生位置・ズーム・表示の左端）と、今の難易度・選択・並び順で変わる物は `projSig` に入れない（利用者の要望・確かめは `test_dirty_switch.py`）。
   - 決まり: 保存する最上位の項目を `buildProjectText` に足したら `PJ_KNOWN` にも足す（知らない項目＝後の版の物は開く時に `_pjExtra` へ控えて書き戻す・足さないと空の時にファイルの古い値が蘇る）。
   - 決まり: `metaDirty` を判定に使わない（Undo で戻らない等の穴）。
-  - 決まり: 開いた後に遅れて入る物は `openLate` に足し、保存する中身を変える所は `lateSync` を通す（基準を取り直すと、待っている間の編集が保存済みになる）。入れる前に `_openSeq` で今も同じプロジェクトかを確かめる。
+  - 決まり: 開いた後に遅れて入る物は `openLate` に足し、保存する中身を変える所は `lateSync` を通す（基準を取り直さない）。入れる前に `_openSeq` で今も同じプロジェクトかを確かめる。
   - 決まり: 3Dカメラの可動範囲（`clampCamera`）は再生ヘッドを必ず含める（開いた直後は曲末が暫定）。
   - 決まり: pywebview の `confirm_close` は使わない（英語固定）。closing の中で `evaluate_js` を待たない（UIスレッドでデッドロック）。
   - メモにある事: 今どの難易度を開いているかで変わる物は比べない（配線・空の難易度・フラットの並び）・`view` を入れない理由・閉じる確認・知らない最上位の項目の書き戻し。
@@ -177,7 +178,7 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
   - 決まり: `loadLineDiff`/`fillDiffSelectFromInfo`（古い版の `lineDirs` の経路）・`ndFromScreen`/`ndCam`（MEDIA のドロップ）は消さない。
 
 ### NLEと編集
-→ 詳しくは `docs/開発メモ/NLEと編集.md`（アークと端のノーツのつながり・単独編集・NLE のレーンの数と高さ・レーンの縦のスクロールバー・タイムラインの目盛り・再生位置の動かし方・リンクしたクリップと難易度間コピー・3連符の分割と拍の最後の桁・置いたら向きを反転・クリップの端のつかみ方・同じマスの上書き・ギズモの矢印のつかみ方・床と枠の高さ・床の拍の線・ズームの中心）
+→ 詳しくは `docs/開発メモ/NLEと編集.md`（アークと端のノーツのつながり・単独編集・NLE のレーンの数と高さ・レーンの縦のスクロールバー・タイムラインの目盛り・再生位置の動かし方・NLE の上のホイールの量・スクロールの滑り・リンクしたクリップと難易度間コピー・3連符の分割と拍の最後の桁・置いたら向きを反転・クリップの端のつかみ方・同じマスの上書き・ギズモの矢印のつかみ方・床と枠の高さ・床の拍の線・ズームの中心）
 
 - アークと端のノーツのつながり（`arcEndIs`）— つながりは保存せず「拍・列・段が一致」でその都度判定し、色・向き・ギズモでの移動を連動させる。
   - 決まり: ノーツを動かす・向きを変える操作を足したら `recolorLinkedSliders`・`redirLinkedSliders`・`arcLinkPlan` を通す（アークが置き去りになる）。
@@ -190,24 +191,26 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
   - 決まり: 単独編集（`laneStates.editOnly`）は `projSig` に入れず履歴にも積まない（切り替えだけで未保存にしない＝利用者の決定）。
   - 決まり: テストは溝の帯の位置を数字で書かず `nleScreen().eo` の矩形を使う。
   - メモにある事: 行き先（`editOnlyPlan`）・他のレーンの物のクリック・ロックとの関係・溝の2段目の見た目。
-- NLE のレーンの数と高さ（`laneDefN()`・`LANE_DEF_L`・`laneCountsOpen`・`laneGeom()`）— 既定はノーツ1本・ライト3本（ノーツは `bsnm_noteLanes` で1〜5）。数は全難易度で共通・上限 `LANE_MAX`。
+- NLE のレーンの数と高さ（`laneDefN()`・`LANE_DEF_L`・`laneCountsOpen`・`laneGeom()`）— 既定はノーツ2本・ライト1本（ノーツは環境設定の `bsnm_noteLanes` で1〜5＝次の新規作成から・今のプロジェクトは変えない）。数は全難易度で共通・上限 `LANE_MAX`。高さは固定（ノーツ60px・ライト50px×溝の上の端のスライダー `#laneHSl`＝`bsnm_laneH`）で、欄の高さ・本数で変えない（利用者の決定）。
   - 決まり: 旧設定 `bsnm_laneratio` は読まない。
   - 決まり: 新規作成は `resetAllState` の `resetLanes()` で既定へ戻し、開く時は保存した数（`laneCountsOpen(pj)`）を `loadDiff` の前に入れる。
-  - 決まり: 物・クリップを入れる経路は今あるレーンの中から探し、空きが無ければ一番上にレーンを足す（見えない段へ入れない）。
+  - 決まり: 物・クリップを入れる経路は今あるレーンの中から探し、空きが無ければ一番上にレーンを足す（見えない段へ入れない）。まとめて作る物（解析からクリップを作る・自動ライティング）は `laneSlots`・`laneTake` を通す（一番上から続く空のレーンの下の側→足りない分だけ足す）。
   - 決まり: レーンを足す・消す操作の履歴は全難易度の `'diffs'`（'node' では他の難易度のクリップがずれる）。リンクの付け外し・名前や色・難易度間コピー・自動ライティング・解析からクリップを作るなど、他の難易度も変わる操作も同じ（`dumpDomain`/`restoreDomain`・`linkHist`/`clipHist`・1回の Undo で全難易度とロックが戻る）。
-  - 決まり: `laneHt(lk)`/`laneVP(lk)` には必ずグループを渡す（ノーツとライトで高さが違う）。
+  - 決まり: `laneHt(lk)`/`laneVP(lk)` には必ずグループを渡す（ノーツとライトで高さが違う）。ライトのレーンの下の余りは「空き」（`laneVoid`）＝レーンとして描かない・物を入れない（`laneAtY` は一番下のライトのレーンに丸める）。溝・クリップの上の押せる所を足したら表示窓で切る。
   - 決まり: ノーツのレーンは溝の2段目の単独編集の帯（`EO_GUT`）が入る高さより低くしない（`laneMinOf`・ライトは溝が1段＝`LANE_MIN_L`）。
-  - 決まり: テストの素材（basic/rich.nlmf）はノーツ3本のまま作る（`make_fixtures.py` の `keep_three_note_lanes`・多くのテストが前提）。一番下のレーンを使うテストは `nle_helpers.show_lane` でスクロールしてから。
-  - メモにある事: 既定の本数・開く時の数・レーンを足して入れる経路・レーンの高さ（最低の高さ・表示窓・`clipVisY`）。
+  - 決まり: テストの素材（basic/rich.nlmf）はノーツ3本・ライト3本のまま作る（`make_fixtures.py` の `keep_three_lanes`・多くのテストが前提）。一番下のレーンを使うテストは `nle_helpers.show_lane` でスクロールしてから。
+  - メモにある事: 既定の本数・開く時の数・レーンを足して入れる経路・空のレーンの使い方・レーンの高さ（倍率・表示窓・空きの上の操作・`clipVisY`）。
 - レーンの縦のスクロールバー（`#sbN`/`#sbL`・溝の左の `#sbNL`/`#sbLL`・`syncLaneSb`・`LANE_SBS`）— 右端と溝の左端の2組が同じスクロール位置を写し、同じ働きをする。
   - 決まり: 溝の部品は左端を空けて描く（`EO_GUT.x`・`LANE_LBL_X`。溝の左端を押すテストはスクロールバーに当たる）。
   - 決まり: 縦の位置は `ndcv.offsetTop`＋`laneTopOf` で決め、数を決め打ちしない。
-- `js/nle/timeline-scale.js`（`beatNumStep`・`beatLineStep`・`edgeScrollRate`）— タイムラインの拍の数字・縦の線の間引きと、端で窓を送る速さ（DOM を使わない）。
-  - 決まり: 拍の数字・拍の線を描く所を足したら、段を自分で決めずにこれを使う（縮小した時に数字が重なる・線が縞になる）。
-- 再生位置を動かす（`headJump`・`seekEase(拍,0,true)`・`headGrab`）— 再生中に動かしても止めずに続ける。`play()`・`stopS()` の中身ではなく呼ぶ側で決める。
-  - 決まり: 再生位置を動かす経路を足したら、続ける（上の 3 つ）か止める（物を選んで見せる移動・曲末・1 コマ送り）かを選ぶ。押して動かせる目盛りは、押した時に `headGrab` を 1 回呼ぶ（動かすたびに飛ばすと音が細切れになる）。
+- `js/nle/timeline-scale.js` — 拍の数字・縦の線の間引き（`beatNumStep`・`beatLineStep`）と、端で窓を送る速さ（`edgeScrollRate`）・NLE の上のホイールの量。
+  - 決まり: 拍の数字・線を描く所を足したら、段を自分で決めずにこれを使う（打点モードの目盛りも）。
+  - 決まり: NLE・Music・スペクトログラムの上のホイールは `tlWheel`（量は見えている広さに合わせる＝`wheelBeats`・環境設定 `bsnm_wheel2d`）。3D の上と ←→・打点モードは `stepBeat` のまま。
+- 再生位置を動かす（`headJump`・`seekEase(拍,0,true)`・`headGrab`）— 再生中に動かしても止めずに続ける（`play()`・`stopS()` ではなく呼ぶ側で決める）。
+  - 決まり: 再生位置を動かす経路を足したら、続ける（上の 3 つ）か止める（物を選んで見せる移動・曲末・1 コマ送り）かを選ぶ。押して動かせる目盛りは押した時に `headGrab` を 1 回呼ぶ（打点モードは `D.grab`）。
   - 決まり: クリックした瞬間に NLE の窓を飛ばさない（再生中は `tlSettle` で少しずつ寄せる。端で窓を送る `headEdge` は動かしてから）。
-  - 決まり: 再生位置を動かす所の上のマウスの拍は `tlSeekHover`（線とカーソルだけ）。`tlHoverBeat` へ入れない（Ctrl+E・C・貼り付けの位置が変わる）。
+  - 決まり: 目盛りの上のマウスの拍は `tlSeekHover`（線とカーソルだけ・打点モードは `D.setSeekHover`）。`tlHoverBeat` へ入れない（Ctrl+E・C・貼り付けの位置が変わる）。
+  - 決まり: 1 つずつ時間を動かす経路は `stepTo` を通し、3D の世界の物の位置は `worldBeat()`（`_tick` は `viewS`）から決める（`viewBeat()` だと、スクロールの滑り `js/three/view-slide.js`・`bsnm_slide` の間だけずれる）。
 - リンクしたクリップ（editor-app.js の「リンクしたクリップ」の塊・`linkSync`）と `js/nle/clip-link.js`（確認の画面・帯）— 親だけ編集でき、子は親の中身を実体で持ち、全難易度へ写される。
   - 決まり: 3Dで物を置く・動かす経路を足したら `linkPlaceBlock`／`linkMoveBlocked` も通す（子の範囲に入った物が `linkSync` で消える）。
   - 決まり: 親が消え得る経路を足したら `linkTxBegin`→`linkTxMark`→`linkAskNextParents(orphans,tx)` で tx を渡す（次の親の画面の［キャンセル］で操作をまるごと取り消すため）。
@@ -224,27 +227,30 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
 - ギズモの矢印のつかみ方（`gizmoPick`・`gizmoClick`）— いつも手前に描き、NOTES は画面の距離でつかむ。動かさずに離したら矢印の下の物のクリック。
   - 決まり: 矢印をつかむ判定は `gizmoPick` だけを通す（LIGHTING・貼り付けの追従中はレイのまま＝隣のチップ・確定のクリックを奪わない）。
 - 床と枠の高さ（`BASE_Y`）— 置く枠は床に着いている。空きのマスに奥のノーツが重なる時は、真ん中が近い方（`placeHit`）。
-  - 決まり: 3D の高さは `cellPos`・`BASE_Y` から決める（数を直に書かない）。床の上に線を足したら `depthWrite:false`・`renderOrder` を 0 より小さくする（床の下へ出るアーク等が途切れる）。
-- 3D の見え方・操作の選び（環境設定の「床の拍の線」`bsnm_beatLine`・「ズームの中心」`bsnm_zoomAt`）— すぐ効く。LIGHTING の線も同じ決まり（`BEAT_LINES`）。
-  - 決まり: 床の上の線・枠の下の端は同じ高さの厚みの無い面で作る（`FLOOR_LINE_Y`・`floorLineGeo`。高さが違うと斜めの視点でずれて、赤い枠が拍の線を隠す）。
+  - 決まり: 3D の高さは `cellPos`・`BASE_Y` から決める（数を直に書かない）。床の上に線を足したら `depthWrite:false`・`renderOrder` を 0 より小さくする（打点の床の線も・床の下へ出るアーク等が途切れる）。
+- 3D の見え方・操作の選び（環境設定の「床の拍の線」`bsnm_beatLine`・「ズームの中心」`bsnm_zoomAt`）— すぐ効く。LIGHTING の線も同じ（`BEAT_LINES`）。
+  - 決まり: 床の上の線・枠の下の端は同じ高さの厚みの無い面で作る（`FLOOR_LINE_Y`・`floorLineGeo`。高さが違うと赤い枠が拍の線を隠す）。
   - 決まり: 初めの値は `viewDefault`（`js/input/op-mode.js` の表）で決める（キーが無い＝初めの値・自分で選んだ時だけ保存）。
   - 決まり: 寄る・引く処理は `zoomCamera` を通す（位置と注視点を別々に範囲へ止めると、端で見下ろす角度が変わる）。
 
 ### 音と書き出し
-→ 詳しくは `docs/開発メモ/音と書き出し.md`（3 つの「オフセット」・曲の音量補正・環境設定の音量（ミュージック音量の目盛り）・スペクトログラムと Music の波形の描き方・試聴ノード・song.egg の変換とキャッシュ・難易度の .dat の土台と必須の項目・書き出せる条件）
+→ 詳しくは `docs/開発メモ/音と書き出し.md`（3 つの「オフセット」・鳴らす源の差し替え・再生速度・曲の音量補正・曲の終わりを詰める・環境設定の音量（ミュージック音量の目盛り）・スペクトログラムと Music の波形の描き方・試聴ノード・song.egg の変換とキャッシュ・難易度の .dat の土台と必須の項目・書き出せる条件）
 
 - 3 つの「オフセット」（`_noteJumpStartBeatOffset`・`_songTimeOffset`・`songNode.offset`）— 名前の似た別物。NJS飛来オフセット（拍・難易度別）・Info.dat から素通りするだけの値・曲の先頭の無音追加（`getSongOff()`）。
   - 決まり: 無音追加は `songNode.offset`（常に 0 以下・秒）で持つ。画面の ms との変換は `getLeadInMs`/`setLeadInMs`（符号が逆）。
   - 決まり: 無音追加と Music の配置は song.egg の音に焼き込む（`_songTimeOffset` に頼らない）。
   - 決まり: Music の鳴らし方（`play()`）を変えたら `eggPieces()`（＝`musicPieces()`）も合わせる（再生・書き出し・スペクトログラムが同じ表を使う）。
+- 再生速度（`setPlaySpeed`・下の再生のツールバーの `#speedSl`・`js/audio/play-speed.js`）— 本編の再生だけを 25〜100% に遅くする（音の高さは変えない・覚えない＝新規と開くで 100%）。100% では伸ばす処理を通らない。
+  - 決まり: 曲の秒 ⇔ AudioContext の時刻は `songAt`・`ctxAt`、実時間の長さ → 曲の長さは `songSpan` だけで直す（鳴らす物・「通ったばかり」の判定を足した時も。`startedAt`・`offset` を直に足し引きしない）。
 - 曲の音量補正（`songNode.gainDb`・±20 dB・`#musicGain`）— NLE の Music レーンの溝の音量。再生は `songGain`、書き出しは `/__convert/toOgg` の `gainDb`→ffmpeg の `volume`。
   - 決まり: Music の音を鳴らす経路を足したら `songGain` へ繋ぐ。
   - 決まり: `gainDb` は 0 の時キーを持たない（0 に戻せば未保存のランプが消える）。
   - 決まり: 難易度ボタンの右の帯 `#musicBar` に部品を足さない（ほぼ満杯・画面テストで崩れになる）。
-  - 決まり: 環境設定の「ミュージック音量」（`volCfg.mu`）は書き出しに入れない（作業中の聞こえ方だけ）。
-- 作業中の音量（`volCfg`・`setVolume`・`applyVolumes`・`js/audio/volume-panel.js`）— 右のフェーダー（マスター）・その上のボタンのポップアップ `#volPanel`・環境設定の「音量設定」の 3 か所が同じ値を見る。
-  - 決まり: 値は `setVolume` だけで変える（3 か所の表示がそろう）。音量を足したら `VOL_ROWS` に 1 行と `applyVolumes` の倍率を足す（ポップアップと環境設定の両方に出る）。
-  - 決まり: NLE の上の道具の列（`#diffTools`）に部品を足したら、狭い窓で縮める・隠す順（css/nle.css の `@container`）も直す（右へはみ出すと音量の列に重なる）。
+- 曲の終わりを詰める（スペクトログラムの溝の `#tailBtn`・`js/audio/song-tail.js`・`song-tail-dialog.js`・`songNode.fadeOut`）— 切る所は Music の区間（`musicSegs`）の終わりを縮めて持ち、フェードアウトは曲の終わり（`songEndSec`）の手前に掛ける。自動では切らない・最後の物から 2 秒は残す。
+  - 決まり: 本編の音をまとめる部品は `newSrcG`・`tailArm` を通す（フェードが掛からない道を作らない）。`fadeOut` は 0 の時キーを持たず、0 の時の再生の予約・書き出しの命令は前と同じに保つ。
+- 作業中の音量（`volCfg`・`setVolume`・`applyVolumes`・`js/audio/volume-panel.js`）— 右のフェーダー（マスター）・その上のポップアップ `#volPanel`・環境設定の 3 か所が同じ値を見る（マスター・ミュージック・ノーツ音・メトロノーム・打点の試聴）。
+  - 決まり: 値は `setVolume` だけで変える。音量を足したら `VOL_ROWS` に 1 行・`applyVolumes` の倍率・初めの値（`VOL_FIRST`・`settings.default.json`）を足す。どれも書き出し（song.egg）に入れない（作業中の聞こえ方だけ）。
+  - 決まり: NLE の上の道具の列（`#diffTools`）に部品を足したら、狭い窓で縮める・隠す順（css/nle.css の `@container`）も直す。列の左端は下の列の見出しの幅で動く（`updateNodeColLabel` の下）。
 - `js/audio/loudness.js` — 音量補正の「自動調整」（BS.1770 の LUFS とトゥルーピーク）。測るのは `eggPieces()` の区間の元の音源。
   - 決まり: 自動では下げない（利用者の決定。目標 -9 LUFS・ピーク -1 dB で止める）。
 - `js/audio/spectro-levels.js` — スペクトログラムと Music の波形の段の絵（音源の秒で持つ・作り直すのは音源が変わった時だけ）と、Music の区間の区切り（`specMusicSpans`）。
@@ -255,13 +261,13 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
 - 試聴ノード（`t:'prev'`・未接続は `PREV_DEF`＝12 秒/10 秒）— Info.dat の `_previewStartTime`/`_previewDuration` を持つ。秒は元の音源の秒。
   - 決まり: 書き出す時は `eggOutSecOf()` で song.egg の秒へ直す（無音追加・Music の配置ぶんずれる）。
   - 決まり: 古いプロジェクトの移行 `migratePrevNode()` は `prevMig` を見て 1 回だけ（利用者が消した試聴ノードを復活させない）。
-- song.egg の書き出し（serve.py の `/__convert/toOgg`）— OGG はそのまま写し、ほかは ffmpeg で変換。出力先の `.nlm-egg.json` で、音源の size/mtime・leadInMs・segs・gainDb が前回と同じなら変換を飛ばす。
+- song.egg の書き出し（serve.py の `/__convert/toOgg`）— OGG はそのまま写し、ほかは ffmpeg で変換。出力先の `.nlm-egg.json` で、音源の size/mtime・leadInMs・segs・gainDb・fade が前回と同じなら変換を飛ばす。
   - 決まり: ffmpeg の呼び出しには `creationflags=CREATE_NO_WINDOW` を付ける（無いと一瞬コンソール窓が出る）。
   - 決まり: `_reply()` を通さずに応答する POST API を足す時は、先に `_raw_body()` か `_drain()` を呼ぶ（読まずに閉じると Windows で接続がリセットされる）。
 - 難易度の .dat の書き出し（`buildDiffJsonFor`）— 難易度の土台（`base`）を複製し、物の配列を上書きして書く。
   - 決まり: 必須の項目は書き出しの時に足す（土台は .nlmf に保存される＝雛形 `EMPTY_V3` を直すだけでは届かない）。雛形も合わせて直す。
-  - 決まり: 書き出す難易度・書き出せる条件は「中身があるか」＝`diffBodyOf` の 1 つで決める（画面の判定 `exportDiffs` と `collectExportDiffs` を食い違わせない・片方だけの譜面を止めない）。
-  - 決まり: 設定ノードの「書き出される難易度」は表示だけ。難易度の値（`data.diffs`・`graph.out.diffs`）は保存の時に前の版のために書くだけで、作業中の状態に持たない（未保存・履歴に混ざる）。
+  - 決まり: 書き出す難易度・書き出せる条件は「中身があるか」＝`diffBodyOf` の 1 つで決める（`exportDiffs` と `collectExportDiffs` を食い違わせない）。
+  - 決まり: 設定ノードの「書き出される難易度」は表示だけ。`data.diffs`・`graph.out.diffs` は保存の時に前の版のために書くだけで、作業中の状態に持たない。
   - メモにある事: v3.2.0 の `lightTranslationEventBoxGroups`（`withLightTranslation`・BeatSaver が受け付けない）。
 
 ### 曲データの読み込み
@@ -298,24 +304,23 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
 
 - `js/analysis/song-analysis.js`（見た目は `css/analysis.css`）— 曲の解析の画面・通信・保存の形。editor-app.js は本体の状態との橋渡しだけ（`anaGrid`・`anaAtGrid`・`anaApplyTempo`・`anaExportMarkers`・`anaSeek`）。
   - 決まり: テンポの推定は自動では変えない（確認の画面で選ぶ・適用は履歴の領域 `'tempo'` に 1 回）。
-  - 決まり: 急に出る画面（テンポの確認・「曲を解析しますか？」・次にやることの案内・ライトの多い譜面の警告 `lightHeavyWarn`）は Enter で押さない・閉じない。
-  - 決まり: テンポの確認の「② さらに無音を足す」（計算は `js/analysis/lead-in.js`）は毎回オフから。内わけ（①＋②＝合計）と、提案の行・適用する値をいつも同じ数字にする。足すのは拍の整数倍だけ・秒は `blcriteria.js` の `LEAD_MIN_SEC`・`LEAD_REC_SEC`（R1.D.1 と同じ物）。
-  - 決まり: `compare` は無音追加の拍の整数倍の違いを「今と同じ」と数え、譜面がある時は今の値に一番近い同じ拍の位置の値を提案する（ノーツが曲とずれるため）。
+  - 決まり: 急に出る画面（テンポの確認・「曲を解析しますか？」・次にやることの案内・「今の曲の打点の解析を始めますか？」・ライトの多い譜面の警告 `lightHeavyWarn`）は Enter で押さない・閉じない。
+  - 決まり: テンポの確認の「② さらに無音を足す」（`js/analysis/lead-in.js`）は毎回オフから。内わけ（①＋②）・提案の行・適用する値をいつも同じ数字にし、足すのは拍の整数倍だけ（秒は `blcriteria.js` の `LEAD_MIN_SEC`・`LEAD_REC_SEC`）。
+  - 決まり: `compare` は無音追加の拍の整数倍の違いを「今と同じ」と数え、譜面がある時は今の値に一番近い同じ拍の位置を提案する（ノーツが曲とずれるため）。
   - 決まり: 音源を新しく取り込む経路を足したら `anaAfterLoad()` も呼ぶ。プロジェクトを開いた時の自動読込・再接続・ドラッグ中の先読みでは呼ばない。
   - 決まり: 「曲を解析しますか？」は履歴・`projSig` に関係させない。
+  - 決まり: 「曲を解析しますか？」の打点の時間の目安は分ける部品の状態（`onsetPack`）で選び、読めない・遅い時は待たずに両方の目安を出す（数字を変えたら `ana.ask.time*` の日英と打点.md の実測も）。
   - 決まり: 目盛りに効く状態を足したら `anaGrid` にも足す（足さないと変えても「解析し直して」が出ない）。
   - 決まり: 帯 `#anaPane` は結果がある時・解析中だけ出す（常に出すと NLE のレーンが最低の高さを割る）。
-  - 決まり: 帯の上の知らせ `#anaMsg` の動きは opacity・transform だけ（再生中の描画を重くしない）。
-  - 決まり: 解析中の進み具合は `syncMsg` で文とバーの幅だけ書き換える（作り直すと縞が頭から跳ねる）。
-  - 決まり: 解析中の段階の文を足したら `runText` にも足す（文の欄の幅を一番長い文で固定するため）。
-  - 決まり: 目盛りが変わった時の知らせは右寄せのまま（左だと帯の頭の区切りを隠す）。
+  - 決まり: 帯の上の知らせ `#anaMsg` の動きは opacity・transform だけ（再生中を重くしない）。目盛りが変わった時の知らせは右寄せのまま（左だと帯の頭の区切りを隠す）。
+  - 決まり: 解析中の進み具合は `syncMsg` で文とバーの幅だけ書き換える（作り直すと縞が跳ねる）。段階の文を足したら `runText` にも足す（文の欄の幅を一番長い文で固定する）。
   - 決まり: いきなりクリップを作る画面は出さない（溝のボタンと案内まで・利用者の決定）。
   - 決まり: 溝の［🧩 クリップを作る］（`#anaAct`）はスペクトログラムの溝に重ねてある＝スペクトログラムの溝に何か描くなら重ならないようにする。
   - 決まり: ボタン・帯の見た目を変えたら案内の画像 `guide/ana-clips-btn-<ja|en>.png` を `tools/make_guide_shots.py` で撮り直す。
   - 決まり: 訳の `ana.guide.img` は `guide/` の .png の名前だけ受け付ける。
   - 決まり: 保存の `analysis` はファイル由来＝`load` は知っている項目・正しい形だけを残し、名前は canvas と textContent にだけ使う。
   - 決まり: Python から日本語で届く物はそのまま出さない（仮の名前は `ana.nm.*` で訳す・テンポの `error` は種類だけ）。
-  - 決まり: テストの環境は「曲を解析しますか？」と案内を既定で出さない（`Editor.TEST_SETTINGS`）＝確かめるテストは `bsnm_anaAsk`・`bsnm_anaGuide` を消して出す。
+  - 決まり: テストの環境は「曲を解析しますか？」と案内を既定で出さず、「打点も解析する」は '0'（`Editor.TEST_SETTINGS`）＝確かめるテストは `bsnm_anaAsk`・`bsnm_anaGuide`・`bsnm_onsetAna` を消す。
   - メモにある事: 入口・テンポの確認の画面・曲を取り込んだ時の「曲を解析しますか？」・構成の帯・帯の上の知らせ・溝の［🧩 クリップを作る］と「次にやること」の案内・作成済みの印（`made`）・保存と履歴（`'ana'`）・目盛りが変わったかの判定・解析し直した時の名前の引き継ぎ・マーカーへの書き出し。
 - `js/analysis/ana-clips.js` — 解析からクリップを作る確認の画面。作るのは editor-app.js の `anaOpenClips`/`anaMakeClips`（材料は `songAna.clipSource()`）。
   - 決まり: 作る操作は全難易度の `'diffs'` 1 回に積み（決まりは「NLEと編集」の節）、控えに `anaMade` を入れる（Undo で作成済みの印も戻る）。
@@ -330,6 +335,45 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
   - 決まり: librosa・numpy・scipy・scikit-learn の版を上げたら、結果が変わらないかを比べる（tools/README.md「librosa の版を上げる時」）。
   - 決まり: 解析の部品を足したら、ライセンス文を `nlm.spec` の `copy_metadata` で入れ、THIRD_PARTY_NOTICES.txt の 9. にも足す。
   - メモにある事: API と種類・仕事の列と取り消し・同じ計算を1回にする（HPSS・多数決）・構成の目盛り `at`・音源の置き場（`NLM-analysis/`・`NLM_ANALYSIS_DIR`）・librosa 1.0・exe への同梱と大きさ。
+
+### 打点
+→ 詳しくは `docs/開発メモ/打点.md`（利用者と決めた仕様・打点の形と寄せた結果の形の仕様・目盛り・API・拾い方と寄せ方・控え・分ける部品の口と開発用の道・分ける部品の入れ口（置き場・一覧・API と状態の形・エラーの種類・本物で確かめた事）・部品を入れる画面・画面（打点モード・選び方の式）・分割「打点」・印・試聴・分けた音の波形・ANP との関係）
+
+- `song_analysis/onsets.py`（拾う）・`onset_snap.py`（形と確かめ・目盛りへ寄せる・numpy だけ）・`stems.py`（分けた音と打点の控え・分ける部品の口）— 分けた音から打点を拾い NLM の目盛りへ寄せる。serve.py の `/__analysis/onsets`（仕事）・`onsetSnap`（すぐ寄せ直す）。
+  - 決まり: 打点は元の音源の秒で持ち、拍は目盛り（`anaGrid` と同じ値）から寄せ直す（拍だけで持たない）。形を変えたら `VER`・`SNAP_VER` を上げ、開発メモの仕様も直す（無くてもよい列＝`OPT_VOCAL` を足すだけなら上げない・列の無い打点も前と同じ答えに保つ）。
+  - 決まり: 拾い方を変えたら `onsets.CALC` を上げる（控えを作り直す）。NLM の物が正＝ANP から写し直さない。
+  - 決まり: 拾う所・寄せる所に行列の掛け算（`@`・`np.dot` 等）を使わない（BLAS のスレッドの数で答えが変わる）。
+  - 決まり: 分ける部品の口は `stems.separator()` の 1 つ。開発用の道（`NLM_DEV_*`）は exe では使わず、JS から場所を渡す口を作らない。分けた音のファイルの時刻を変えない（控えの鍵）。
+  - 決まり: 画面・ANP から来た打点の形は `check_onsets` を通す（ファイル由来）。
+- `js/onsets/onset-data.js`（確かめ・区間・選び方・使う打点）・`onset-pane.js`（見た目は `css/onsets.css`）— 打点モード（下の NLE の列・NLE → 打点 → INFO）。editor-app.js は橋渡しだけ。
+  - 決まり: JS の `checkOnsets` は Python の `check_onsets` と同じ決まりに保つ（片方を直したら両方・`test_onset_data.py` が突き合わせる）。
+  - 決まり: 打点の形は履歴に積まない（領域 `'onset'` の控えはデータの番号と pick だけ）。寄せた結果は保存しない（開いた時・目盛りが変わった時に `onsetSnap`）。
+  - 決まり: 選び方の T(a)・G(a) はつまみについて下がるだけに保つ（量を上げると足されるだけ＝単調・重みは `PICK`）。
+  - 決まり: 寄せた結果の歌を読む所を足したら、弱い打点（前の音符にまとめた物・`weakOf`）を数えるかを決める。量 0.5 まで・区間の初めの選択・曲の終わりは弱い打点で変えない。
+  - 決まり: 下の列の見出しは NLE・ONSET（打点モード）・INFO をいつも並べ（左上の窓と同じ `setModeSetLabel`）、Tab も常に NLE → 打点 → INFO（利用者の決定）。テスト・道具で INFO へ移す時は見出しの名前を押す（`e2e_helpers.node_col_to`）。
+  - 決まり: 行の高さ・文字と部品の大きさは `paneSizes`（欄の高さだけ）で決め、描く所・当たりは `layout` の `L` から取る（px を直に書かない・選択やオン/オフで高さを変えない）。
+  - 決まり: 打点の棒・印はキャンバスの画素で位置と幅を決めて描く（`inPx`・CSS の px で丸めると 125%・150% で幅が揺れる）。
+  - 決まり: 「打点も解析する」（`bsnm_onsetAna`）はキーが無い＝部品が使えればオン（`autoOn`・自分で選んだ '1'／'0' が勝つ）。構成の後に打点まで行うかはどの入口も `withOnsetsOf` で決める。
+  - 決まり: 部品の状態は sep-install-dialog.js の `post` を通して読む（読むたびに `onStatus` で控える＝既定・空の打点モード・「曲を解析しますか？」が合う）。
+  - メモにある事: 画面の作り（行の高さ・歌の箱）・操作・区間の既定・解析の流れ・保存の形（pick）・寄せ直し・履歴・選び方の式と定数・後の段階へ引き継ぐ口・決めた事・曲の取り込みから打点の解析までの流れ（既定・チェック・空の中身・届いた知らせ・入れ終わった時の確認）。
+- 分割「打点」（editor-app.js の `snapOnset`・`stepBeat`・`placeSnap`・`drawOnsetTicks`・計算は onset-data.js の `navStep`・`navSnap`）と試聴（`js/onsets/onset-click.js`）— ホイール・←→ が使う打点へ飛び、置く拍を打点のままにする・T で数字の分割と行き来（`snapToggle`）・NLE と 3D の印・再生中のクリック。
+  - 決まり: 「打点」は `snap` に入れず `snapOnset` で持つ（`snap` は数字の分割のまま＝ギズモ・壁・クリップが数として使う）。時間を動かす・置く拍を決める経路を足したら `stepBeat`・`placeSnap`（`placeBeat`）を通す。3D の印はデータがあればいつも・床の線とはっきりした黄は「打点」の時だけ（今どちらの分割かの目印＝利用者の要望）。
+  - 決まり: 試聴は打点モードの時だけ鳴らす（NLE ではノーツの音と混ざる＝利用者の要望）。AudioContext の時刻で先読みして予約し、止めた・飛ばした時は取り消す（`stopS`）。
+  - メモにある事: 飛び方・置く拍の決め方・印・試聴・決めた事（docs/開発メモ/打点.md「分割『打点』・印・試聴」）。
+- パートの音を聞く（`js/onsets/stem-play.js`・見た目は `css/stems.css`・溝の 🎧 は onset-pane.js の `drawSolo`）— 分けた音だけで本編を再生する（ソロ・札で戻す・無ければもう一度分ける）。serve.py の `/__analysis/stems`・`stem`・`separate`。
+  - 決まり: 分けた音の API は音源の id とパートの名前（4 つ）だけを受け、場所は控えから決める（JS から場所を受けない）。
+  - 決まり: 差し替えるのは本編の再生の源（`schedSongSrcs`）だけ＝書き出す song.egg・波形・試聴ノードは全部の音のまま。ソロは保存しない（プロジェクト・`projSig`・履歴に入れない）。
+- 分けた音の波形（`song_analysis/stem_wave.py`＝材料と控え・serve.py の `/__analysis/stemWave`・`js/onsets/stem-wave.js`＝取ってきて描く）— 打点モードのラインの後ろに薄く描く。
+  - 決まり: 描くのは `want`（打点モードを開いていて打点のデータがある時だけ呼ぶ＝取りに行く）と `draw` の 2 つだけを通す。拍の位置は `musicPieces`・`specMusicSpans` で決める（自分で計算しない）。
+  - 決まり: 値の決め方を変えたら `stem_wave.CALC`、返す形を変えたら `VER` を両方（Python・JS）で上げる。
+- `song_analysis/sep_pack.py`・`separator/`（`sep_install.py`・`separate.py`＝MIT・ANP から写した物）— 分ける部品（PyTorch＋Demucs）を利用者が入れる口（exe の隣の `plugins/separator/`・ANP が先に入れていれば ANP の場所の物を共通に使う）と、入れた部品で分ける所。serve.py の `/__separator/*`。
+  - 決まり: PyTorch を本体のプロセスに読み込まない（pip・確かめ・分けるは別のプロセス）。`separator/` の台本は MIT のまま本体のコードを読み込まない。
+  - 決まり: 取る物は `sep_install.py` の一覧だけ（`lock --write` で作り直す・手で書かない）。JS から受けるのは種類（auto・cpu・gpu）だけ。道具にエラーの文を足したら `sep_pack.KIND` に種類も足す。
+  - 決まり: 一覧（`FILES`・`WEIGHTS`）と `MIN_VERSIONS` は ANP とそろえる（片方で上げたらもう片方も・NLM だけの `python` と `SIZES` は別）。
+  - 決まり: ANP との約束（案内ファイル `StemSeparatorPack/pack.json`・パックの鍵 `use.lock`）は `sep_install.py` の「両アプリ共通の約束」に置き ANP と同じに保つ。案内ファイル・ANP の設定は `read_pointer`・`is_pack` を通す（ファイル由来・ANP の設定は書かない）。入れる・消す・分ける間は鍵を持つ。
+  - 決まり: 状態の `anpUses` は ANP の使う順（ANP の `app/setup.py` の `sep_state`）をなぞって決める（`_anp_uses`・ANP の順が変わったら合わせる）。
+  - 決まり: 部品を入れる画面（`js/onsets/sep-install-dialog.js`）は PC・道具から来た字（GPU の名前・置き場・ファイル名・detail）を textContent だけで出す。種類を足したら `ERR` の文と `tests/_lib/sepui_helpers.py` の状態の形も直す。
+  - 決まり: 部品をインストールしている間（`busy.installing`）は打点の仕事を始めない（`runOnsets` の頭の `onsetBusy`）。
 
 ### 譜面チェック
 → 詳しくは `docs/開発メモ/譜面チェック.md`（BS Map Check の移植と再現している原作のクセ・結果パネル・NLM版 BL評価リストの項目ごとの判定の決め方と経緯・AutoModder との式の違い・自動ライティング）
@@ -357,7 +401,7 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
   - 決まり: BS Map Check のタブでは測らない・手で書き換えた欄は測り直しても上書きしない・値は保存しない。未導入の案内は説明を見てから押す2段階（AutoModder のタブも同じ）。
 - `js/lighting/auto-light.js`（`generateAutoLights`）— 自動ライティングの生成。配置は editor-app.js の `autoLightPlan`/`applyAutoLight`、譜面チェックの入口の項目は `LIGHT_FIX_MC`/`LIGHT_FIX_BL`。
   - 決まり: R10.A の数は環境の表 `BASIC_TRACKS[env].l` の種別だけで数える（リング回転/ズーム・レーザー速度は入らない）。足りない拍は RINGS のフェードで埋めて1拍あたり1.2個。
-  - 決まり: 既存のライトには触れない（一番上にレーンを1本足し、曲全体の1クリップに入れる）。BACK は消さない（R7.B）・色はバニラ（赤/青）のみ。
+  - 決まり: 既存のライトには触れない（空いているレーン＝`laneSlots`、無ければ一番上に足したレーンに、曲全体の1クリップで入れる）。BACK は消さない（R7.B）・色はバニラ（赤/青）のみ。
   - メモにある事: 入口は3つ・狙う項目・一番ノーツの多い難易度から全難易度へ配る。
 
 ### 審査の指摘
@@ -443,7 +487,7 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
   - 決まり: 一覧は今の曲の、NLM から書き出した版のリプレイだけ。控えの無い版は灰色で「再生できません」と出すだけ（BeatSaver から取らない・リプレイの記録から組み立てない）。
   - 決まり: ズームは窓の上のホイールだけ（［−］［＋］・窓いっぱいは作らない）。JD はそろえない。
   - 決まり: 時計はリプレイ側の1つ。リプレイの秒＝`beatToTimeTM(拍)`（無音追加・Music の配置を足し引きしない）。
-  - 決まり: 再生の経路（曲の音・通過音・メトロノーム）を足したら、`rpLink` の間は鳴らさない。
+  - 決まり: 再生の経路（曲の音・通過音・メトロノーム・打点の試聴＝`onsetClickClock`）を足したら、`rpLink` の間は鳴らさない。
   - 決まり: REPLAY から離れる・一覧へ戻る・新規／開くではリプレイを止めて外す（そういう経路を足したら同じく・つないだまま残さない）。
   - 決まり: 窓の中を押した後は入力が窓へ行く。NLM へ届くのは bridge.js が渡す Tab と Ctrl の組み合わせだけ（`rpKeyFromViewer`）。
   - 決まり: 左上の窓の見出し（`setPvModeLabel`）の幅を変えたら、MEDIA の見出しの行（`tests/e2e_nle/test_media_library_ui.py` の幅の決まり）も見る。
@@ -475,11 +519,12 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
 ### ChroMapper モード
 → 詳しくは `docs/開発メモ/ChroMapperモード.md`（決めた事・設定の形・キーの移し先・マウスとホイール・飛ぶカメラ・動きの違い・起動の時の画面・入れていない操作・exe で確かめる事）
 
-- 操作のモード（`opMode`・`setOpMode`・`js/input/op-mode.js`）— 環境設定で NLM オリジナルモード⇔ChroMapper モードを切り替える。割り当て・早見表＝`js/input/cm-keys.js`、入力の割り振り＝`cm-input.js`、計算＝`dir-keys.js`・`obj-flip.js`・`fly-cam.js`、画面＝`op-dialogs.js`（`css/opmode.css`）、譜面を変える中身＝editor-app.js の `cm…`。
+- 操作のモード（`opMode`・`setOpMode`・`js/input/op-mode.js`）— 環境設定で NLM オリジナルモード⇔ChroMapper モード。割り当て・早見表＝`cm-keys.js`、入力＝`cm-input.js`、計算＝`dir-keys.js`・`obj-flip.js`・`fly-cam.js`、画面＝`op-dialogs.js`、中身＝editor-app.js の `cm…`。
   - 決まり: NLM オリジナルモードの操作を変えない（利用者の決定）。モードで変える所は `opMode==='cm'` の時だけ通る形にする。
   - 決まり: モードごとに覚える設定は `opGet`／`opSet` を通し（`PER_MODE`＝末尾 `Cm` のキー）、初めの値は `opDefault` の表で決める。直に `localStorage` を見ない。
   - 決まり: `bsnm_opMode` を `config/settings.default.json` に入れない（無い＝まだ聞いていない）。
-  - 決まり: 操作（`ACTIONS`）を足したら `CM_KEYS` にも足す（ChroMapper モードだけの物は `def:null`）。重なりの警告は両モードとも 0 件に保つ（`test_op_binds`）。
+  - 決まり: 操作（`ACTIONS`）を足したら `CM_KEYS` にも足す（ChroMapper モードだけの物は `def:null`・打点モードのキーも）。重なりの警告は両モードとも 0 件に保つ（`test_op_binds`）。
+  - 決まり: 分割・時間の移動は NLM と同じ `setSnap`・`stepBeat`・`placeSnap` を通す（分割「打点」も効く・A/B に覚えるのは数字の分割だけ）。
   - 決まり: 選んだ物を動かす操作を足したら `moveHeld`（ギズモと共通）を通す。
   - 決まり: 飛ぶカメラにポインターロックを使わない（WebView2 で知らせの帯が出る）。
   - 決まり: 案内の文にキーの名前を直に書かない（`{key}` の穴と `data-hk`・`hkStr`）。
@@ -488,7 +533,7 @@ ArcViewer（https://github.com/AllPoland/ArcViewer/ ）の移植であるため�
 → 詳しくは `docs/開発メモ/メニューと表示言語.md`（ショートカットと早見表・メニューバー・ヘルプと「NLM について」・訳の仕組み・言語パック・訳の確かめの道具・訳の PR の受け付け・翻訳の互換）
 
 - ショートカット（editor-app.js の `ACTIONS`・`hit(e,id)`・早見表の `KEYS_COMMON` ほか）— キーの割り当て（ショートカット編集で変えられる）と、画面に浮かぶ早見表。
-  - 決まり: キーのショートカットは `ACTIONS` に定義し、keydown では `hit(e,id)` で判定する（割り当てを変えられるように）。
+  - 決まり: キーのショートカットは `ACTIONS` に定義し、keydown では `hit(e,id)` で判定する（割り当てを変えられるように）。前の版の後に足す操作は `late:true`（利用者がそのキーをもう使っていれば譲る）。
   - 決まり: ショートカットを足したら早見表（`KEYS_*`・ChroMapper モードの `CM_SHEET_*`）にも `{id}` の形で足す（`keyText` が今のキーに置き換える）。
   - 決まり: 決め打ちのキーは素の時だけ（`mod`）。`hit` より前に「修飾キー付きなら return」を置かない（修飾キー付きの割り当てが効かなくなる）。
   - 決まり: 早見表に出すキー名は `escHtml` を通す（`bsnm_keymap` 由来）。

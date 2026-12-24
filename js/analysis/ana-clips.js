@@ -13,17 +13,18 @@ function statOf(list) {
 }
 
 /**
- * opts: {t, tf, src:{sections, segments}（song-analysis.js の clipSource）, diffs:[{dk, label, cur, empty, n}], free:足せるノーツのレーンの数}
+ * opts: {t, tf, src:{sections, segments}（song-analysis.js の clipSource）, diffs:[{dk, label, cur, empty, n}],
+ *        slots:本数→入れるレーン（editor-app.js の laneSlots: {names:[上から], add:一番上に足す本数}|null）, free:使えるレーンの数（空き＋足せる数）, max:上限}
  * 戻り値 Promise<null | {unit:'sec'|'seg'|'both', eo:'sec'|'seg', diffs:[dk…]（開いている難易度を含む）, link:bool}>
  */
 export function anaClipsDialog(opts) {
-  const { t, tf, src, diffs, free } = opts;
+  const { t, tf, src, diffs, free, slots } = opts;
   const st = { sec: statOf(src.sections || []), seg: statOf(src.segments || []) };
   return new Promise(res => {
     const bg = mkEl('div'); bg.id = 'dirtyDlgBg';
     const dlg = mkEl('div', 'anaClips'); dlg.id = 'dirtyDlg'; dlg.dataset.ana = 'clips'; bg.appendChild(dlg);
     dlg.appendChild(mkEl('div', 'ddMsg lkTitle', t('ana.c.title', '解析からクリップを作る')));
-    dlg.appendChild(mkEl('div', 'ddMsg lkLine', t('ana.c.body', '新しいノーツのレーンを一番上に足し、帯の区間どおりに空のクリップを作ります。今あるノーツ・レーンには触りません。作った後、そのレーンを単独編集にします。')));
+    dlg.appendChild(mkEl('div', 'ddMsg lkLine', t('ana.c.body', '帯の区間どおりに空のクリップを作ります。上の空いているノーツのレーンに入れ、足りない分だけ一番上に新しいレーンを足します。今あるノーツ・クリップには触りません。作った後、そのレーンを単独編集にします。')));
     const opt = (type, name, value, main, sub, warn, dis) => {
       const lab = mkEl('label', 'lkOpt' + (dis ? ' dis' : ''));
       const inp = document.createElement('input'); inp.type = type; inp.name = name; inp.value = value; inp.disabled = !!dis;
@@ -42,9 +43,9 @@ export function anaClipsDialog(opts) {
         hasSec ? tf('ana.c.uSecSub', 'クリップ名＝名前＋番号（例「{ex}」）・同じ番号は同じ色', { ex: st.sec.ex }) : '', hasSec ? '' : t('ana.c.none', '結果にありません'), !hasSec),
       seg: opt('radio', 'acUnit', 'seg', tf('ana.c.uSeg', '細かい区切り（{n}個・グループ {k}種類）', { n: st.seg.n, k: st.seg.kinds }),
         hasSeg ? tf('ana.c.uSegSub', 'クリップ名＝グループ名（例「{ex}」）・同じグループは同じ色', { ex: st.seg.ex }) : '', hasSeg ? '' : t('ana.c.none', '結果にありません'), !hasSeg),
-      both: opt('radio', 'acUnit', 'both', t('ana.c.uBoth', '両方（それぞれ別の新しいレーンに）'),
+      both: opt('radio', 'acUnit', 'both', t('ana.c.uBoth', '両方（それぞれ別のレーンに）'),
         t('ana.c.uBothSub', '上のレーン＝セクション・その下＝細かい区切り'),
-        hasSec && hasSeg && free < 2 ? tf('ana.c.laneShort', 'ノーツのレーンが足りません（上限 {max}本・あと {n}本）', { max: opts.max || 10, n: free }) : '', !bothOk),
+        hasSec && hasSeg && free < 2 ? tf('ana.c.laneShort', 'ノーツのレーンが足りません（上限 {max}本・使えるのは {n}本）', { max: opts.max || 10, n: free }) : '', !bothOk),
     };
     for (const k of ['sec', 'seg', 'both']) ub.appendChild(units[k].lab);
     (hasSec ? units.sec : units.seg).inp.checked = true;
@@ -79,6 +80,7 @@ export function anaClipsDialog(opts) {
     const warn = mkEl('div', 'ddMsg lkNote acWarn', t('lk.parentHint', '親を編集すると、繋いだ全部（他の難易度も）に反映されます。'));
     dlg.appendChild(warn);
     const sum = mkEl('div', 'ddMsg acSum'); dlg.appendChild(sum);
+    const lanes = mkEl('div', 'ddMsg acSum acLanes'); dlg.appendChild(lanes);
     // ---- 選んだ物に合わせて表示を直す ----
     const unitNow = () => (units.both.inp.checked ? 'both' : units.seg.inp.checked ? 'seg' : 'sec');
     const pickedDiffs = () => dchk.filter(x => x.inp.checked).map(x => x.d.dk);
@@ -90,8 +92,11 @@ export function anaClipsDialog(opts) {
       const per = kinds.reduce((a, k) => a + st[k].n, 0);
       const links = lk.inp.checked ? kinds.reduce((a, k) => a + (nd >= 2 ? st[k].kinds : st[k].multi), 0) : 0;
       warn.style.display = links > 0 ? '' : 'none';
-      sum.textContent = tf('ana.c.sum', '作る物: 新しいノーツのレーン {lanes}本・クリップ {n}個 × {d}難易度・{links}',
-        { lanes: kinds.length, n: per, d: nd, links: links > 0 ? tf('ana.c.sumLinks', 'リンク {k}組', { k: links }) : t('ana.c.sumNoLink', 'リンクなし') });
+      sum.textContent = tf('ana.c.make', '作る物: クリップ {n}個 × {d}難易度・{links}',
+        { n: per, d: nd, links: links > 0 ? tf('ana.c.sumLinks', 'リンク {k}組', { k: links }) : t('ana.c.sumNoLink', 'リンクなし') });
+      const sl = slots(kinds.length), names = sl ? sl.names.join(t('ana.sep', '・')) : '';   // 名前は足した後の物（下から数える＝足しても今のレーンの名前は変わらない）
+      lanes.textContent = !sl ? '' : sl.add ? tf('ana.c.toNew', '入れるレーン: {lanes}（一番上に新しいレーンを {n}本足します）', { lanes: names, n: sl.add })
+        : tf('ana.c.toFree', '入れるレーン: {lanes}（空いているレーン）', { lanes: names });
     }
     dlg.addEventListener('change', sync);
     sync();

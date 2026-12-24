@@ -3,8 +3,35 @@
  "note": "公開した版の訳のうち、今の同梱の文と違う物。exe の隣の訳がこの文なら serve.py は使わない（tools/lang_history.py が作る）",
  "files": {
   "ja.json": {
+   "act.nleCut": [
+    "カット"
+   ],
+   "al.laneFull": [
+    "ライトのレーンが上限（{n}本）です。空いているレーンを消してからもう一度実行してください"
+   ],
    "ana.ask.p4": [
     "1曲 30秒〜1分。解析中も編集できます。解析は PC の中で行い、曲をネットへ送りません"
+   ],
+   "ana.c.body": [
+    "新しいノーツのレーンを一番上に足し、帯の区間どおりに空のクリップを作ります。今あるノーツ・レーンには触りません。作った後、そのレーンを単独編集にします。"
+   ],
+   "ana.c.laneFull": [
+    "ノーツのレーンが上限（{n}本）です。空いているレーンを消してからもう一度実行してください"
+   ],
+   "ana.c.laneShort": [
+    "ノーツのレーンが足りません（上限 {max}本・あと {n}本）"
+   ],
+   "ana.c.uBoth": [
+    "両方（それぞれ別の新しいレーンに）"
+   ],
+   "ana.clipsMadeTip": [
+    "この解析の結果からクリップを作成済みです。もう一度押すと、新しいレーンにもう1組作ります（帯のメニューの「クリップを作る…」と同じです）"
+   ],
+   "ana.clipsTip": [
+    "帯の区切り（セクション／細かい区切り）どおりに空のクリップを新しいレーンへ作ります（同じ番号のくり返しは自動でリンク）。帯のメニューの「クリップを作る…」と同じです"
+   ],
+   "ana.guide.s3": [
+    "決めたら、帯の左の［{btn}］を押します。選んだ区切りどおりに空のクリップを新しいレーンへ作り、同じ番号のくり返しは自動でリンクします（両方を選べば両方作れます）。"
    ],
    "ana.startTip": [
     "曲のテンポ（BPM・無音追加の提案）と構成（セクション・細かい区切り）を解析します。1曲 30秒〜1分ほどかかり、その間も編集できます"
@@ -74,11 +101,17 @@
    "set.auxPrevOn": [
     "枠の左右に直前のノーツを表示（Hキーでも切替）"
    ],
+   "set.noteLanes": [
+    "ノーツのレーンの本数（新規作成の既定にもなる）"
+   ],
    "set.updateCheckOn": [
     "起動時に新しいバージョンがあるか確認する（GitHub に接続します）"
    ],
    "tb.arc": [
     "アーク（同色ノーツ2個以上でCtrl+R）"
+   ],
+   "tb.autoLightTip": [
+    "ノーツから自動でライトを作り、新しいライトのレーンに置きます"
    ],
    "tb.chain": [
     "チェーン（同色ノーツ2個以上でC）"
@@ -103,7 +136,8 @@
     "前のマーカーへ（Ctrl+[）"
    ],
    "tb.snap": [
-    "スナップ（,長押し=パイメニュー）"
+    "スナップ（,長押し=パイメニュー）",
+    "スナップ（{key} を押し続ける=パイメニュー）"
    ],
    "tb.start": [
     "スタートに戻る（Shift+Ctrl+←）",
@@ -124,13 +158,43 @@
    "ui.njsL": [
     "飛来速度"
    ],
+   "ui.tabNleInfo": [
+    "Tabで NLE ⇄ INFO 切替"
+   ],
    "word.listSep": [
     "、"
    ]
   },
   "en.json": {
+   "act.nleCut": [
+    "Cut (split clip)"
+   ],
+   "al.laneFull": [
+    "The light lanes are at the limit ({n}). Remove an empty lane and try again"
+   ],
    "ana.ask.p4": [
     "Takes 30 seconds to a minute per song, and you can keep editing meanwhile. It runs on this PC; the song is never sent over the internet"
+   ],
+   "ana.c.body": [
+    "Adds a new notes lane at the top and creates empty clips that follow the band. Existing notes and lanes are not touched. The new lane is then set to Edit only."
+   ],
+   "ana.c.laneFull": [
+    "The notes lanes are at the maximum ({n}). Delete an empty lane and try again"
+   ],
+   "ana.c.laneShort": [
+    "Not enough notes lanes (max {max} · {n} more can be added)"
+   ],
+   "ana.c.uBoth": [
+    "Both (each on its own new lane)"
+   ],
+   "ana.clipsMadeTip": [
+    "Clips have already been created from this analysis. Press again to create another set on a new lane (same as \"Create clips…\" in the band's menu)"
+   ],
+   "ana.clipsTip": [
+    "Creates empty clips on a new lane following the band's divisions (sections or segments). Repeats of the same number are linked automatically. Same as \"Create clips…\" in the band's menu"
+   ],
+   "ana.guide.s3": [
+    "Then press [{btn}] at the left of the band. It creates empty clips on a new lane following the divisions you pick, and links repeats of the same number automatically (pick both to create both)."
    ],
    "ana.startTip": [
     "Analyzes the song's tempo (suggested BPM and lead-in silence) and structure (sections and segments). Takes about 30 seconds to a minute per song; you can keep editing meanwhile"
@@ -203,11 +267,17 @@
    "set.auxPrevOn": [
     "Show the previous notes beside the grid (toggle with H)"
    ],
+   "set.noteLanes": [
+    "Note lanes (also the default for new projects)"
+   ],
    "set.updateCheckOn": [
     "Check for a new version at startup (connects to GitHub)"
    ],
    "tb.arc": [
     "Arc (Ctrl+R with 2+ same-color notes)"
+   ],
+   "tb.autoLightTip": [
+    "Generate lights from the notes and place them on a new light lane"
    ],
    "tb.chain": [
     "Chain (C with 2+ same-color notes)"
@@ -232,7 +302,8 @@
     "Previous marker (Ctrl+[)"
    ],
    "tb.snap": [
-    "Snap (hold , for pie menu)"
+    "Snap (hold , for pie menu)",
+    "Snap (hold {key} for pie menu)"
    ],
    "tb.start": [
     "Jump to start (Shift+Ctrl+←)",
@@ -249,6 +320,9 @@
    ],
    "ui.modeEdit": [
     "Edit mode"
+   ],
+   "ui.tabNleInfo": [
+    "Tab to switch NLE ⇄ INFO"
    ]
   }
  }

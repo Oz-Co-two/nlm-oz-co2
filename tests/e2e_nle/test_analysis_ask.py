@@ -290,3 +290,228 @@ def test_ask_english(t):
     t.eq(_stat(ed), "You won't be asked to analyze when loading a song (turn it back on in Preferences > Application)", "下の知らせ")
     t.eq(ed.js("document.querySelector('[data-i18n=\"set.anaAskOn\"]').textContent"), "Ask whether to analyze when a song is loaded", "環境設定の項目")
     t.no_errors()
+
+
+# ---- 「打点も解析する」（2026-12-13・利用者の決定）: チェック（切り替えると次からの既定にも）・打点の箇条と、曲をパートに分ける部品の状態に合わせた時間の目安・
+#      部品が無い時の「部品のインストールが要ります［部品について…］」 ----
+P123_JA = [
+    "BPM と無音追加（曲の頭のずれ）を推定して提案します（今の設定と違う時だけ確認が出ます。自動では変えません）",
+    "曲の構成（イントロ・Aメロ・サビ…と細かい区切り）を NLE の帯で表示します（クリックでその位置へ・名前の付け直し・マーカーへ書き出し）",
+    "構成から空のクリップをまとめて作れます（同じくり返しは自動でリンク＝1回目のサビを打てば2回目以降にも入ります）",
+]
+P4_JA = "1曲 15〜30秒ほど。解析中も編集できます。解析は PC の中で行い、曲をネットへ送りません"
+ONSET_JA = "曲を歌・ドラム・ベース・その他に分けて、パートごとに打点（ノーツを置くタイミングの候補）を拾います（打点モードで区間ごとに使うパートを選び、分割「打点」で 3D ビューのホイール・←→ が打点へ飛びます）"
+NEED_JA = "⚠ 打点の解析には、曲をパートに分ける部品のインストールが要ります（構成の解析の後に、部品を入れる画面が出ます。入れなくても、テンポ・構成は解析できます）"
+NEED_OFF_JA = "⚠ 打点の解析には、曲をパートに分ける部品のインストールが要ります"
+GPU_JA = "時間の目安: 3分の曲で、テンポ・構成・打点まで約1分（この PC の部品は GPU で動きます。曲をパートに分けるのは30秒ほど）"
+CPU_JA = "時間の目安: テンポ・構成は 15〜30秒ほど。打点は曲をパートに分けるのに時間がかかります（この PC の部品は CPU で動くため、4分の曲で分けるだけで5〜10分ほど）"
+ANY_JA = "時間の目安: テンポ・構成は 15〜30秒ほど。打点は、部品が GPU で動けば3分の曲で全部で約1分・CPU で動く時は4分の曲を分けるだけで5〜10分ほど"
+LOCAL_JA = "解析中も編集できます。解析は PC の中で行い、曲をネットへ送りません"
+CHK_JA = "打点も解析する（切り替えると、次からもこの設定になります）"
+
+
+def _onset_kind(ed):
+    return ed.js(f"(d=>d&&(d.dataset.onset||''))(document.querySelector('{ASK}'))")
+
+
+def _onset_row(ed):
+    """「打点も解析する」の行: チェック・文・部品が使えない時の注意（出ていなければ None）・［部品について…］"""
+    return ed.js(f"""(d=>d&&({{on:d.querySelector('#anaAskOnset').checked, label:d.querySelector('.aaOnChk').textContent, onAttr:d.dataset.onsetOn,
+      sep:getComputedStyle(d.querySelector('.aaSep')).display==='none'?null:d.querySelector('.aaSepTx').textContent,
+      btn:d.querySelector('#anaAskSep').textContent}}))(document.querySelector('{ASK}'))""")
+
+
+def test_ask_onsets_points(t):
+    '''「打点も解析する」がオンなら、15〜30秒の箇条の代わりに 打点の箇条・時間の目安・解析中も編集できる旨。時間の目安は曲をパートに分ける部品の状態で選ぶ:
+    GPU で動く（3分の曲で全部で約1分）／CPU で動く（GPU 版でも CUDA が使えない時も・4分の曲で分けるだけで5〜10分ほど）／使えない（インストールが要る＝
+    チェックの行に注意と［部品について…］・両方の目安）／状態が読めない（両方の目安）。オフの時は今までどおり4つ。部品の状態はどちらでも出す前に1回読む
+    （チェックの行の注意に使う）。Enter では押さない'''
+    from onset_helpers import onset_on
+    from sepui_helpers import sep_calls, sep_mock, sep_pack_info, sep_status
+    ed = _open(t)
+    _ask_on(ed)
+    sep_mock(ed, status=sep_status())
+    _load_media(ed, "off.wav")
+    _wait_ask(ed)
+    t.eq((_dialog(ed)["points"], _onset_kind(ed)), (P123_JA + [P4_JA], "noSep"), "オフ: 今までの4つ（目安の種類は部品が使えない）")
+    t.eq(_onset_row(ed), {"on": False, "label": CHK_JA, "onAttr": "0", "sep": NEED_OFF_JA, "btn": "部品について…"},
+         "チェックは外れている（テストの環境は '0'）・部品が要る旨と［部品について…］")
+    t.eq(len(sep_calls(ed, "status")), 1, "オフでも部品の状態を1回読む（チェックの行の注意）")
+    _press(ed, "later")
+    onset_on(ed)
+    cases = [
+        ("none", sep_status(), "noSep", [ONSET_JA, ANY_JA, LOCAL_JA]),
+        ("gpu", sep_status(installed=True, pack=sep_pack_info("cu128")), "gpu", [ONSET_JA, GPU_JA, LOCAL_JA]),
+        ("cpu", sep_status(installed=True, pack=sep_pack_info("cpu")), "cpu", [ONSET_JA, CPU_JA, LOCAL_JA]),
+        ("gpuNoCuda", sep_status(installed=True, pack=sep_pack_info("cu128", device="cpu"), warnings=["noGpu"]), "cpu", [ONSET_JA, CPU_JA, LOCAL_JA]),
+        ("update", sep_status(installed=False, stage="required", missing=["older"], pack=sep_pack_info("cu128")), "noSep", [ONSET_JA, ANY_JA, LOCAL_JA]),
+        ("netErr", {"netErr": True}, "any", [ONSET_JA, ANY_JA, LOCAL_JA]),
+    ]
+    for name, st, kind, extra in cases:
+        sep_mock(ed, status=st)
+        _load_media(ed, f"song_{name}.wav")
+        _wait_ask(ed)
+        d = _dialog(ed)
+        t.eq(d["points"], P123_JA + extra, f"{name}: 箇条")
+        t.eq(_onset_kind(ed), kind, f"{name}: 目安の種類")
+        r = _onset_row(ed)
+        t.eq((r["on"], r["sep"]), (True, NEED_JA if kind == "noSep" else None), f"{name}: チェックはオン・部品が使えない時だけ注意（解析の流れまで）")
+        t.eq(len(sep_calls(ed, "status")), 1, f"{name}: 部品の状態を1回読んだ")
+        if name == "none":
+            ed.key("Enter"); ed.wait(0.3)
+            t.ok(_asking(ed), "Enter では何も押さない")
+        _press(ed, "later")
+    t.no_errors()
+
+
+def test_ask_onset_check(t):
+    '''「打点も解析する」のチェックはその場で切り替えられ、箇条（打点・時間の目安 ⇔ 15〜30秒）がすぐ変わり、次からの既定（bsnm_onsetAna）にもなる
+    （環境設定のチェックも合う）。Space はチェックを切り替える（ボタンは押さない）。［解析する］はチェックの値で打点まで行うかを決める'''
+    from onset_helpers import onset_mock, ons
+    from sepui_helpers import sep_mock, sep_pack_info, sep_status
+    ed = _open(t)
+    _ask_on(ed)
+    sep_mock(ed, status=sep_status(installed=True, pack=sep_pack_info("cu128")))
+    _load_media(ed, "chk1.wav")
+    _wait_ask(ed)
+    t.eq((_onset_row(ed)["on"], _dialog(ed)["points"]), (False, P123_JA + [P4_JA]), "テストの環境は '0'＝外れている・4つ")
+    click_sel(ed, "#anaAskOnset")
+    t.eq((_onset_row(ed)["on"], _onset_row(ed)["onAttr"], _dialog(ed)["points"]), (True, "1", P123_JA + [ONSET_JA, GPU_JA, LOCAL_JA]), "入れると打点の箇条と目安（GPU）")
+    t.eq((ed.js("localStorage.getItem('bsnm_onsetAna')"), ons(ed)["autoOn"], ed.js("document.getElementById('onsetAnaOn').checked")), ("1", True, True),
+         "次からの既定にも（環境設定のチェックも）")
+    ed.key(" "); ed.wait(0.2)
+    t.eq((_onset_row(ed)["on"], ed.js("localStorage.getItem('bsnm_onsetAna')"), _asking(ed)), (False, "0", True), "Space はチェックだけ（ボタンは押さない）")
+    # 外したまま［解析する］→ 構成まで
+    ana_mock(ed, tempo=TEMPO_SAME)
+    _press(ed, "go")
+    wait_band(ed)
+    ed.wait(0.3)
+    t.eq(len(ana_calls(ed, "onsets")), 0, "外した＝打点の仕事は頼まない")
+    # 次の曲: 前に外した値が既定 → 入れて［解析する］→ 打点まで
+    _load_media(ed, "chk2.wav")
+    _wait_ask(ed)
+    t.eq(_onset_row(ed)["on"], False, "前に外した値が次の既定")
+    click_sel(ed, "#anaAskOnset")
+    onset_mock(ed)
+    _press(ed, "go")
+    wait_until(ed, "(o=>o&&o.has)(window._dbgApp.onsets())", label="打点まで解析した")
+    t.eq(len(ana_calls(ed, "onsets")), 1, "入れた＝構成の後に打点の仕事")
+    t.no_errors()
+
+
+def test_ask_onset_sep_link(t):
+    '''部品が無い時の［部品について…］: 部品を入れる画面を「曲を解析しますか？」の上に重ねる（Esc は上の画面だけを閉じる・Enter では押さない）。
+    そこで入れ終わると、閉じた後の「曲を解析しますか？」は注意が消え、目安が入れた部品（CPU）に・チェックは既定（キーが無い＝部品があるのでオン）。
+    「今の曲の打点の解析を始めますか？」は重ねて聞かない（このチェックで打点まで行く）。［解析する］で打点まで'''
+    from onset_helpers import onset_mock, ons
+    from sepui_helpers import DLG, GPU_NONE, sep_click, sep_go, sep_job, sep_mock, sep_pack_info, sep_status, wait_closed, wait_phase
+    ed = _open(t)
+    _ask_on(ed)
+    ed.js("localStorage.removeItem('bsnm_onsetAna');true")   # 自分で選んでいない（既定）
+    done = sep_status(installed=True, pack=sep_pack_info("cpu"), gpu=GPU_NONE, job=sep_job("done", stage="done", progress=1.0))
+    sep_mock(ed, status=[sep_status(gpu=GPU_NONE), sep_status(gpu=GPU_NONE), sep_status(gpu=GPU_NONE),
+                         {"waitFor": "a", "then": sep_status(gpu=GPU_NONE, job=sep_job())}, done], install=sep_status(gpu=GPU_NONE, job=sep_job()))
+    _load_media(ed, "link.wav")
+    _wait_ask(ed)
+    t.eq((_onset_row(ed)["on"], _onset_kind(ed), _onset_row(ed)["sep"]), (False, "noSep", NEED_OFF_JA), "既定＝部品が無いのでオフ・注意")
+    click_sel(ed, "#anaAskSep")
+    wait_phase(ed, "choose")
+    t.ok(ed.js(f"!!document.querySelector('{DLG} .siLead')") and _asking(ed), "部品を入れる画面を重ねる（下に「曲を解析しますか？」）")
+    ed.key("Escape")
+    wait_closed(ed)
+    t.ok(_asking(ed), "Esc は上の画面だけ閉じる")
+    click_sel(ed, "#anaAskSep")
+    wait_phase(ed, "choose")
+    ed.key("Enter"); ed.wait(0.3)
+    t.eq((_asking(ed), ed.js(f"document.querySelector('{DLG}').dataset.phase")), (True, "choose"), "Enter ではどちらも押さない")
+    sep_click(ed, "#siInstall")
+    wait_phase(ed, "installing")
+    sep_go(ed, "a")
+    wait_phase(ed, "installed")
+    sep_click(ed, "#siClose"); wait_closed(ed)
+    wait_until(ed, f"(d=>!!d&&d.dataset.onset==='cpu')(document.querySelector('{ASK}'))", label="「曲を解析しますか？」を書き直す")
+    r = _onset_row(ed)
+    t.eq((r["on"], r["sep"], _dialog(ed)["points"]), (True, None, P123_JA + [ONSET_JA, CPU_JA, LOCAL_JA]),
+         "注意が消え、チェックは既定（部品があるのでオン）・目安は CPU")
+    t.eq(ed.js("localStorage.getItem('bsnm_onsetAna')"), None, "自分で選んでいないまま")
+    ed.wait(0.8)
+    t.eq((ed.js("!!document.querySelector('#dirtyDlg[data-ana=onsetAsk]')"), ana(ed)["onsetAskWait"]), (False, False), "「今の曲の打点の解析を始めますか？」は重ねない")
+    onset_mock(ed)
+    _press(ed, "go")
+    wait_until(ed, "(o=>o&&o.has)(window._dbgApp.onsets())", label="打点まで解析した")
+    t.eq((len(ana_calls(ed, "structure")), len(ana_calls(ed, "onsets"))), (1, 1), "テンポ・構成の後に打点")
+    t.eq(ons(ed)["autoOn"], True, "既定のまま（部品が入ったのでオン）")
+    t.no_errors()
+
+
+def test_ask_onsets_slow_status(t):
+    '''部品の状態がなかなか返らない時も待ち続けない（約2秒で両方の目安を出す）。状態を読んでいる間に新規にした時は、読み終わっても出さない'''
+    import time
+    from onset_helpers import onset_on
+    from sepui_helpers import sep_go, sep_mock, sep_status
+    ed = _open(t)
+    _ask_on(ed)
+    onset_on(ed)
+    sep_mock(ed, status={"waitFor": "slow", "then": sep_status(installed=True)})
+    t0 = time.time()
+    _load_media(ed, "slow.wav")
+    wait_until(ed, "window._dbgApp.analysis().askWait", label="部品の状態を読んでいる")
+    t.ok(not _asking(ed), "読んでいる間はまだ出さない")
+    _wait_ask(ed)
+    el = time.time() - t0
+    t.ok(el < 6, f"待ち続けない（{el:.1f} 秒）")
+    t.eq((_onset_kind(ed), _dialog(ed)["points"][-2]), ("any", ANY_JA), "読めなかった時と同じ＝両方の目安")
+    _press(ed, "later")
+    # 読んでいる間に新規 → 出さない
+    _load_media(ed, "slow2.wav")
+    wait_until(ed, "window._dbgApp.analysis().askWait", label="部品の状態を読んでいる（2回目）")
+    ed.js("(async()=>{ await window._dbg.rt.applyProject(null); return 1; })()")
+    ed.wait(2.6)
+    _no_ask(ed, "読んでいる間に新規にした")
+    sep_go(ed, "slow")
+    t.no_errors()
+
+
+def test_ask_onsets_english(t):
+    '''英語表示: 打点の箇条・時間の目安（GPU・CPU・両方）・解析中も編集できる旨・「打点も解析する」のチェックと部品が要る旨・［部品について…］。日本語が残らない'''
+    from nlmtest import LIGHT_RENDER_JS
+    from onset_helpers import onset_on
+    from sepui_helpers import sep_mock, sep_pack_info, sep_status
+    ed = t.fresh()
+    ed.js("localStorage.setItem('bsnm_lang','en');true")
+    ed.wait(0.6)
+    ed.reload(clear_storage=False)
+    ed.js(LIGHT_RENDER_JS)
+    wait_until(ed, "!document.getElementById('bootCover')&&document.getElementById('mFileBtn').textContent.trim()==='File'", label="英語で起動")
+    ed.load_fixture("basic", settle=0.3)
+    _ask_on(ed)
+    onset_on(ed)
+    onset_en = ("Split the song into vocals, drums, bass and other, and pick up the onsets of each part (candidate timings for notes). "
+                "Choose the parts for each section in the Onsets mode; with the \"Onsets\" snap, the wheel over the 3D view and ←/→ jump to the onsets")
+    local_en = "You can keep editing during the analysis. It runs on this PC; the song is never sent over the internet"
+    for name, st, time_en in [
+        ("none", sep_status(), "Time: 15 to 30 seconds for tempo and structure. With onsets, about 1 minute in total for a 3-minute song if the component runs on the GPU, "
+                               "or about 5–10 minutes just to split a 4-minute song on the CPU"),
+        ("gpu", sep_status(installed=True, pack=sep_pack_info("cu128")),
+         "Time: about 1 minute for a 3-minute song, through tempo, structure and onsets (the component on this PC runs on the GPU; splitting the song takes about 30 seconds)"),
+        ("cpu", sep_status(installed=True, pack=sep_pack_info("cpu")),
+         "Time: 15 to 30 seconds for tempo and structure. Onsets take longer, as splitting the song is slow (the component on this PC runs on the CPU: "
+         "about 5–10 minutes just to split a 4-minute song)"),
+    ]:
+        sep_mock(ed, status=st)
+        _load_media(ed, f"en_{name}.wav")
+        _wait_ask(ed)
+        d = _dialog(ed)
+        t.eq(len(d["points"]), 6, f"{name}: 箇条の数")
+        t.eq((d["points"][3], d["points"][-2], d["points"][-1]), (onset_en, time_en, local_en), f"{name}: 打点・時間の目安・編集できる旨")
+        r = _onset_row(ed)
+        t.eq((r["label"], r["btn"]), ("Also analyze onsets (your choice is kept for next time)", "About the component…"), f"{name}: チェック")
+        if name == "none":
+            t.eq(r["sep"], "⚠ Onset analysis needs the stem separation component. A window to install it appears after the structure analysis "
+                           "(tempo and structure are analyzed even without it)", "インストールが要る旨（チェックの行）")
+            click_sel(ed, "#anaAskOnset")
+            t.eq(_onset_row(ed)["sep"], "⚠ Onset analysis needs the stem separation component to be installed", "外した時の注意")
+            click_sel(ed, "#anaAskOnset")
+        t.ok(not re.search(r"[぀-ゟ゠-ヺー-ヿ㐀-䶿一-鿿]", d["text"]), f"{name}: 日本語が残らない: {d['text']}")
+        _press(ed, "later")
+    t.no_errors()

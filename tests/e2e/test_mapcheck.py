@@ -1,7 +1,7 @@
 """譜面チェック（BeatLeader基準）が rich で例外なく動く・結果のパネルは今の難易度の分だけ開き、別の難易度の拍は確かめてから切り替える"""
 import json
 
-from e2e_helpers import open_fixture, state, switch_diff, wait_until
+from e2e_helpers import node_col_to, open_fixture, state, switch_diff, wait_until
 
 
 def test_mapcheck_input_rich(t):
@@ -44,10 +44,7 @@ def test_mapcheck_run_rich(t):
 def test_mapcheck_panel_rich(t):
     '''rich: INFO画面の「譜面チェック」ボタンで結果パネルが開き、2つのタブとも描画される'''
     ed = open_fixture(t, 'rich')
-    n = ed.js("window._dbgApp.nleScreen(0)")
-    hx, hy = n['left'] + n['w'] * 0.6, n['lanes'] + 40
-    ed.move(hx, hy); ed.key('Tab')   # NLEの上でTab=INFOへ
-    wait_until(ed, "window._dbgApp.view()==='info'", label='INFO画面へ')
+    node_col_to(ed, 'info')   # 下の列の見出しの INFO を押す
     b = wait_until(ed, "(()=>{const e=document.getElementById('iMapCheck');const r=e&&e.getBoundingClientRect();"
                        "return r&&r.width>0?{x:r.left+r.width/2,y:r.top+r.height/2}:null})()", label='譜面チェックボタン')
     ed.click(b['x'], b['y'])
@@ -73,9 +70,7 @@ DLG = "document.querySelector('#dirtyDlg')"
 
 
 def _open_panel(ed):
-    n = ed.js("window._dbgApp.nleScreen(0)")
-    ed.move(n['left'] + n['w'] * 0.6, n['lanes'] + 40); ed.key('Tab')   # NLEの上でTab=INFOへ
-    wait_until(ed, "window._dbgApp.view()==='info'", label='INFO画面へ')
+    node_col_to(ed, 'info')   # 下の列の見出しの INFO を押す
     _click(ed, '#iMapCheck', '譜面チェックボタン')
     wait_until(ed, DONE, timeout=10, label='チェック結果の表示')
 

@@ -468,6 +468,27 @@ def test_column_widths_fit_values(t):
     t.no_errors()
 
 
+def test_size_slider_keeps_shortcuts(t):
+    '''大きさのスライダーを触った直後（マウスはスライダーの上のまま）も、ショートカットがスライダーに取られない: 離したらフォーカスが残らず、
+    → でスライダーが動かない・Space で再生と停止（グリッド・詳細とも）'''
+    ed = open_lib(t, "basic", extra=EXTRA)   # 曲のある素材（曲が無いと Space で再生が始まらない）
+    for view in ("grid", "detail"):
+        set_view(ed, view)
+        _slider_end(ed, True)
+        v = lib(ed)["slider"]["value"]
+        t.eq(ed.js("document.activeElement===document.body"), True, f"{view}: 離したらフォーカスが残らない")
+        _slider_end(ed, False)
+        v0 = lib(ed)["slider"]["value"]
+        t.ok(v0 < v, f"{view}: ドラッグで動く（{v}→{v0}）")
+        ed.key("ArrowRight"); ed.wait(0.15)
+        t.eq(lib(ed)["slider"]["value"], v0, f"{view}: → でスライダーは動かない")
+        ed.key(" ")
+        wait_until(ed, "window._dbgApp.state().playing", label=f"{view}: Space で再生")
+        ed.key(" ")
+        wait_until(ed, "!window._dbgApp.state().playing", label=f"{view}: Space で停止")
+    t.no_errors()
+
+
 def test_font_size_slider_and_wheel(t):
     '''大きさのスライダーは兼用: グリッド＝サムネイルの大きさ（bsnm_libsz）・詳細＝一覧の文字の大きさ（bsnm_libFont・11〜18px・初期値13）。
     行の高さ・カバーの小さい画像・難易度の印・見出し・列の幅も文字に合わせる。詳細表示の上の Ctrl＋ホイールでも変える（ページの拡大にしない）'''

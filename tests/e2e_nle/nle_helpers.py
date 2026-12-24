@@ -6,6 +6,7 @@
 - open_nle(t, 素材名): ページを開き直して素材を読み、起動時の非同期の初期化が終わるまで待つ（各テストの最初に使う）
 - clips(ed, lk) / clip_xy(ed, clip, beat) / lane_y(ed, lk, track): クリップ一覧とクリック位置
 - lane_h(s, lk) / show_lane(ed, lk, track): レーンの高さ（ノーツとライトで違う）と、表示窓の外のレーンを見せるスクロール
+- drag_split(ed, dy) / fit_lanes(ed): NLE の欄の高さを変える（下の境目のドラッグ）／全部のレーンがスクロールなしで見える高さまで広げる
 - hover(ed, beat, lk, track): NLEの上にマウスを置く（C・L/S/M・Ctrl+E はマウスの位置で効く）
 - menu(ed, x, y, text): 右クリックしてメニューの項目を押す
 - export_dat(ed): 書き出しの各難易度.dat を辞書で（e2e_helpers.export_files を JSON にしたもの）
@@ -16,7 +17,7 @@
 """
 import json
 
-from e2e_helpers import export_files, wait_until
+from e2e_helpers import export_files, lane_h, show_lane, wait_until   # noqa: F401（lane_h・show_lane は e2e_helpers の物。ここからも使えるように）
 
 KINDS = ("notes", "bombs", "walls", "arcs", "chains", "lights")
 
@@ -40,16 +41,11 @@ def total(cs):
     return {k: sum(c["n"][k] for c in cs) for k in KINDS}
 
 
-def lane_h(s, lk):
-    """nleScreen の結果 s から、グループ lk（'n'/'l'）のレーンの高さ（2026-10-20〜ノーツとライトで違う: laneH＝ノーツ・laneHL＝ライト）"""
-    return s["laneH"] if lk == "n" else s["laneHL"]
-
-
 def lane_y(ed, lk, track, frac=0.7):
     """レーンの中のy。frac=0.7 はクリップの本体（上端16pxのヘッダー・色の四角を避ける）。
     グループ（ノーツ/ライト）の表示窓より下に隠れている部分は使えないので、窓の中に収める
-    （既定の画面サイズ・ノーツ3本・ライト3本では、各グループの一番下のレーンは上の数px（ノーツ約8px・ライト約6px）しか見えない。
-    そこを使う時は先に show_lane でスクロールする）"""
+    （高さは固定＝ノーツ60px・ライト50px。既定の画面サイズ・ノーツ3本・ライト3本では、各グループの一番下のレーンは見えない。
+    そこを使う時は先に show_lane でスクロールするか、離れたレーンを同時に使うなら fit_lanes で欄を広げる）"""
     s = scr(ed)
     top = (s["notes"] if lk == "n" else s["lights"])[track]
     v0, v1 = nle(ed)["vp"][lk]
@@ -60,19 +56,24 @@ def lane_y(ed, lk, track, frac=0.7):
     return min(max(y, lo), hi)
 
 
-def show_lane(ed, lk, tr):
-    """レーン tr がグループの表示窓に入るまで、中ボタンの縦ドラッグでそのグループをスクロールする（窓に収まらない本数の時）"""
-    for _ in range(12):
-        s = scr(ed)
-        v0, v1 = nle(ed)["vp"][lk]
-        top = (s["notes"] if lk == "n" else s["lights"])[tr]
-        lh = lane_h(s, lk)
-        if max(top + 5, v0 + 2) <= min(top + lh - 5, v1 - 3) - 4:   # 4px 以上の余裕（lane_y の y が端に寄りすぎない）
-            return
-        x, y = scr(ed, 30)["x"], (v0 + v1) / 2
-        dy = -lh if top > v1 - lh / 2 else lh   # 上へ引く=下のレーンが出る
-        ed.drag(x, y, x, y + dy, steps=4, button="middle")
-    raise AssertionError(f"{lk}{tr} のレーンを表示窓に出せません")
+def drag_split(ed, dy):
+    """上の段と下の段の境目（#splitH）を dy だけ動かす（本物のドラッグ）＝NLE の欄の高さが変わる。動かした後の nleScreen を返す"""
+    h0 = scr(ed)["h"]
+    p = ed.js("(r=>[r.left+r.width*0.3,r.top+r.height/2])(document.getElementById('splitH').getBoundingClientRect())")
+    ed.drag(p[0], p[1], p[0], p[1] + dy, steps=6)
+    wait_until(ed, f"Math.abs(window._dbgApp.nleScreen(0).h-{h0 + dy})<1.5", label=f"欄の高さ {h0}→{h0 + dy}")
+    ed.wait(0.2)
+    return scr(ed)
+
+
+def fit_lanes(ed, extra=20):
+    """全部のレーンがスクロールなしで見える高さまで、NLE の欄を広げる（離れたレーンの間のドラッグ等。もう見えていれば何もしない）"""
+    g = nle(ed)
+    lack = sum(max(0, g["scroll"][k]) for k in ("maxN", "maxL"))
+    if lack:
+        drag_split(ed, lack + extra)
+    g = nle(ed)
+    assert (g["scroll"]["maxN"], g["scroll"]["maxL"]) == (0, 0), f"全部のレーンが入りません: {g['scroll']}"
 
 
 def clip_xy(ed, clip, beat=None, frac=0.7):
@@ -92,8 +93,9 @@ def open_nle(t, fx=None):
 
 
 def hover(ed, beat, lk="n", track=0, timeout=5.0):
-    """NLEの拍 beat・レーンの上にマウスを置く。表示の窓が動いている途中でも合うまで置き直す"""
+    """NLEの拍 beat・レーンの上にマウスを置く（レーンが窓の外なら、見える所までスクロールしてから）。表示の窓が動いている途中でも合うまで置き直す"""
     import time
+    show_lane(ed, lk, track)
     end = time.time() + timeout
     while True:
         x = scr(ed, beat)["x"]
@@ -107,7 +109,8 @@ def hover(ed, beat, lk="n", track=0, timeout=5.0):
 
 
 def select(ed, clip, shift=False):
-    """クリップをクリックして選ぶ（Shift=追加）"""
+    """クリップをクリックして選ぶ（Shift=追加。レーンが窓の外なら、見える所までスクロールしてから）"""
+    show_lane(ed, clip["lk"], clip["track"])
     x, y = clip_xy(ed, clip)
     ed.click(x, y, shift=shift)
     wait_until(ed, f"window._dbgApp.nle().sel.includes({json.dumps(clip['id'])})", label=f"クリップ {clip['label']} の選択")

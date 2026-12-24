@@ -11,11 +11,11 @@ def test_op_mode_store(t):
     '''モードの値（無い・知らない値＝NLM）と、モードごとに覚える設定のキー（NLM は前からのキーのまま・ChroMapper だけ末尾 Cm・ほかは共通）・初めの値'''
     t.fresh()
     t.eq(_js(t, "return [null,'','nlm','cm','CM','x'].map(o.normOpMode)"), ["nlm", "nlm", "nlm", "cm", "nlm", "nlm"], "モードの値")
-    t.eq(_js(t, "return ['keymap','autoFlip','zoomAt','snap','camMem','beatLine','vol','lang'].map(n=>[o.opStoreKey(n,'nlm'),o.opStoreKey(n,'cm')])"),
+    t.eq(_js(t, "return ['keymap','autoFlip','zoomAt','snap','camMem','beatLine','wheel2d','slide','vol','lang'].map(n=>[o.opStoreKey(n,'nlm'),o.opStoreKey(n,'cm')])"),
          [["bsnm_keymap", "bsnm_keymapCm"], ["bsnm_autoFlip", "bsnm_autoFlipCm"], ["bsnm_zoomAt", "bsnm_zoomAtCm"], ["bsnm_snap", "bsnm_snapCm"],
-          ["bsnm_camMem", "bsnm_camMemCm"], ["bsnm_beatLine", "bsnm_beatLine"], ["bsnm_vol", "bsnm_vol"], ["bsnm_lang", "bsnm_lang"]], "設定のキー")
-    t.eq(_js(t, "return ['beatLine','zoomAt','autoFlip'].map(n=>[o.opDefault(n,'nlm'),o.opDefault(n,'cm')])"),
-         [["beat", "beat"], ["mouse", "head"], [True, False]], "初めの値（床の線は両モード同じ）")
+          ["bsnm_camMem", "bsnm_camMemCm"], ["bsnm_beatLine", "bsnm_beatLine"], ["bsnm_wheel2d", "bsnm_wheel2d"], ["bsnm_slide", "bsnm_slide"], ["bsnm_vol", "bsnm_vol"], ["bsnm_lang", "bsnm_lang"]], "設定のキー")
+    t.eq(_js(t, "return ['beatLine','zoomAt','autoFlip','wheel2d','slide'].map(n=>[o.opDefault(n,'nlm'),o.opDefault(n,'cm')])"),
+         [["beat", "beat"], ["mouse", "head"], [True, False], ["view", "view"], [True, True]], "初めの値（床の線・NLE のホイールの量・スクロールの滑りは両モード同じ）")
     t.no_errors()
 
 

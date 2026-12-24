@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
-from e2e_helpers import hover_3d, open_fixture   # noqa: E402,F401
+from e2e_helpers import hover_3d, node_col_to, open_fixture   # noqa: E402,F401
 from e2e_helpers import wait_until as _wait_until   # noqa: E402
 from cdp import MENU_ITEM   # noqa: E402
 
@@ -87,19 +87,8 @@ def undo(ed):
 
 
 def to_info(ed):
-    """NLEの上にマウスを置いて Tab ＝ INFOへ（読込直後は配置が動いていて効かないことがある＝切り替わるまで押し直す）"""
-    for _ in range(5):
-        if ed.js("window._dbgApp.view()") == "info":
-            break
-        g = ed.js("window._dbgApp.nleScreen(0)")
-        ed.move(g["left"] + g["w"] * 0.6, g["lanes"] + 40)
-        ed.wait(0.2)
-        ed.key("Tab")
-        try:
-            _wait_until(ed, "window._dbgApp.view()==='info'", timeout=3.0)
-        except AssertionError:
-            pass
-    wait_until(ed, "window._dbgApp.view()==='info'", label="INFOへの切替")
+    """下の列の見出しの「INFO」を押して INFO へ（Tab は NLE → 打点 → INFO と回る＝2026-12-13 から見出しに 3 つを並べた）"""
+    node_col_to(ed, "info")
     ed.wait(0.3)
 
 

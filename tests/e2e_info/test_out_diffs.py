@@ -6,8 +6,8 @@ from pathlib import Path
 
 for _d in ("_lib", "e2e_nle"):   # NLE の操作の部品（nle_helpers）も使う
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / _d))
-from e2e_helpers import dirty, hover_3d, place_at, project, switch_diff   # noqa: E402
-from info_helpers import center, hover_info, open_fixture, to_info, wait_until   # noqa: E402
+from e2e_helpers import dirty, hover_3d, node_col_to, place_at, project, switch_diff   # noqa: E402
+from info_helpers import center, open_fixture, to_info, wait_until   # noqa: E402
 from nle_helpers import clips, select   # noqa: E402
 
 ROWS = "[...document.querySelectorAll('#infoWorld .iGrp[data-node=s1] .iDiff')]"
@@ -64,9 +64,7 @@ def test_out_diffs_follow_edits(t):
     _undo(ed)
     _wait_shown(ed, {"Hard": "", "Expert": ""}, "Undo")
     # INFO を出していない間は計算しない（表示は前のまま）→ INFO へ移った時に合っている
-    hover_info(ed)
-    ed.key("Tab")
-    wait_until(ed, "window._dbgApp.view()!=='info'", label="NLE への切替")
+    node_col_to(ed, "nle")   # 見出しの NLE を押す（Tab は NLE → 打点 → INFO と回る）
     switch_diff(ed, "Hard")
     select(ed, clips(ed, "n")[0])
     ed.key("x")

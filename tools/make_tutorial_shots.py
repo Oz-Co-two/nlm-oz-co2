@@ -413,7 +413,7 @@ def main():
             raise SystemExit("左上の窓を MEDIA へ戻せません")
 
         # 13〜14 INFO画面: 曲情報・難易度・カバー・書き出し
-        ed.move(1200, 300); ed.wait(0.3); ed.key("Tab"); ed.wait(1.5)   # NLEの上でTab = NLE⇄INFO
+        t.click_el("#nodeColModeLabel .mlItem[data-mode=info]"); ed.wait(1.5)   # 下の列の見出しの INFO を押す（Tab は NLE → 打点 → INFO と回る）
         for f, text in (("name", "My First Map"), ("artist", "NLM Tutorial"), ("author", "YourName")):
             t.click_el(f"#infoWorld input[data-f={f}]"); ed.wait(0.2); t.type(text); ed.wait(0.2)
         t.click_el("#infoWorld button.nPick"); ed.wait(1.5)

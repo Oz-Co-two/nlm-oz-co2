@@ -15,7 +15,7 @@ for _g in ("e2e_project", "e2e_misc"):
         sys.path.insert(0, _P)
 
 from e2e_helpers import wait_until, counts, state, project, dirty   # noqa: E402
-from nle_helpers import open_nle, clips, menu, nle, nle_mouse, clip_xy, undo, redo   # noqa: E402
+from nle_helpers import fit_lanes, open_nle, clips, menu, nle, nle_mouse, clip_xy, undo, redo   # noqa: E402
 from project_helpers import copy_dialog, menu_pick, toast   # noqa: E402
 from test_clip_link import _links, _by_id, _dlg, _dlg_btn, _dlg_btn_index, _dlg_pick, _dup, _press, _sel, _hide_toast   # noqa: E402
 from test_clip_link_diffs import _send, _diff_menu, HARD, EXPERT, EASY, NORMAL   # noqa: E402
@@ -243,6 +243,7 @@ def test_next_parent_cancel_english(t):
     from english_ui_helpers import start_english, found
     ed = start_english(t, "basic")
     wait_until(ed, "window._dbgApp.nle().clips.some(c=>c.lk==='n')", label="素材の読込")
+    fit_lanes(ed)   # クリップは一番下の Notes 1
     a = clips(ed, "n")[0]
     b, c = _dup(ed, a, a["beat"] + a["len"]), _dup(ed, a, a["beat"])   # b は a の直後・c は隣のレーン
     _sel(ed, [a, b]); nle_mouse(ed); ed.key("k")

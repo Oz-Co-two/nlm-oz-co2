@@ -7,7 +7,8 @@ NLM は、以下の第三者の部品・移植元プロジェクトを同梱・�
 各項に説明と、その部品のライセンス全文（元のライセンスのファイルの写し）を載せています。
 Apache License 2.0 と GNU LGPL 2.1 の全文は、何度も出てくるので最後の付録にまとめました。
 
-第3部の部品の版は、2026-12-17 にビルドした exe 版（v2.3.0-oz）の中身で確かめたものです。
+第3部の部品の版は、2026-12-24 にビルドした exe 版（v3.0.0-oz）の中身で確かめたものです。
+第4部の 11.（配布物に入っていない・利用者が入れる部品）の版は separator/sep_install.py の一覧と同じです。
 exe 版では、多くの部品の元のライセンスのファイルが _internal フォルダの
 <部品名>-<版>.dist-info/ にも入っています。
 
@@ -59,6 +60,16 @@ The source code of the LGPL components is attached to each GitHub release from v
         mpg123・LAME・GSM 6.10・ALAC
       - libsoxr（LGPL-2.1-or-later）・PFFFT・nanobind（python-soxr に組み込まれている）
       - OpenBLAS・LAPACK・GCC runtime library（NumPy・SciPy に組み込まれている）
+
+第4部 打点の分ける部品（利用者の操作で入れる部品と、それを入れる・動かす台本）
+  10. 分ける部品を入れる道具と分ける台本（separator/sep_install.py・separate.py）   MIT
+      （ソースと exe 版の _internal/separator/ に入っている）
+  11. 利用者の PC が公式の置き場から取る部品（配布物には入っていない・入れた人だけ・exe の隣の plugins/separator/）
+      - Python 3.14.11（埋め込み用）                                  PSF-2.0
+      - PyTorch 2.11.0（CPU 版・CUDA 12.8 版・CUDA 12.6 版）           BSD-3-Clause（CUDA 版は NVIDIA の DLL、
+                                                                     どれも Intel OpenMP を含む＝各社のライセンス）
+      - Demucs 4.1.0 と依存の部品（MIT・BSD・Apache-2.0・LGPL ほか）
+      - 学習済みの重み htdemucs_ft                                     ライセンスがはっきりしない
 
 付録
   A.  Apache License 2.0 の全文
@@ -6736,6 +6747,137 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   ---- packaging 26.4  (packaging-26.4.dist-info/licenses/LICENSE.BSD) ----
 
   （8. packaging 26.3 の LICENSE.BSD と同じ文面です）
+
+
+=====================================================================
+第4部 打点の分ける部品（利用者の操作で入れる部品と、それを入れる・動かす台本）
+=====================================================================
+
+打点で置く補助の「曲を歌・ドラム・ベース・その他の音に分ける部品」（パック・11.）は、NLM の配布物（ソース・exe 版の
+zip）に入っていません（配布物に入っているのは、それを入れる・動かす MIT の台本＝10. だけ）。使いたい人が NLM の中から入れると、利用者の PC が下の公式の置き場から取り、exe の隣の
+plugins/separator/ に置きます（取る物・URL・大きさ・sha256 は separator/sep_install.py の一覧に固定し、取った物は
+sha256 を確かめてから入れます）。NLM（GPLv3）の本体は、これらの部品を自分のプロセスに読み込みません。
+分ける計算は、パック専用の Python で separator/separate.py を別のプロセスとして動かし、コマンドの引数と
+ファイルでやり取りします。
+
+English: The stem separation pack (PyTorch + Demucs + trained weights) used by the onset helper is
+NOT part of the NLM distribution. Only when a user chooses to install it, the user's PC downloads
+the components below from their official sources (www.python.org, download.pytorch.org, PyPI and
+Hugging Face) into plugins/separator/ next to the exe, after checking each file against the
+pinned SHA-256 in separator/sep_install.py. NLM (GPLv3) never loads these components into its own
+process: separation runs separator/separate.py (MIT) in a separate process with the pack's own
+Python, exchanging only command-line arguments and files.
+
+
+---------------------------------------------------------------------
+10. 分ける部品を入れる道具と分ける台本
+    （separator/sep_install.py・separator/separate.py・separator/__init__.py）  MIT
+---------------------------------------------------------------------
+
+この 3 つのファイルは NLM の中で MIT License です（NLM のほかの所は GPLv3。ソースと exe 版の _internal/separator/ に入っています）。Auto Note Plotter（同じ作者の
+別のアプリ）の tools/sep_install.py・tools/separate.py を写して NLM 用に直した物で、NVIDIA・Intel の部品を
+含む PyTorch と組み合わせて動かすため、元と同じく MIT にしています（NLM の GPLv3 のコードは読み込みません）。
+ライセンスの本文はファイルの頭にもあります。
+
+Copyright (c) 2026 Auto Note Plotter contributors
+Copyright (c) 2026 Non-Linear Mapper (Oz-Co2) contributors
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+---------------------------------------------------------------------
+11. 利用者の PC が公式の置き場から取る部品（版は separator/sep_install.py の一覧と同じ）
+---------------------------------------------------------------------
+
+置き場: www.python.org（Python）・download.pytorch.org（PyTorch）・files.pythonhosted.org（PyPI の部品・pip）・
+huggingface.co（学習済みの重み）。各部品のライセンスの本文は、入れた後の
+plugins/separator/python/Lib/site-packages/<部品>-<版>.dist-info/ と、plugins/separator/python/LICENSE.txt にあります。
+ライセンスは各部品の配布の情報（License-Expression・License・分類と dist-info のライセンスのファイル）で確かめた物です。
+
+  部品                         版                              ライセンス
+  Python（埋め込み用）           3.14.11                         PSF-2.0（組み込みの OpenSSL（Apache-2.0）・libffi（MIT）・
+                                                                 zlib・expat・bzip2・libmpdec・SQLite ほか。Microsoft Visual C++
+                                                                 ランタイムの DLL を含む）
+  torch（PyTorch）               2.11.0+cpu・+cu128・+cu126      BSD-3-Clause（NOTICE に同梱物の一覧）。CUDA 版（cu128・cu126）は
+                                                                 torch/lib/ に NVIDIA の DLL（CUDA runtime・cuBLAS・cuFFT・cuRAND・
+                                                                 cuSOLVER・cuSPARSE・cuDNN・NVRTC・nvJitLink・CUPTI・NVTX＝NVIDIA の
+                                                                 ソフトウェアのライセンス）を含む。CPU 版・CUDA 版とも Intel OpenMP
+                                                                 （libiomp5md.dll＝Intel のライセンス）・libuv（MIT）・zlib を含む
+  demucs                         4.1.0                           MIT（Copyright (c) Meta Platforms, Inc. and affiliates.）
+  einops                         0.8.2                           MIT
+  julius                         0.2.8                           MIT
+  lameenc                        1.9.0                           LGPL-3.0-or-later（LAME（LGPL）を含む）
+  safetensors                    0.8.0                           Apache-2.0
+  sphn                           0.2.1                           Apache-2.0
+  huggingface_hub                2.2.0                           Apache-2.0
+  hf-xet                         1.7.0                           Apache-2.0
+  httpx2                         2.15.1                          BSD-3-Clause
+  httpcore2                      2.15.1                          BSD-3-Clause
+  h11                            0.16.0                          MIT
+  truststore                     0.10.5                          MIT
+  anyio                          4.15.1                          MIT
+  idna                           3.20                            BSD-3-Clause
+  click                          8.5.0                           BSD-3-Clause
+  PyYAML                         6.0.3                           MIT
+  tqdm                           4.70.1                          MPL-2.0 AND MIT
+  colorama                       0.4.6                           BSD-3-Clause
+  filelock                       4.3.3                           MIT
+  fsspec                         2026.7.0                        BSD-3-Clause
+  Jinja2                         3.1.6                           BSD-3-Clause
+  MarkupSafe                     3.0.3                           BSD-3-Clause
+  networkx                       3.6.1                           BSD-3-Clause
+  sympy                          1.14.0                          BSD-3-Clause
+  mpmath                         1.3.0                           BSD-3-Clause
+  setuptools                     84.2.1                          MIT（同梱の部品は各ライセンス）
+  typing_extensions              4.16.0                          PSF-2.0
+  numpy                          2.5.4                           BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+                                                                 （OpenBLAS・LAPACK（BSD-3-Clause）・GCC runtime library
+                                                                 （GPL-3.0-or-later WITH GCC-exception-3.1）を含む）
+  soundfile                      0.14.0                          BSD-3-Clause（libsndfile 1.2.2（LGPL-2.1-or-later）と、それに
+                                                                 組み込まれた libogg・libvorbis・FLAC・Opus・mpg123（LGPL-2.1）・
+                                                                 LAME（LGPL）ほかを含む）
+  cffi                           2.1.1                           MIT-0
+  pycparser                      3.11                            BSD-3-Clause
+  packaging                      26.3                            Apache-2.0 OR BSD-2-Clause
+  pip                            26.3                            MIT（入れる時だけ wheel のまま動かす・パックには残さない）
+
+学習済みの重み htdemucs_ft（Hugging Face の adefossez/HTDemucs-ft・版 d74ac89c3a1e874fc78f152555cf4d8533f06cd4・
+yaml と safetensors 4 つ・約 336MB）:
+  ライセンスは決まっていません。Hugging Face のページにライセンスの記載が無く、Demucs の README（adefossez/demucs）は
+  「コードは MIT。重みのライセンスははっきりしない（学習に使ったデータに研究目的に限る MusDB を含む・Meta の内部の
+  データ 800 曲で学習した）・作者は許可を出せない」としています。NLM はこの重みを配らず、使う人の PC が取ります。
+  重みは NLM の GPLv3 の対象外です。
+
+GPLv3 との関係:
+  - PyTorch の NVIDIA・Intel の DLL は GPLv3 と合わないライセンスです。NLM はこれらを配らず（利用者の PC が公式の
+    置き場から取る）、NLM のプロセスにも読み込みません（読み込むのは MIT の separator/separate.py を動かす
+    パック専用の Python の別のプロセスと、入れた部品を試す確かめのプロセスだけ）。
+  - LGPL の部品（soundfile の中の libsndfile・mpg123・LAME、lameenc の中の LAME）も NLM は配りません。
+    ソースは各部品の配布元（PyPI の各部品のページ・付録 C の libsndfile 等）から入手できます。
+
+English: Part 4 components are downloaded by the user's PC only when the user installs the pack;
+NLM does not redistribute them. PyTorch (BSD-3-Clause) includes NVIDIA CUDA libraries (CUDA builds)
+and Intel OpenMP under their vendors' licenses, which are not GPL-compatible; NLM never loads them
+into its own process. The license of the Demucs htdemucs_ft weights is unclear (see the Demucs
+README); they are not covered by NLM's GPLv3.
 
 
 =====================================================================

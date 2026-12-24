@@ -47,3 +47,6 @@ _backup_before_update_*/
 
 # 開発の時の利用者の言語パックの置き場（python serve.py＝リポジトリの lang/ が同梱のため。langpack.py の USER_DEV_DIR）
 /lang.local/
+
+# 開発の時のプラグイン・打点の分ける部品の置き場（python serve.py＝リポジトリの直下が DATA_DIR。分ける部品は入れると約 1〜5GB・song_analysis/sep_pack.py）
+/plugins/

@@ -1,6 +1,6 @@
 """個別の音量（2026-12-17・js/audio/volume-panel.js）: 右のフェーダーの上のボタンで開く小さなポップアップ（縦のスライダーが横に並ぶ）。
 右のフェーダー（マスター）・ポップアップ・環境設定の「音量設定」の 3 か所が同じ値（volCfg）を見て、どこで変えても残りがすぐ合う。
-入力は本物のマウス・キー。倍率は _dbgApp.vol()（マスター (m/100)²・曲 musicVolGain・ノーツ音 (n/100)²・メトロノーム (mt/100)²×1.2）。"""
+入力は本物のマウス・キー。倍率は _dbgApp.vol()（マスター (m/100)²・曲 musicVolGain・ノーツ音 (n/100)²・メトロノーム (mt/100)²×1.2・打点の試聴 (on/100)²×0.9）。"""
 import json
 
 from misc_helpers import (center, click_sel, close_prefs, hover_3d, ls_json, mirror_json, open_fixture_ready, open_prefs, prefs_page, prefs_set_number,
@@ -8,7 +8,7 @@ from misc_helpers import (center, click_sel, close_prefs, hover_3d, ls_json, mir
 from e2e_helpers import place_at, state
 
 OPEN = "document.getElementById('volPanel').style.display==='block'"
-KEYS = ("m", "mu", "n", "mt")
+KEYS = ("m", "mu", "n", "mt", "on")   # on＝打点の試聴（打点の作業で足した 5 本目）
 
 
 def _open(ed):
@@ -23,8 +23,8 @@ def _shown(ed):
       return {fader:+document.getElementById('vol').value, panel:rows('#volPanel .vpCol','.vpVal span'), prefs:rows('#volRows .slRow','.t span:last-of-type')}; })()""")
 
 
-def _want(m, mu, n, mt):
-    r = {k: [v, v] for k, v in zip(KEYS, (m, mu, n, mt))}
+def _want(m, mu, n, mt, on):
+    r = {k: [v, v] for k, v in zip(KEYS, (m, mu, n, mt, on))}
     return {"fader": m, "panel": r, "prefs": r}
 
 
@@ -45,8 +45,8 @@ def _gains_ok(t, ed, label):
     v = ed.js("window._dbgApp.vol()")
     c = v["cfg"]
     mu = (c["mu"] / 100) ** 2 * 0.35 if c["mu"] <= 50 else 0.0875 ** ((100 - c["mu"]) / 50)
-    want = [(c["m"] / 100) ** 2, mu, (c["n"] / 100) ** 2, (c["mt"] / 100) ** 2 * 1.2]
-    got = [v["master"], v["music"], v["notes"], v["metro"]]
+    want = [(c["m"] / 100) ** 2, mu, (c["n"] / 100) ** 2, (c["mt"] / 100) ** 2 * 1.2, (c["on"] / 100) ** 2 * 0.9]
+    got = [v["master"], v["music"], v["notes"], v["metro"], v["onset"]]
     t.ok(all(abs(a - b) < 1e-5 for a, b in zip(got, want)), f"{label}: 実際の倍率 {got}（期待 {want}）")
 
 
@@ -55,14 +55,14 @@ def _overlap(a, b):
 
 
 def test_volume_panel_rows_and_sync(t):
-    '''右のフェーダーの上のボタンで個別の音量が開く（マスター・ミュージック・ノーツ音・メトロノームの縦のスライダー 4 本と、書き出す曲の音量は変わらない旨）。つまみを動かすとすぐ実際の音量に効いて保存され、
+    '''右のフェーダーの上のボタンで個別の音量が開く（マスター・ミュージック・ノーツ音・メトロノーム・打点の試聴の縦のスライダー 5 本と、書き出す曲の音量は変わらない旨）。つまみを動かすとすぐ実際の音量に効いて保存され、
     右のフェーダー・環境設定とそろう。フェーダー・環境設定で変えた時も残りがそろう。開き直しても残る'''
     with prefs_page(t) as ed:
         t.eq(ed.js("document.getElementById('volPanelBtn').title"), "音量の調整", "ボタンのツールチップ")
         t.eq(ed.js(OPEN), False, "最初は閉じている")
         _open(ed)
         t.eq(ed.js("[...document.querySelectorAll('#volPanel .vpCol')].map(e=>[e.querySelector('.vpName').textContent,e.title])"),
-             [["マスター", "マスター音量"], ["ミュージック", "ミュージック音量"], ["ノーツ音", "ノーツ音音量"], ["メトロノーム", "メトロノーム音量"]],
+             [["マスター", "マスター音量"], ["ミュージック", "ミュージック音量"], ["ノーツ音", "ノーツ音音量"], ["メトロノーム", "メトロノーム音量"], ["打点", "打点の試聴の音量"]],
              "縦のスライダーの下の短い名前と、ツールチップの名前（環境設定の「音量設定」と同じ名前・並び）")
         cols = ed.js("""[...document.querySelectorAll('#volPanel .vpCol')].map(c=>{ const r=s=>c.querySelector(s).getBoundingClientRect(), v=r('.vpVal'), f=r('input'), n=r('.vpName');
             return {x:f.left, tall:f.height>f.width*4, order:v.bottom<=f.top&&f.bottom<=n.top, top:f.top}; })""")
@@ -71,12 +71,12 @@ def test_volume_panel_rows_and_sync(t):
         t.eq(ed.js("(()=>{ const g=e=>{ const s=getComputedStyle(e); return [s.writingMode,s.direction,s.width,s.accentColor].join(); }; return g(document.querySelector('#volPanel input'))===g(document.getElementById('vol')); })()"),
              True, "右のフェーダーと同じ見た目")
         t.eq(ed.js("[...document.querySelectorAll('#volRows .slRow .t span:first-child')].map(e=>e.textContent)"),
-             ["マスター音量", "ミュージック音量", "ノーツ音音量", "メトロノーム音量"], "環境設定の行も同じ表から")
+             ["マスター音量", "ミュージック音量", "ノーツ音音量", "メトロノーム音量", "打点の試聴の音量"], "環境設定の行も同じ表から")
         t.ok("書き出す曲の音量は変わりません" in ed.js("document.getElementById('volPanel').innerText"), "聞こえ方だけが変わる旨")
-        t.eq(_shown(ed), _want(100, 100, 100, 100), "初めの値")
+        t.eq(_shown(ed), _want(100, 100, 100, 100, 100), "初めの値")
         # ポップアップで変える
         vals = {}
-        for k, pct in (("mu", 80), ("n", 20), ("mt", 70), ("m", 60)):
+        for k, pct in (("mu", 80), ("n", 20), ("mt", 70), ("on", 40), ("m", 60)):
             vals[k] = _drag_to(ed, f"#volPanel input[data-vol={k}]", pct)
             t.ok(abs(vals[k] - pct) <= 3, f"{k} を {pct} の所へ: {vals[k]}")
             _gains_ok(t, ed, f"{k} を動かしてすぐ")
@@ -190,7 +190,7 @@ def test_volume_panel_while_playing(t):
 
 def test_volume_panel_layout(t):
     '''ボタンは右のフェーダーの上にあり、フェーダー・メーター・dB の表示・難易度の上の道具の列（「未保存有り」のランプ・BPM など）と重ならず、ランプは画面の中に見える。開いた枠は画面の中に収まって
-    ボタンを隠さず、名前が切れない（1600×980・1280×720・表示倍率 125%・150% の 1280×720＝1024×576・853×480・UI文字サイズ 150%・英語でも。音量が 5 本になっても）'''
+    ボタンを隠さず、名前が切れない（1600×980・1280×720・表示倍率 125%・150% の 1280×720＝1024×576・853×480・UI文字サイズ 150%・英語でも。音量がもう 1 本増えて 6 本になっても）'''
     ed = open_fixture_ready(t, "basic")
     try:
         for lang, zoom in (("ja", "1"), ("ja", "1.5"), ("en", "1"), ("en", "1.5")):

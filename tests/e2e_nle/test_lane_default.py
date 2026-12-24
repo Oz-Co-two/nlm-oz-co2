@@ -1,8 +1,10 @@
-"""NLEのレーンの既定の数（2026-10-20・利用者の要望「新規作成した時のレーンの数を減らしたい」）。
-仕様: 新規作成・プロジェクト無しで始める時はノーツ1本・ライト3本（ノーツの本数は環境設定「ノーツのレーンの本数」＝bsnm_noteLanes で変えられる）。
+"""NLEのレーンの既定の数（2026-12-21・利用者の決定「解析の塊が最大2行入ってくるのを見越してノーツ2本・ライト1本」。2026-10-20〜は 1:3）。
+仕様: 新規作成・プロジェクト無しで始める時はノーツ2本・ライト1本（ノーツの本数は環境設定「新規作成のノーツのレーンの本数」＝bsnm_noteLanes で変えられる。
+設定の画面からの操作は tests/e2e_misc/test_prefs.py）。
 新規作成は前のプロジェクトのレーンの数・ロック／ソロ／ミュート／単独編集を持ち越さない。保存したプロジェクトは保存した数で開く
 （古い版で作った3本のプロジェクトも3本。レーン数の記録が無いさらに古いファイルは当時の既定 3:3。どちらも使っている段が見えない数にはしない）。
-ノーツが1本でも、3Dで置く・貼り付け・曲データを読み込む・解析からクリップを作る は、空きが無ければ一番上にレーンを足して動く（1回の Undo でレーンも戻る）。
+3Dで置く・貼り付け・曲データを読み込む は、空きが無ければ一番上にレーンを足して動く（1回の Undo でレーンも戻る）。解析からクリップを作る は空いているレーンを
+先に使う＝新規なら「両方」でも2本に収まる（詳しくは test_analysis_clips.py）。レーンの高さは test_lane_height.py。
 素材 rich＝ノーツ3本・ライト3本で保存（Hard と Expert・ノーツのクリップは一番上の Notes 3）"""
 import json
 
@@ -39,20 +41,26 @@ def _all_shown(ed):
     return ok and all(g["vp"]["l"][0] - 1 <= y and y + s["laneHL"] <= g["vp"]["l"][1] + 1 for y in s["lights"])
 
 
+def _one_lane(ed):
+    """ノーツのレーンを1本にする（溝の右クリック。環境設定「新規作成のノーツのレーンの本数」が1の人の新規と同じ並び）"""
+    menu(ed, scr(ed)["left"] + 20, lane_y(ed, "n", 0), "レーンを削除")
+    wait_until(ed, "(g=>g.lanes.n===1&&g.lanes.l===1)(window._dbgApp.nle())", label="準備: ノーツ1本・ライト1本")
+
+
 def _tracks(ed, lk="n"):
     """全難易度のクリップの (難易度, 段, 拍)"""
     return sorted((c["dk"], c["track"], c["beat"]) for c in ed.js("window._dbgApp.links().clips") if c["lk"] == lk)
 
 
 def test_blank_and_new_project_reset_lanes(t):
-    '''起動直後（プロジェクト無し）はノーツ1本・ライト3本で全部見える。レーンを増やし（ノーツ5・ライト4）ロック・ミュート・ソロ・単独編集を付けてから
-    ファイル→新規（未保存の確認で「保存せずに続行」）→ ノーツ1本・ライト3本に戻り、レーンの状態も持ち越さない・未保存でない・履歴も空'''
+    '''起動直後（プロジェクト無し）はノーツ2本・ライト1本で全部見える。レーンを増やし（ノーツ5・ライト4）ロック・ミュート・ソロ・単独編集を付けてから
+    ファイル→新規（未保存の確認で「保存せずに続行」）→ ノーツ2本・ライト1本に戻り、レーンの状態も持ち越さない・未保存でない・履歴も空'''
     ed = open_nle(t)
-    t.eq(nle(ed)["lanes"], {"n": 1, "l": 3}, "起動直後はノーツ1本・ライト3本")
+    t.eq(nle(ed)["lanes"], {"n": 2, "l": 1}, "起動直後はノーツ2本・ライト1本")
     t.ok(_all_shown(ed), "全部のレーンが見えている")
     s, g = ed.js("window._dbgApp.nleScreen(0)"), nle(ed)
-    t.ok(s["laneH"] >= 45 and s["laneHL"] >= 34, f"ノーツのレーンは単独編集の帯が入る 45px 以上・ライトは 34px 以上（{s['laneH']}・{s['laneHL']}）")
-    t.ok(abs(s["lights"][-1] + s["laneHL"] - g["vp"]["l"][1]) < 0.6, f"レーンは表示窓を隙間なく埋める（スクロールは出ない）: {s['lights']} / {g['vp']}")
+    t.eq((s["laneH"], s["laneHL"]), (60, 50), "レーンの高さ（ノーツ 60px・ライト 50px）")
+    t.ok(abs(s["lights"][-1] + s["laneHL"] - g["vp"]["l"][1]) < 0.6, f"表示窓はレーンの終わりまで: {s['lights']} / {g['vp']}")
     t.eq((g["scroll"]["maxN"], g["scroll"]["maxL"]), (0, 0), "スクロールは出ない")
     t.eq(dirty(ed)["lamp"], False, "起動直後は未保存でない")
     ed = open_nle(t, "rich")
@@ -70,7 +78,7 @@ def test_blank_and_new_project_reset_lanes(t):
     wait_until(ed, "(g=>g.lock.length===1&&g.mute.length===1&&g.solo.length===1&&g.editOnly===1)(window._dbgApp.nle())", label="レーンの状態を付ける")
     _file_new(ed)
     g = nle(ed)
-    t.eq(g["lanes"], {"n": 1, "l": 3}, "新規はノーツ1本・ライト3本に戻る（前の数を持ち越さない）")
+    t.eq(g["lanes"], {"n": 2, "l": 1}, "新規はノーツ2本・ライト1本に戻る（前の数を持ち越さない）")
     t.eq((g["lock"], g["mute"], g["solo"], g["editOnly"]), ([], [], [], None), "ロック・ミュート・ソロ・単独編集も持ち越さない")
     t.ok(_all_shown(ed), "スクロールしなくても全部のレーンが見える")
     t.eq(dirty(ed)["lamp"], False, "新規の直後は未保存でない")
@@ -78,13 +86,13 @@ def test_blank_and_new_project_reset_lanes(t):
     nle_mouse(ed)
     undo(ed)
     ed.wait(0.2)
-    t.eq(nle(ed)["lanes"], {"n": 1, "l": 3}, "Ctrl+Z を押しても前のプロジェクトのレーンに戻らない")
+    t.eq(nle(ed)["lanes"], {"n": 2, "l": 1}, "Ctrl+Z を押しても前のプロジェクトのレーンに戻らない")
     t.no_errors()
 
 
 def test_open_uses_saved_lane_counts(t):
     '''保存したプロジェクトは保存したレーンの数で開く（今のレーンの数・既定には関係しない）。レーン数の記録が無い古いファイルは 3:3、
-    記録より下の段にクリップがある（壊れた）ファイルはそのクリップが見える数。プロジェクト無し（applyProject(null)）は既定の 1:3'''
+    記録より下の段にクリップがある（壊れた）ファイルはそのクリップが見える数。プロジェクト無し（applyProject(null)）は既定の 2:1'''
     ed = open_nle(t, "rich")
     rich = ed.js("window._dbg.rt.buildProjectText()")
     gx = scr(ed)["left"] + 20
@@ -115,15 +123,44 @@ def test_open_uses_saved_lane_counts(t):
             s["track"] = 2
     t.eq(opened(json.dumps(bad), "記録より下の段にクリップ"), {"n": 3, "l": 3}, "記録より下の段のクリップも隠さない")
     ed.js("(async()=>{ await window._dbg.rt.applyProject(null); return 1; })()")   # プロジェクト無し
-    wait_until(ed, "window._dbgApp.nle().lanes.n===1", label="プロジェクト無し")
-    t.eq(nle(ed)["lanes"], {"n": 1, "l": 3}, "プロジェクト無しは既定の 1:3")
+    wait_until(ed, "window._dbgApp.nle().lanes.n===2", label="プロジェクト無し")
+    t.eq(nle(ed)["lanes"], {"n": 2, "l": 1}, "プロジェクト無しは既定の 2:1")
+    one = json.loads(rich)
+    one["notesLanes"] = 1                                       # 前の既定（1:3）で作って保存したプロジェクト（クリップはどれも一番上の段）
+    ed.js(f"window._dbg.rt.applyOpenedProject(JSON.parse({json.dumps(json.dumps(one))}),{{name:'t.nlmf'}})")
+    wait_until(ed, "window._dbgApp.nle().lanes.l===3", label="1:3 のプロジェクトを開く")
+    g, s = nle(ed), scr(ed)
+    t.eq((g["lanes"], s["laneH"], s["laneHL"]), ({"n": 1, "l": 3}, 60, 50), "1:3 のまま開く（高さは同じ）")
+    t.ok(g["scroll"]["maxL"] > 0 and g["scroll"]["maxN"] == 0, f"ふつうの欄ではライトがスクロールになる {g['scroll']}")
+    t.no_errors()
+
+
+def test_new_project_place_uses_two_lanes(t):
+    '''新規（ノーツ2本）: 3Dで置くと一番下の Notes 1 にクリップができる。Notes 1 をロックして置くと、空いている Notes 2 へ（レーンは増えない）。
+    両方ロックすると一番上にレーンを足す'''
+    ed = open_nle(t)
+    hover_3d(ed)
+    place_at(ed, 1, 0)
+    t.eq([(c["track"], c["beat"]) for c in clips(ed, "n")], [(1, 0)], "Notes 1 の拍0にクリップができる")
+    hover(ed, 2, "n", 1); ed.key("l")
+    wait_until(ed, "window._dbgApp.nle().lock.includes('n1')", label="Notes 1 をロック")
+    hover_3d(ed)
+    place_at(ed, 2, 0)
+    t.eq((sorted((c["track"], c["beat"]) for c in clips(ed, "n")), nle(ed)["lanes"]["n"]), ([(0, 0), (1, 0)], 2), "空いている Notes 2 へ（レーンは増えない）")
+    hover(ed, 2, "n", 0); ed.key("l")
+    wait_until(ed, "window._dbgApp.nle().lock.length===2", label="Notes 2 もロック")
+    hover_3d(ed)
+    place_at(ed, 3, 0)
+    wait_until(ed, "window._dbgApp.nle().lanes.n===3", label="一番上にレーンを足す")
+    t.eq((sorted(c["track"] for c in clips(ed, "n")), sorted(nle(ed)["lock"])), ([0, 1, 2], ["n1", "n2"]), "足したレーンへ・ロックは元のレーンに付いたまま")
     t.no_errors()
 
 
 def test_one_lane_place_lock_and_paste(t):
-    '''ノーツ1本の新規: 3Dで置くと Notes 1 にクリップができる（レーンは増えない）。Notes 1 をロックして置くと一番上にレーンを足してそこへ置き、
+    '''ノーツ1本: 3Dで置くと Notes 1 にクリップができる（レーンは増えない）。Notes 1 をロックして置くと一番上にレーンを足してそこへ置き、
     1回の Undo でレーンも戻る。NLEでクリップを同じ拍へ貼ると、空きが無いので一番上にレーンを足して貼る'''
     ed = open_nle(t)
+    _one_lane(ed)
     hover_3d(ed)
     place_at(ed, 1, 0)
     t.eq([(c["track"], c["beat"]) for c in clips(ed, "n")], [(0, 0)], "Notes 1 の拍0にクリップができる")
@@ -164,6 +201,7 @@ def test_one_lane_bulk_load_adds_lane(t):
     '''ノーツ1本で Notes 1 の拍0にクリップがある時に「曲データを読み込む」: 重なるので一番上にレーンを足して入れる（以前は10段目まで探し、
     レーンの外＝見えない段へ入ることがあった）。他の難易度（Expert）は今あるレーンの空いている段へ。Undo で全部戻る'''
     ed = open_nle(t)
+    _one_lane(ed)
     hover_3d(ed)
     place_at(ed, 1, 0)
     u0, before = ed.js("window._dbgApp.state().undo"), _tracks(ed)
@@ -183,10 +221,9 @@ def test_one_lane_bulk_load_adds_lane(t):
     t.no_errors()
 
 
-def test_one_lane_analysis_clips_fit(t):
-    '''ノーツ1本の新規に曲を読み込んで解析→「クリップを作る」（両方）: 一番上にノーツのレーンが2本増えて3本（ライト3本と合わせて6本）＝
-    以前の既定（3:3）と同じ本数で、作ったレーンはスクロールしなくても見える（利用者の要望の元: 3本から作ると5本になり初期の高さでは見えなかった。
-    テストの画面 1600×980 では 6本は最低の高さ（ノーツ 45px・ライト 34px）で入りきらず、表示窓は全部の高さに比例＝ノーツは上の2本が見える）。Ctrl+Z 1回で1本に戻る'''
+def test_new_project_analysis_clips_fit(t):
+    '''新規（2:1）に曲を読み込んで解析→「クリップを作る」（両方）: 空いている2本に入り、レーンは増えない（利用者の決定の理由）。全部のレーンがスクロールしなくても見え、
+    高さも変わらない。Ctrl+Z 1回で空に戻る（レーンは2本のまま）'''
     ed = open_nle(t)
     t.ok(load_song_media(ed, "basic.wav"), "曲を読み込む")
     wait_until(ed, "window._dbgApp.nle().music.audio", label="音源")
@@ -196,15 +233,16 @@ def test_one_lane_analysis_clips_fit(t):
     wait_clips_dialog(ed)
     clips_pick(ed, unit="both")
     clips_ok(ed)
-    wait_until(ed, "window._dbgApp.nle().lanes.n===3", label="ノーツのレーンが2本増える")
+    wait_until(ed, "window._dbgApp.nle().editOnly===0", label="作った")
     g = nle(ed)
-    t.eq((g["lanes"], g["editOnly"]), ({"n": 3, "l": 3}, 0), "ノーツ3本・ライト3本・作ったレーン（セクション）を単独編集")
-    t.eq(sorted({c["track"] for c in clips(ed, "n")}), [0, 1], "作ったクリップは上の2本（Notes 1 は空のまま）")
-    s = ed.js("window._dbgApp.nleScreen(0)")
-    t.ok(all(y + s["laneH"] <= g["vp"]["n"][1] + 1 for y in s["notes"][:2]), f"作ったレーン（上の2本）はスクロールしなくても見える {s['notes']} / {g['vp']['n']}")
+    t.eq((g["lanes"], g["editOnly"]), ({"n": 2, "l": 1}, 0), "ノーツ2本・ライト1本のまま・上のレーン（セクション）を単独編集")
+    t.eq([len([c for c in clips(ed, "n") if c["track"] == tr]) for tr in (0, 1)], [4, 8], "Notes 2＝セクション・Notes 1＝細かい区切り")
+    s = scr(ed)
+    t.ok(_all_shown(ed), f"全部のレーンがスクロールしなくても見える {s['notes']} {s['lights']} / {g['vp']}")
+    t.eq((s["laneH"], s["laneHL"]), (60, 50), "高さは変わらない")
     t.eq(ed.js("window._dbgApp.state().undo") - u0, 1, "履歴は1つ")
     nle_mouse(ed)
     undo(ed)
-    wait_until(ed, "window._dbgApp.nle().lanes.n===1", label="Undo で1本に戻る")
-    t.eq(clips(ed, "n"), [], "作ったクリップも消える")
+    wait_until(ed, "window._dbgApp.nle().clips.length===0", label="Undo で作ったクリップが消える")
+    t.eq((nle(ed)["lanes"], nle(ed)["editOnly"]), ({"n": 2, "l": 1}, None), "レーンは2本のまま・単独編集はオフ")
     t.no_errors()

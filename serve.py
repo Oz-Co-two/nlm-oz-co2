@@ -9,6 +9,7 @@ from media_library import MediaLibrary, LibError, RatingCache
 from song_details import SongDetails
 from beatsaver_api import BeatSaverLookup
 from song_analysis.service import AnalysisService, AnalysisError, MAX_UPLOAD as ANALYSIS_MAX_UPLOAD
+from song_analysis import sep_pack
 from replays import ReplayStore, ReplayError, KEEP_MAX as REPLAY_KEEP_MAX, EGG_MAX as REPLAY_EGG_MAX, stop_viewers
 from langpack import LangPacks, LangError, MAX_FILE as LANG_MAX_FILE
 from project_backup import BackupStore, BackupError, MAX_BODY as BACKUP_MAX_BODY
@@ -57,6 +58,14 @@ RATING_CACHE = RatingCache(DATA_DIR)
 # 曲の解析（song_analysis/。2026-10-19）。音源は OS の一時フォルダの下の専用フォルダに置く（exe 隣の config/ ではない）。
 # NLM_ANALYSIS_DIR はその置き場の差し替え（テスト用）
 ANALYSIS = AnalysisService(os.environ.get('NLM_ANALYSIS_DIR') or None)
+# 打点の分ける部品（パック＝PyTorch＋Demucs・利用者が入れる・song_analysis/sep_pack.py・2026-12-13）。置き場は exe の隣の plugins/separator/
+# （自動更新・build_and_deploy.py が上書きしない利用者のデータ。python serve.py ではリポジトリの plugins/＝.gitignore）。NLM_SEPARATOR_DIR で差し替え（テスト用・
+# その時はそこだけを使う）。ANP と共通の部品: 先に ANP が入れていれば、案内ファイル（<LOCALAPPDATA>/StemSeparatorPack/pack.json）か ANP の設定の
+# sep_dir のパックを使う（NLM_SEP_SHARED・NLM_ANP_CONFIG で差し替え＝テストは一時フォルダ＝利用者の本物を読まない・書かない）。
+# JS から受け取るのは種類（auto・cpu・gpu）だけ（取る物・URL は separator/sep_install.py の一覧に固定・場所は受け取らない）
+SEPARATOR = sep_pack.SepPack(os.environ.get('NLM_SEPARATOR_DIR') or os.path.join(DATA_DIR, 'plugins', 'separator'),
+                             fixed=bool(os.environ.get('NLM_SEPARATOR_DIR')))
+sep_pack.use(SEPARATOR)   # 打点の仕事（stems.separator()）がこのパックで分ける
 # REPLAY の窓（BeatLeader のリプレイ・replays.py・2026-11-22）。リプレイのフォルダは exe 版のダイアログ（app.py の Api.replay_pick_folder）で
 # 選んだ物か自動（MEDIA のライブラリに記録したフォルダから推定）。JS から場所を渡す口は無い。
 # NLM_REPLAYS はリプレイのフォルダの差し替え（テスト用。os.pathsep 区切り・あれば自動の検出をしない＝利用者の本物のリプレイを読まない）
@@ -539,6 +548,31 @@ class ProjectFiles:
 PROJECTS = ProjectFiles()
 
 
+def _ogg_cmd(ffmpeg, src, dst, lead_in_ms, segs, vol, fade):
+    """song.egg を作る ffmpeg の命令。segs＝Music の切り貼り表（無ければ None）・vol／fade＝音量補正／曲の終わりのフェードアウトのフィルター（無ければ空）"""
+    cmd = [ffmpeg, '-y', '-i', src, '-vn']
+    if segs:   # 区間ごとに切り出し（atrim）→書き出し先の位置へずらし（adelay）→重ねる（amix・音量はそのまま）
+        parts = ['[0:a]atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,adelay=%d:all=1[p%d]' % (a, b, round(at * 1000), i)
+                 for i, (a, b, at) in enumerate(segs)]
+        if len(segs) == 1:
+            out = '[p0]'
+        else:
+            parts.append(''.join('[p%d]' % i for i in range(len(segs)))
+                         + 'amix=inputs=%d:normalize=0:dropout_transition=0[out]' % len(segs))
+            out = '[out]'
+        for f, name in ((vol, '[vol]'), (fade, '[fade]')):   # 並べ終えた後で音量を変え、最後に曲の終わりを下げる
+            if f:
+                parts.append(out + f + name)
+                out = name
+        cmd += ['-filter_complex', ';'.join(parts), '-map', out]
+    else:
+        # 曲頭に無音を追加(ms)＝実際の音声データを前にずらす（Info.dat側の指定に頼らず確実に効かせる）
+        af = (['adelay=%d:all=true' % lead_in_ms] if lead_in_ms > 0 else []) + [f for f in (vol, fade) if f]
+        if af:
+            cmd += ['-af', ','.join(af)]
+    return cmd + ['-c:a', 'libvorbis', '-q:a', '5', dst]
+
+
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
@@ -735,32 +769,24 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
             except (TypeError, ValueError):
                 return self._reply(200, {'ok': False, 'error': 'bad-gain'})
         vol = 'volume=%.2fdB' % gain_db if abs(gain_db) >= 0.005 else ''
+        # fadeAt・fadeOut: 曲の終わりのフェードアウト（下げ始める秒＝書き出す曲の秒・長さの秒。editor-app.js の songFade・画面の範囲は 5 秒まで）。
+        # 2 つそろっていなければ・数でない・範囲の外なら断る。終わりの位置は画面が決める（こちらで長さを測らない＝mp3 の読み方の違いで終わりがずれない）
+        fade = ''
+        if 'fadeAt' in qs or 'fadeOut' in qs:
+            try:
+                f_at, f_len = float(qs['fadeAt'][0]), float(qs['fadeOut'][0])
+                if not (math.isfinite(f_at) and math.isfinite(f_len) and 0 <= f_at < 86400 and 0 < f_len <= 30):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError):
+                return self._reply(200, {'ok': False, 'error': 'bad-fade'})
+            fade = 'afade=t=out:st=%.3f:d=%.3f:curve=tri' % (f_at, f_len)
         try:
             with tempfile.TemporaryDirectory() as td:
                 src = os.path.join(td, 'in.' + ext)
                 dst = os.path.join(td, 'out.ogg')
                 with open(src, 'wb') as f:
                     f.write(raw)
-                cmd = [ffmpeg, '-y', '-i', src, '-vn']
-                if segs:   # 区間ごとに切り出し（atrim）→書き出し先の位置へずらし（adelay）→重ねる（amix・音量はそのまま）
-                    parts = ['[0:a]atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,adelay=%d:all=1[p%d]' % (a, b, round(at * 1000), i)
-                             for i, (a, b, at) in enumerate(segs)]
-                    if len(segs) == 1:
-                        out = '[p0]'
-                    else:
-                        parts.append(''.join('[p%d]' % i for i in range(len(segs)))
-                                     + 'amix=inputs=%d:normalize=0:dropout_transition=0[out]' % len(segs))
-                        out = '[out]'
-                    if vol:   # 並べ終えた後で音量を変える
-                        parts.append(out + vol + '[vol]')
-                        out = '[vol]'
-                    cmd += ['-filter_complex', ';'.join(parts), '-map', out]
-                else:
-                    # 曲頭に無音を追加(ms)＝実際の音声データを前にずらす（Info.dat側の指定に頼らず確実に効かせる）
-                    af = (['adelay=%d:all=true' % lead_in_ms] if lead_in_ms > 0 else []) + ([vol] if vol else [])
-                    if af:
-                        cmd += ['-af', ','.join(af)]
-                cmd += ['-c:a', 'libvorbis', '-q:a', '5', dst]
+                cmd = _ogg_cmd(ffmpeg, src, dst, lead_in_ms, segs, vol, fade)
                 # creationflags=CREATE_NO_WINDOW: 親(exe)にコンソールが無くてもffmpeg単体がコンソール窓を
                 # 一瞬出してしまう(Windowsの既定動作)のを防ぐ
                 r = subprocess.run(cmd, capture_output=True, timeout=300,
@@ -1006,6 +1032,34 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    _AUDIO_CT = {'flac': 'audio/flac', 'wav': 'audio/wav'}
+
+    def _reply_file(self, path):
+        """ファイルの中身をそのまま返す（大きい＝1 パートで数十MB をメモリに読まずに少しずつ送る・打点モードのパートの音）。
+        先に開く（開けなければ no-stems の JSON）。本体（JSON）は _body で読み済み＝応答の前に _drain（_drain の説明）"""
+        self._drain()
+        try:
+            f = open(path, 'rb')
+        except OSError:
+            return self._reply(200, {'ok': False, 'error': 'no-stems'})
+        with f:
+            size = os.fstat(f.fileno()).st_size
+            self.send_response(200)
+            self.send_header('Content-Type', self._AUDIO_CT.get(path.rsplit('.', 1)[-1].lower(), 'application/octet-stream'))
+            self.send_header('X-NLM-File', '1')   # ファイルの中身（失敗の {ok:false} と見分ける）
+            self.send_header('Content-Length', str(size))
+            self.end_headers()
+            left = size
+            try:
+                while left > 0:
+                    d = f.read(min(left, 1 << 20))
+                    if not d:
+                        break
+                    self.wfile.write(d)
+                    left -= len(d)
+            except OSError:   # 画面が読むのをやめた（別の曲へ移った等）
+                pass
+
     @staticmethod
     def _lib_net(m, use_dump):
         """1曲の「ネットの情報」（取り決めの Extra の net）。版が一致する（ハッシュで当たった）物を優先し、全曲データ＞BeatSaver の記録の順。
@@ -1157,7 +1211,8 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
             pass
 
     def _analysis(self):
-        # 曲の解析（song_analysis/service.py）。JS から受け取るのは音源のバイト列と拡張子・音源の id・目盛り・仕事の id だけ。
+        # 曲の解析（song_analysis/service.py）。JS から受け取るのは音源のバイト列と拡張子・音源の id・目盛り・仕事の id・打点の形（.nlmf の物）・
+        # パートの名前（決まった 4 つ）だけ。
         # 音源は中身のハッシュの名前で一時フォルダに置く（パスは受け取らない・返さない）。エラーは種類で返す（JS が訳す）
         act = self.path.split('?', 1)[0][len('/__analysis/'):]
         n = self._content_length()
@@ -1182,11 +1237,50 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
                 return self._reply(200, {'ok': True, 'job': ANALYSIS.start_tempo(b.get('audioId'))})
             if act == 'structure':
                 return self._reply(200, {'ok': True, 'job': ANALYSIS.start_structure(b.get('audioId'), b.get('grid'))})
+            if act == 'onsets':   # 打点（分ける→拾う→目盛りへ寄せる）。分ける部品が無ければ no-separator。docs/開発メモ/打点.md
+                return self._reply(200, {'ok': True, 'job': ANALYSIS.start_onsets(b.get('audioId'), b.get('grid'))})
+            if act == 'onsetSnap':   # 打点の形（.nlmf の物）を目盛りへ寄せ直す（すぐ答える・分けた音は要らない）
+                return self._reply(200, {'ok': True, 'snap': ANALYSIS.snap_onsets(b.get('onsets'), b.get('grid'))})
+            # パートの音を聞く（打点モードの溝の 🎧・js/onsets/stem-play.js）。受け取るのは音源の id とパートの名前（vocals・drums・bass・other）だけ＝場所は控えから決める
+            if act == 'stems':   # 分けた音のあるなしと大きさ {parts: {名前: バイト}}（無ければ {}）
+                return self._reply(200, {'ok': True, 'parts': ANALYSIS.stem_parts(b.get('audioId'))})
+            if act == 'stem':    # 1 パートの分けた音のバイト（FLAC か WAV のまま・画面の decodeAudioData で読む）
+                return self._reply_file(ANALYSIS.stem_file(b.get('audioId'), b.get('part')))
+            if act == 'stemWave':   # 分けた音の波形の材料（打点モードのラインの後ろ・js/onsets/stem-wave.js）{ver, hop, n, parts: {名前: base64}}（無ければ parts が {}）
+                return self._reply(200, {'ok': True, **ANALYSIS.stem_wave(b.get('audioId'))})
+            if act == 'separate':   # 曲をパートに分けるだけの仕事（分けた音の控えが消えていた時。打点は拾い直さない・音源は先に upload）
+                return self._reply(200, {'ok': True, 'job': ANALYSIS.start_separate(b.get('audioId'))})
             if act == 'status':
                 return self._reply(200, ANALYSIS.status(b.get('job')))
             if act == 'cancel':
                 return self._reply(200, ANALYSIS.cancel(b.get('job')))
         except AnalysisError as e:
+            return self._reply(200, {'ok': False, 'error': e.code})
+        return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
+
+    def _separator(self):
+        # 打点の分ける部品の入れ口（song_analysis/sep_pack.py）。JS から受け取るのは種類（variant＝auto・cpu・gpu）だけ。エラーは種類で返す（JS が訳す）
+        act = self.path.split('?', 1)[0][len('/__separator/'):]
+        n = self._content_length()
+        try:
+            if n > self._JSON_MAX:
+                self._discard(n)
+                raise sep_pack.SepError('bad-request')
+            try:
+                b = self._body()
+            except ValueError:
+                raise sep_pack.SepError('bad-request')
+            if not isinstance(b, dict):
+                raise sep_pack.SepError('bad-request')
+            if act == 'status':   # 入っているか・版・種類・大きさ・GPU の見分け・入れている途中の進み具合
+                return self._reply(200, SEPARATOR.status())
+            if act == 'install':   # {variant} → 入れる仕事を始める（すぐ返る・進み具合は status の job）
+                return self._reply(200, SEPARATOR.install(b.get('variant', 'auto')))
+            if act == 'cancel':   # 入れている途中なら止める（次は続きから）
+                return self._reply(200, SEPARATOR.cancel())
+            if act == 'remove':   # パックを消す
+                return self._reply(200, SEPARATOR.remove())
+        except sep_pack.SepError as e:
             return self._reply(200, {'ok': False, 'error': e.code})
         return self._reply(404, {'ok': False, 'error': 'unknown endpoint'})
 
@@ -1197,6 +1291,8 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         try:
             if self.path.split('?', 1)[0].startswith('/__analysis/'):   # 曲の解析（テンポ・構成）。詳細は _analysis
                 return self._analysis()
+            if self.path.split('?', 1)[0].startswith('/__separator/'):   # 打点の分ける部品の入れ口。詳細は _separator
+                return self._separator()
             if self.path == '/__settings/save':   # 環境設定(bsnm_*)を config/settings.json へ保存
                 b = self._body()
                 os.makedirs(CONFIG_DIR, exist_ok=True)

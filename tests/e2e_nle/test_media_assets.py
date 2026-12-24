@@ -282,7 +282,7 @@ def test_asset_drop_on_info(t):
     _write(ed, "型.nlmclip", _clip_file("型"))
     ed = open_nle(t, "rich")
     s = scr(ed)
-    for _ in range(5):   # NLE の上で Tab ＝ INFO へ（読み込みの直後は効かないことがある）
+    for _ in range(5):   # NLE の上の Tab を INFO になるまで（NLE → 打点 → INFO と回る・読み込みの直後は効かないことがある）
         ed.move(s["left"] + s["gut"] + 4, s["marker"] - 4)
         ed.key("Tab")
         ed.wait(0.3)
@@ -574,7 +574,9 @@ def test_asset_lane_rule(t):
     undo(ed)
     wait_until(ed, "window._dbgApp.nle().lanes.n===3", label="1回の Undo でレーンも戻る")
     t.eq(ed.js("window._dbgApp.state().undo"), undo0, "履歴は1つ")
-    t.ok(not _half_seen(ed, "n", 2), "前提: 一番下のレーンは上の端だけが見えている")
+    s, (v0, v1) = scr(ed), nle(ed)["vp"]["n"]
+    ed.drag(scr(ed, 30)["x"], v0 + 20, scr(ed, 30)["x"], v0 + 20 - (s["notes"][2] + 15 - v1), steps=4, button="middle"); ed.wait(0.15)   # 一番下のレーンの上の 15px だけを見せる
+    t.ok(scr(ed)["notes"][2] < v1 - 8 and not _half_seen(ed, "n", 2), "前提: 一番下のレーンは上の端だけが見えている")
     t.eq(drop("型", 21, "n", 2), (2, 0), "一番下のレーンも、落とせばそこへ")
     show_lane(ed, "n", 2)
     edge = []

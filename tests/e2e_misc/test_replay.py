@@ -277,7 +277,7 @@ def test_replay_sync_nlm_to_replay(t):
     rp_clear_log(ed)
     g = ed.js("window._dbgApp.nleScreen(10)")
     for _ in range(6):
-        ed.wheel(g["x"], g["lanes"] + 30, -100)   # NLE の上のホイール＝再生位置をスナップ幅ずつ（1 コマに1回）
+        ed.wheel(g["x"], g["lanes"] + 30, -100)   # NLE の上のホイール＝再生位置を 2 拍ずつ（32 拍の窓・1 コマに1回）
     # 最後のホイールが NLM に届く前（次のコマの前）に「送り終わった」と見えることがあるので、最後に送った位置が今の位置に
     # なるまで待つ（送らなければ時間切れ＝「最後の位置は必ず送る」が守られていない）
     wait_until(ed, "(()=>{const r=window._dbgApp.replay(), s=window.__rpf.log.filter(x=>x.cmd==='seek');"

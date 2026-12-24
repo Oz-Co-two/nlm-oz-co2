@@ -1,0 +1,20 @@
+/* Non-Linear Mapper — stems.css
+   パートの音を聞く（打点モードの溝の 🎧＝ソロ・2026-12-13・js/onsets/stem-play.js）。溝のボタン自体は打点モードのキャンバスに描く（onset-pane.js の drawSolo）。
+   ここは、ソロの間・曲をパートに分けている間だけ出す札（Music の行の溝のすぐ右 #stemChipM・再生のツールバー #stemChipT）と、
+   分けた音が無い時の「もう一度分ける」の画面（#dirtyDlg[data-dlg=stemSplit]）。札は Music と同じ青緑（パートの色と混ざらない）・押すと全部の音に戻す */
+.stemChip{display:inline-flex;align-items:center;gap:7px;height:20px;padding:0 7px 0 9px;box-sizing:border-box;border-radius:10px;
+  background:#10343a;border:1px solid #3fc6d8;color:#c8f6ff;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;}
+.stemChip:hover{background:#174a52;color:#fff;}
+.stemChip .scX{font-size:10px;opacity:.75;}
+.stemChip.split{background:#2a2044;border-color:var(--accent);color:#e6dcff;}
+/* Music の行: 溝（128px＝曲の音量補正 #musicGain）のすぐ右・クリップの見出し（13px）の下。窓をずらしても動かない */
+#stemChipM{position:absolute;left:134px;top:20px;z-index:3;}
+/* 再生のツールバー（#transportBar の時間の右） */
+#tbgStem{padding:3px 6px;}
+
+#dirtyDlg[data-dlg=stemSplit]{max-width:500px;}
+#dirtyDlg[data-dlg=stemSplit] .ddMsg{font-weight:700;margin-bottom:10px;}
+#dirtyDlg[data-dlg=stemSplit] .ssP{margin:0 0 8px;line-height:1.55;color:#d6d6de;font-size:12.5px;}
+#dirtyDlg[data-dlg=stemSplit] .ssTime{color:#bfe3ff;}
+#dirtyDlg[data-dlg=stemSplit] .ssWarn{color:#f0d79a;}
+#dirtyDlg[data-dlg=stemSplit] .ddBtns{margin-top:14px;}

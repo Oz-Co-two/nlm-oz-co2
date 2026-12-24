@@ -1,7 +1,7 @@
 """NLEのクリップの分割（C・分割モードR・マーカーでカット）と結合（Ctrl+G）。
 分けてもつなげても中身（ノーツ・ライトの数と絶対拍）と書き出しが変わらないこと、Undo/Redoで戻ることを確かめる"""
 from e2e_helpers import wait_until
-from nle_helpers import (open_nle, clips, total, select, hover, menu, clip_xy, export_dat, nle, nle_mouse, scr,
+from nle_helpers import (fit_lanes, open_nle, clips, total, select, hover, menu, clip_xy, export_dat, nle, nle_mouse, scr,
                          undo, redo)
 
 
@@ -129,6 +129,7 @@ def test_merge_ctrl_g(t):
 def test_merge_across_lanes_and_gap(t):
     '''別レーンで時間が重なるクリップ・間が空いたクリップもCtrl+Gで1つになり、ノーツの絶対拍（書き出し）は変わらない'''
     ed = open_nle(t, "rich")
+    fit_lanes(ed)
     c0 = _note_clip(ed)
     select(ed, c0)
     ed.key("c", ctrl=True)
@@ -158,6 +159,7 @@ def test_merge_across_lanes_and_gap(t):
 def test_cut_by_markers(t):
     '''Ctrl+Eで拍4と拍12にマーカー→クリップの右クリック「マーカーでカット」で3つに分かれる（中身・書き出しは同じ）→Undo1回で元に戻る'''
     ed = open_nle(t, "rich")
+    fit_lanes(ed)
     before = export_dat(ed)
     c0 = _note_clip(ed)
     for b in (4, 12):

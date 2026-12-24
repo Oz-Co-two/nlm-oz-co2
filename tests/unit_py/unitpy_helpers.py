@@ -44,6 +44,12 @@ def server():
     os.environ["NLM_NO_OPEN"] = "1"   # ヘルプ・リリースのページ等をブラウザで開かない（開く物は応答の opened で返る）
     os.environ["NLM_ANALYSIS_DIR"] = os.path.join(s.data_dir, "analysis")   # 曲の解析の音源の置き場（OS の一時フォルダの専用フォルダを使わない）
     os.environ["NLM_REPLAYS"] = os.path.join(s.data_dir, "bl-replays")   # REPLAY の窓のリプレイのフォルダ（利用者の本物のリプレイを読まない）
+    # 打点の分ける部品の ANP と共通の案内ファイル・ANP の設定（利用者の本物の <LOCALAPPDATA> を読まない・書かない）
+    os.environ["NLM_SEP_SHARED"] = os.path.join(s.data_dir, "sep-shared")
+    os.environ["NLM_ANP_CONFIG"] = os.path.join(s.data_dir, "anp", "config.json")
+    os.environ.pop("NLM_SEPARATOR_DIR", None)
+    for k in ("NLM_DEV_STEMS", "NLM_DEV_SEPARATOR", "NLM_DEV_SEPARATOR_SCRIPT"):   # 打点の開発用の道（手元の分けた音・分ける部品）を使わない
+        os.environ.pop(k, None)
     os.environ.pop("NLM_OPEN_FILE", None)
     os.environ["NLM_OS_LANG"] = "ja"   # 画面の言語の「自動」は日本語（Windows の表示言語で答えが変わらない・langpack.py の os_lang）
     os.environ.pop("NLM_LANG", None)    # 確かめ用の言語の決め打ちは外す

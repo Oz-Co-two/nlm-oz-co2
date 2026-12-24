@@ -316,8 +316,12 @@ class Editor:
     # bsnm_anaGuide='0': 解析が終わった時の「次にやること」の案内を出さない（多くのテスト・撮影が解析を走らせるため）。確かめる時は同じくキーを消す
     # bsnm_autoFlip='0': 「置いたら向きを反転」をオフ（2026-12-13 から既定はオン＝ノーツを置いて向きを確かめるテスト・撮影が前の動きのまま）。
     # 既定（キーが無い＝オン）を確かめるテストは tests/e2e_edit/test_auto_flip.py
+    # bsnm_onsetAna='0': 「打点も解析する」をオフに決めておく（キーが無い＝曲をパートに分ける部品が使えればオン＝部品の状態を偽物にするテストで、
+    # 曲の解析の続きに打点の仕事が混ざらないように）。既定（キーが無い）を確かめるテストはキーを消す（tests/e2e_nle/test_onset_flow.py）
     # bsnm_opMode='nlm': 起動の時の「どちらで操作しますか」を出さない（操作は NLM オリジナルモード）。確かめるのは tests/e2e_misc/test_op_mode.py
-    TEST_SETTINGS = {"bsnm_anaAsk": "0", "bsnm_anaGuide": "0", "bsnm_autoFlip": "0", "bsnm_opMode": "nlm"}
+    # bsnm_slide='0': 「スクロールを滑らかに動かす」をオフ（2026-12-21 から既定はオン＝ホイール・←→ の後の 0.13 秒は 3D の絵が動いている途中。直後の 3D の位置を測る
+    # テスト・撮影が多いため）。確かめるのは tests/e2e_edit/test_view_slide.py（e2e_helpers の slide_on・stop_clock で入れる）
+    TEST_SETTINGS = {"bsnm_anaAsk": "0", "bsnm_anaGuide": "0", "bsnm_autoFlip": "0", "bsnm_onsetAna": "0", "bsnm_opMode": "nlm", "bsnm_slide": "0"}
 
     def __init__(self, width=1600, height=980, wait=6.0, fixture=None, keep_data=False, ready=False, auto_dialog=True, max_fps=None):
         """ready=True: 固定のwait秒ではなく起動完了を検知して進む（テスト用）。auto_dialog: ページのダイアログを自動で承諾。
@@ -351,6 +355,9 @@ class Editor:
         self.replays_dir = os.path.join(self.data_dir, "bl-replays")
         os.makedirs(self.replays_dir, exist_ok=True)
         os.environ["NLM_REPLAYS"] = self.replays_dir
+        # 打点の分ける部品の ANP と共通の案内ファイル・ANP の設定も一時フォルダへ（利用者の本物の <LOCALAPPDATA> の物を読まない・書かない）
+        os.environ["NLM_SEP_SHARED"] = os.path.join(self.data_dir, "sep-shared")
+        os.environ["NLM_ANP_CONFIG"] = os.path.join(self.data_dir, "anp", "config.json")
         # ネットへ出ない（記録したライブラリを読むと画面が全曲データの取得を頼む＝毎回 jsDelivr から約10MB を取りに行かないように）。
         # 実際に取得して確かめる時だけ、先に NLM_NO_NET=0 を設定しておく
         os.environ.setdefault("NLM_NO_NET", "1")

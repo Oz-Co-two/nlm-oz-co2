@@ -4,7 +4,7 @@
 import json
 import time
 
-from e2e_helpers import counts, dirty, hover_3d, open_fixture, place_at, project, project_text, wait_until
+from e2e_helpers import counts, dirty, hover_3d, node_col_to, open_fixture, place_at, project, project_text, wait_until
 from project_helpers import (_click_el, backup_items, backups, backups_clear, clock_forward, dialog_buttons, dialog_click, fake, file_menu, forget_errors, install_fake_fs,
                              queue_open, strip_saved_at, toast, wait_dialog, wait_for)
 
@@ -288,12 +288,9 @@ def test_backup_auto_not_while_holding_playhead(t):
 
 
 def _info_and_back(ed):
-    """NLE の上の Tab で INFO を開いて戻る"""
-    g = ed.js("window._dbgApp.nleScreen(8)")
-    ed.move(g["x"], g["lanes"] + 30)
+    """下の列の見出しで INFO を開いて戻る（Tab は NLE → 打点 → INFO と回る＝見出しの名前を押す）"""
     for v in ("info", "nle"):
-        ed.key("Tab")
-        wait_until(ed, f"window._dbgApp.view()==='{v}'", label=v)
+        node_col_to(ed, v)
         ed.wait(0.3)
 
 

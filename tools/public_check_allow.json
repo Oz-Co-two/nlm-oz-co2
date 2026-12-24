@@ -11,6 +11,7 @@
     {"path": "serve.py", "kind": "ip", "text": "192.168.0.10", "why": "NLM_ALLOWED_HOSTS の書き方の例を書いた注釈（README.md と同じ）"},
     {"path": "tests/unit_py/test_serve_access.py", "kind": "ip", "text": "10.0.0.5", "why": "Host がローカル名でない要求を断るかを確かめるテストの値（実在の機械ではない）"},
     {"path": "tests/unit_py/test_native_access.py", "kind": "unc", "text": "nas", "why": "パスの種類の見分け（_path_kind）を確かめるテストの偽のサーバー名 nas（実在の機械ではない）"},
+    {"path": "tests/unit_py/test_sep_pack.py", "kind": "unc", "text": "nlm-test-host", "why": "打点の分ける部品の案内ファイル・ANP の設定にある UNC の置き場を字面で断るかを確かめるテストの偽のサーバー名 nlm-test-host（実在の機械ではない）"},
     {"path": "THIRD_PARTY_NOTICES.txt", "kind": "email", "why": "同梱の部品のライセンス文・著作権の表示にある作者のアドレス（元の文のまま載せる物）"},
     {"path": "**", "kind": "drive", "text": "C:\\Program", "why": "Windows の標準のフォルダ（C:\\Program Files）"},
     {"path": "**", "kind": "drive", "text": "C:\\Users\\YourName", "why": "利用者の名前の所を YourName にした場所の例"},

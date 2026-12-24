@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from cdp import CdpError
-from misc_helpers import (center, click_in_view, click_sel, close_prefs, hover_3d, ls, ls_json, mirror_json, open_prefs, prefs_page,
+from misc_helpers import (center, click_in_view, click_sel, close_prefs, file_menu, hover_3d, ls, ls_json, mirror_json, open_prefs, prefs_page,
                           prefs_set_number, prefs_tab, prefs_toggle, reload_keep, to_info, wait_mirrored, wait_until)
 from e2e_helpers import canvas_center
 
@@ -56,36 +56,36 @@ def _mu_gain(mu):
 
 def _gains(ed):
     v = ed.js("window._dbgApp.vol()")
-    return [v[k] for k in ("master", "music", "notes", "metro")]
+    return [v[k] for k in ("master", "music", "notes", "metro", "onset")]
 
 
 def test_prefs_volume(t):
-    '''音量: 4つのスライダーを手入力で変えると bsnm_vol に保存され config/settings.json にもミラーされ、
-    動かしたらすぐ実際の音量に効く（2026-12-13 利用者の決定。前は再起動後）。開き直すと設定画面・右のフェーダー・実際の音量に出る。
+    '''音量: 5つのスライダー（2026-12-13 に打点の試聴の音量を足した）を手入力で変えると bsnm_vol に保存され config/settings.json にもミラーされ、
+    動かしたらすぐ実際の音量に効く（2026-12-13 利用者の決定。前はマスターと打点の試聴以外は再起動後）。開き直すと設定画面・右のフェーダー・実際の音量に出る。
     右のマスターフェーダーも即座に効き、設定画面のマスター音量と同じ値になる'''
     with prefs_page(t) as ed:
-        t.eq(ls_json(ed, "bsnm_vol"), {"m": 100, "mu": 100, "n": 100, "mt": 100}, "初期値は全部 100")
+        t.eq(ls_json(ed, "bsnm_vol"), {"m": 100, "mu": 100, "n": 100, "mt": 100, "on": 100}, "初期値は全部 100（打点の試聴も）")
         t.ok(_near(ed.js("window._dbg.rt.masterGain.gain.value"), 1.0), "初期のマスター音量 (100%)^2")
         t.ok(_near(ed.js("window._dbgApp.vol().music"), 1.0, 1e-6), "初期のミュージック音量（100＝曲の元の大きさ）")
         open_prefs(ed)
         prefs_tab(ed, "vol")
         t.eq(ed.js("document.querySelector('[data-i18n=\"set.applyOnRestart\"]').textContent"),
              "※ 文字サイズとカメラ速度のスライダーは、再起動（リロード）後に反映されます", "注記は音量に触れない")
-        want = {"volM": 0.09, "volMu": _mu_gain(70), "volN": 0.04, "volMt": 0.8 ** 2 * 1.2}
-        for i, (rid, n) in enumerate((("volM", 30), ("volMu", 70), ("volN", 20), ("volMt", 80))):
+        want = {"volM": 0.09, "volMu": _mu_gain(70), "volN": 0.04, "volMt": 0.8 ** 2 * 1.2, "volOn": 0.6 ** 2 * 0.9}
+        for i, (rid, n) in enumerate((("volM", 30), ("volMu", 70), ("volN", 20), ("volMt", 80), ("volOn", 60))):
             prefs_set_number(ed, rid, n)
             t.ok(_near(_gains(ed)[i], want[rid], 1e-6), f"{rid} を {n} にするとすぐ効く: {_gains(ed)[i]}")
-        t.eq(ls_json(ed, "bsnm_vol"), {"m": 30, "mu": 70, "n": 20, "mt": 80}, "保存された値")
-        t.eq([ed.js(f"document.getElementById('{i}').textContent") for i in ("volMVal", "volMuVal", "volNVal", "volMtVal")],
-             ["30", "70", "20", "80"], "スライダー横の数値表示")
+        t.eq(ls_json(ed, "bsnm_vol"), {"m": 30, "mu": 70, "n": 20, "mt": 80, "on": 60}, "保存された値（on＝打点の試聴）")
+        t.eq([ed.js(f"document.getElementById('{i}').textContent") for i in ("volMVal", "volMuVal", "volNVal", "volMtVal", "volOnVal")],
+             ["30", "70", "20", "80", "60"], "スライダー横の数値表示")
         t.eq(int(_val(ed, "vol")), 30, "設定画面のマスター音量で右のフェーダーも動く")
         wait_mirrored(ed, "bsnm_vol")
-        t.eq(json.loads(mirror_json(ed)["bsnm_vol"]), {"m": 30, "mu": 70, "n": 20, "mt": 80}, "config/settings.json にミラーされた")
+        t.eq(json.loads(mirror_json(ed)["bsnm_vol"]), {"m": 30, "mu": 70, "n": 20, "mt": 80, "on": 60}, "config/settings.json にミラーされた")
         reload_keep(ed)
-        t.eq(ls_json(ed, "bsnm_vol"), {"m": 30, "mu": 70, "n": 20, "mt": 80}, "開き直しても保存されている")
+        t.eq(ls_json(ed, "bsnm_vol"), {"m": 30, "mu": 70, "n": 20, "mt": 80, "on": 60}, "開き直しても保存されている")
         open_prefs(ed)
         prefs_tab(ed, "vol")
-        t.eq([int(_val(ed, i)) for i in ("volM", "volMu", "volN", "volMt")], [30, 70, 20, 80], "設定画面のスライダー")
+        t.eq([int(_val(ed, i)) for i in ("volM", "volMu", "volN", "volMt", "volOn")], [30, 70, 20, 80, 60], "設定画面のスライダー")
         t.eq(int(_val(ed, "vol")), 30, "右のフェーダー（マスター）")
         t.ok(all(_near(a, b, 1e-6) for a, b in zip(_gains(ed), want.values())), f"開き直した後の実際の音量: {_gains(ed)}")
         # 右のマスターフェーダーをキーで動かすと、すぐ実際の音量に効き、設定画面のマスター音量・保存値も同じ値になる
@@ -135,17 +135,18 @@ def _reopen_with_vol(ed, vol):
 
 def test_prefs_volume_first_values(t):
     '''音量の初めの値（2026-12-18 利用者の決定）: 保存が無ければ全部 100（settings.json が無い時は settings.default.json・キーが無い時はアプリの値＝どちらも同じ）。
-    保存があればその値のまま（前の初めの値 50 の人は 50 のまま）。保存のキーが欠けている古い形は、前の初めの値 50 で補う＝前からの人の音が急に大きくならない'''
-    first = {"m": 100, "mu": 100, "n": 100, "mt": 100}
+    保存があればその値のまま（前の初めの値 50 の人は 50 のまま）。保存のキーが欠けている古い形は、前の初めの値 50 で補う＝前からの人の音が急に大きくならない。
+    打点の試聴（on・master の打点の作業で足した）も同じ決まり（保存の無い人は 100・前からの保存に無い時は 50）'''
+    first = {"m": 100, "mu": 100, "n": 100, "mt": 100, "on": 100}
     t.eq(json.loads(DEFAULTS["bsnm_vol"]), first, "settings.default.json の初めの値")
     with prefs_page(t) as ed:
         for vol, want, label in (
                 ("nofile", first, "settings.json が無い（初めて使う人）"),
                 (None, first, "bsnm_vol のキーが無い"),
-                ('{"m":50,"mu":50,"n":50,"mt":50}', {"m": 50, "mu": 50, "n": 50, "mt": 50}, "前の初めの値が保存されている人"),
-                ('{"m":80,"mu":40,"n":30,"mt":20}', {"m": 80, "mu": 40, "n": 30, "mt": 20}, "自分で変えた人"),
-                ('{"mu":60,"n":40}', {"m": 50, "mu": 60, "n": 40, "mt": 50}, "キーが欠けている古い形（m・mt 無し）"),
-                ('{"m":70,"mu":60,"n":40}', {"m": 70, "mu": 60, "n": 40, "mt": 50}, "キーが欠けている古い形（mt 無し）")):
+                ('{"m":50,"mu":50,"n":50,"mt":50}', {"m": 50, "mu": 50, "n": 50, "mt": 50, "on": 50}, "前の初めの値が保存されている人"),
+                ('{"m":80,"mu":40,"n":30,"mt":20,"on":70}', {"m": 80, "mu": 40, "n": 30, "mt": 20, "on": 70}, "自分で変えた人"),
+                ('{"mu":60,"n":40}', {"m": 50, "mu": 60, "n": 40, "mt": 50, "on": 50}, "キーが欠けている古い形（m・mt・on 無し）"),
+                ('{"m":70,"mu":60,"n":40}', {"m": 70, "mu": 60, "n": 40, "mt": 50, "on": 50}, "キーが欠けている古い形（mt・on 無し）")):
             _reopen_with_vol(ed, vol)
             v = ed.js("window._dbgApp.vol()")
             t.eq(v["cfg"], want, f"{label}: 値")
@@ -245,12 +246,12 @@ def test_prefs_invert_scroll(t):
         wait_until(ed, f"window._dbgApp.state().cur==={snap}", label="反転後は3Dで下へ回すと進む")
         _wheel_3d(ed, -100)
         wait_until(ed, "window._dbgApp.state().cur===0", label="反転後は3Dで上へ回すと戻る")
-        # 2D（NLE）は別項目: まだ反転していない
+        # 2D（NLE）は別項目: まだ反転していない。1 回の量は見えている広さに合わせる（32 拍の窓＝2 拍）
         s = ed.js("window._dbgApp.nleScreen(0)")
         x, y = s["left"] + s["w"] * 0.5, s["lanes"] + 40
         ed.move(x, y)
         ed.wheel(x, y, -100)
-        wait_until(ed, f"window._dbgApp.state().cur==={snap}", label="NLEは反転していない＝上へ回すと進む")
+        wait_until(ed, "window._dbgApp.state().cur===2", label="NLEは反転していない＝上へ回すと進む")
         ed.wheel(x, y, 100)
         wait_until(ed, "window._dbgApp.state().cur===0", label="NLEで下へ回すと戻る")
         open_prefs(ed)
@@ -260,7 +261,21 @@ def test_prefs_invert_scroll(t):
         close_prefs(ed)
         ed.move(x, y)
         ed.wheel(x, y, 100)
-        wait_until(ed, f"window._dbgApp.state().cur==={snap}", label="反転後はNLEで下へ回すと進む")
+        wait_until(ed, "window._dbgApp.state().cur===2", label="反転後はNLEで下へ回すと進む")
+        ed.wheel(x, y, 100, shift=True)
+        wait_until(ed, f"window._dbgApp.state().cur==={2 + snap}", label="Shift+ホイール（1 つずつ）も反転する")
+        ed.wheel(x, y, -100)
+        wait_until(ed, "window._dbgApp.state().cur===2", label="反転後はNLEで上へ回すと戻る（2.5 拍から 2 拍へ）")
+        ed.wheel(x, y, -100)
+        wait_until(ed, "window._dbgApp.state().cur===0", label="先頭へ")
+        # 「NLE のホイールの量」を分割どおりにしても、向きの反転はそのまま効く
+        open_prefs(ed)
+        prefs_tab(ed, "cam")
+        ed.js("(e=>{ e.value='snap'; e.dispatchEvent(new Event('change',{bubbles:true})); return 1; })(document.getElementById('wheel2dSel'))")
+        close_prefs(ed)
+        ed.move(x, y)
+        ed.wheel(x, y, 100)
+        wait_until(ed, f"window._dbgApp.state().cur==={snap}", label="分割どおり＋反転: 下へ回すと 1 つ進む")
         wait_mirrored(ed, "bsnm_invert3dscroll", "bsnm_invert2dscroll")
         reload_keep(ed)
         open_prefs(ed)
@@ -330,27 +345,98 @@ def test_prefs_app_checkboxes(t):
         t.no_errors()
 
 def test_prefs_app_sliders(t):
-    '''アプリケーション設定のスライダー: 文字サイズ110%は bsnm_uiscale に1.1で保存され反映は再起動後（開き直すとメニューバー等のズームが1.1）。ノーツのレーンの本数を5にすると今のプロジェクトにすぐ反映され（ライトは変わらない）、bsnm_noteLanes に保存されて次の新規プロジェクトの初期値にもなる'''
+    '''アプリケーション設定のスライダー: 文字サイズ110%は bsnm_uiscale に1.1で保存され反映は再起動後（開き直すとメニューバー等のズームが1.1）。
+    「新規作成のノーツのレーンの本数」を5にすると bsnm_noteLanes に保存されるだけで今のプロジェクトのレーンは変わらず、開き直した（プロジェクト無しの）初めの本数になる'''
     with prefs_page(t) as ed:
         t.eq(ed.js("document.getElementById('menubar').style.zoom"), "1", "初期は等倍")
-        t.eq(ed.js("window._dbgApp.nle().lanes"), {"n": 1, "l": 3}, "レーンの初期はノーツ1・ライト3")
-        t.eq(ed.js("document.getElementById('laneRatioVal').textContent"), "1", "設定画面の初期の表示")
+        t.eq(ed.js("window._dbgApp.nle().lanes"), {"n": 2, "l": 1}, "レーンの初期はノーツ2・ライト1")
+        t.eq(ed.js("document.getElementById('laneRatioVal').textContent"), "2", "設定画面の初期の表示")
         open_prefs(ed)
         prefs_set_number(ed, "uiSpd", 110)
         t.eq(ls(ed, "bsnm_uiscale"), "1.1", "文字サイズの保存")
         t.eq(ed.js("document.getElementById('menubar').style.zoom"), "1", "文字サイズの変更は再起動後に反映（ドラッグ中に実サイズを変えない）")
         prefs_set_number(ed, "laneRatio", 5)
-        wait_until(ed, "window._dbgApp.nle().lanes.n===5", label="今のプロジェクトのレーン数")
-        t.eq(ed.js("window._dbgApp.nle().lanes"), {"n": 5, "l": 3}, "ノーツ5・ライトは3のまま")
         t.eq(ed.js("document.getElementById('laneRatioVal').textContent"), "5", "表示")
         t.eq(ls(ed, "bsnm_noteLanes"), "5", "ノーツのレーンの本数の保存")
+        ed.wait(0.3)
+        t.eq(ed.js("window._dbgApp.nle().lanes"), {"n": 2, "l": 1}, "今のレーンは変わらない")
         wait_mirrored(ed, "bsnm_uiscale", "bsnm_noteLanes")
         reload_keep(ed)
         t.eq(ed.js("document.getElementById('menubar').style.zoom"), "1.1", "開き直すと文字サイズが反映される")
-        t.eq(ed.js("window._dbgApp.nle().lanes"), {"n": 5, "l": 3}, "開き直した新しいプロジェクトのレーンの初期値")
+        t.eq(ed.js("window._dbgApp.nle().lanes"), {"n": 5, "l": 1}, "開き直した新しいプロジェクトのレーンの初期値")
         open_prefs(ed)
         t.eq((int(_val(ed, "uiSpd")), ed.js("document.getElementById('uiVal').textContent")), (110, "110"), "設定画面の文字サイズ")
         t.eq((int(_val(ed, "laneRatio")), ed.js("document.getElementById('laneRatioVal').textContent")), (5, "5"), "設定画面のノーツのレーンの本数")
+        t.no_errors()
+
+
+def test_prefs_note_lanes_new_project_only(t):
+    '''「新規作成のノーツのレーンの本数」（2026-12-21 利用者の決定）は新規作成の初めの本数だけ: ノーツ3本で一番上のレーンにクリップのあるプロジェクト（rich）を開いたまま 1 本にしても、断られず、
+    今のプロジェクトのレーン・クリップ・保存の中身・未保存・履歴は変わらない。設定の画面に出るのは今のプロジェクトの本数でなく設定の値。次の新規作成でその本数になる'''
+    with prefs_page(t) as ed:
+        ed.load_fixture("rich")
+        wait_until(ed, "window._dbgApp.nle().lanes.n===3&&!window._dbgApp.dirty().lamp", label="準備: ノーツ3本のプロジェクト")
+        t.ok(ed.js("window._dbgApp.nle().clips.some(c=>c.lk==='n'&&c.track===0)"), "準備: 一番上のレーンにクリップがある")
+        snap = "(()=>{const g=window._dbgApp.nle(); return JSON.stringify([g.lanes,g.clips.map(c=>[c.lk,c.track,c.beat]),window._dbgApp.state().undo,window._dbg.rt.buildProjectText().replace(/\"savedAt\": ?\"[^\"]*\",?/,'')])})()"
+        before = ed.js(snap)
+        open_prefs(ed)
+        t.eq((int(_val(ed, "laneRatio")), ed.js("document.getElementById('laneRatioVal').textContent")), (2, "2"), "出るのは設定の値（今のプロジェクトは3本）")
+        t.eq(ed.js("document.querySelector('[data-i18n=\"set.noteLanesHint\"]').textContent.includes('今のプロジェクトのレーンは変わりません')"), True, "今のプロジェクトは変わらない事の注記")
+        for n in (1, 4, 1):   # 減らす（前は一番上のクリップで断られた）・増やす・もう一度減らす
+            prefs_set_number(ed, "laneRatio", n)
+            t.eq((ls(ed, "bsnm_noteLanes"), ed.js("document.getElementById('laneRatioVal').textContent")), (str(n), str(n)), f"{n} 本を保存")
+            t.eq(ed.js(snap), before, f"{n} 本: 今のプロジェクトは何も変わらない")
+        t.ok("レーン" not in ed.js("document.getElementById('errToast').textContent"), "断る・変えた知らせは出ない（断る知らせは最後の no_errors でも見つかる）")
+        ed.js("(e=>{e.scrollIntoView({block:'center'}); e.focus(); return 1})(document.getElementById('laneRatio'))")
+        ed.key("ArrowRight")   # スライダーそのもの
+        wait_until(ed, "localStorage.getItem('bsnm_noteLanes')==='2'", label="キーで 1 本増やす")
+        ed.key("ArrowLeft")
+        wait_until(ed, "localStorage.getItem('bsnm_noteLanes')==='1'", label="1 本へ戻す")
+        close_prefs(ed)
+        ed.wait(1.2)   # 未保存の判定は間を置いて走る
+        t.eq((ed.js("window._dbgApp.dirty().lamp"), ed.js(snap) == before), (False, True), "未保存にならない・閉じた後も同じ")
+        open_prefs(ed)
+        t.eq((int(_val(ed, "laneRatio")), ed.js("document.getElementById('laneRatioVal').textContent")), (1, "1"), "開き直しても設定の値のまま")
+        close_prefs(ed)
+        file_menu(ed, "new")
+        wait_until(ed, "window._dbgApp.nle().clips.length===0", label="新規作成")
+        t.eq(ed.js("window._dbgApp.nle().lanes"), {"n": 1, "l": 1}, "次の新規作成でその本数になる（ライトは1本）")
+        t.eq((ed.js("window._dbgApp.dirty().lamp"), ed.js("window._dbgApp.state().undo")), (False, 0), "新規の直後は未保存でない")
+        t.no_errors()
+
+
+def test_prefs_lane_height(t):
+    '''レーンの高さ（2026-12-21・NLE の溝の上の端のスライダー。環境設定の画面には無い）: 初めは 100%（キーは持たない）。変えるとノーツとライトに同じ倍率ですぐ効き、bsnm_laneH に保存されて
+    開き直しても残る（スライダーの表示も合う）。75〜200%・5% 刻みに丸め、75% でもノーツ 45px・ライト 34px を割らない。未保存・履歴に関係しない。壊れた値なら 100% で動く
+    （マウスでの操作・置き場所は tests/e2e_nle/test_lane_height.py）'''
+    with prefs_page(t) as ed:
+        hs = "(s=>[s.laneH,s.laneHL,s.lanePct])(window._dbgApp.nleScreen(0))"
+        ui = "(e=>[e.value,e.min,e.max,e.step,!!document.getElementById('laneHGrp').title.includes(' '+e.value+'%'),e.getAttribute('aria-label')===document.getElementById('laneHGrp').title])(document.getElementById('laneHSl'))"
+
+        def shown(v):
+            return [str(v), "75", "200", "5", True, True]
+        t.eq((ls(ed, "bsnm_laneH"), ed.js(hs)), (None, [60, 50, 100]), "初めは 100%（ノーツ 60px・ライト 50px）")
+        t.eq(ed.js(ui), shown(100), "スライダーの初めの表示・範囲・刻み・ツールチップ")
+        t.eq(ed.js("!!document.querySelector('#nodepane #laneHSl')&&!document.querySelector('#settingsBox #laneHSl,#settingsBox [data-i18n=\"set.laneH\"]')"), True, "NLE の画面だけにある（環境設定には無い）")
+        u0 = ed.js("window._dbgApp.state().undo")
+        for n, want in ((150, [90, 75, 150]), (200, [120, 100, 200]), (75, [45, 38, 75])):
+            ed.js(f"(e=>{{e.value={n}; e.dispatchEvent(new Event('input',{{bubbles:true}})); return 1}})(document.getElementById('laneHSl'))")
+            t.eq((ed.js(hs), ls(ed, "bsnm_laneH"), ed.js(ui)), (want, str(n), shown(n)), f"{n}%: すぐ効く・保存・表示")
+        # スライダーそのもの（キーで 1 目盛り＝5%）
+        ed.js("document.getElementById('laneHSl').focus()")
+        ed.key("ArrowRight")
+        wait_until(ed, "window._dbgApp.nleScreen(0).lanePct===80", label="1 目盛り＝5%")
+        t.eq((ed.js(hs), ls(ed, "bsnm_laneH")), ([48, 40, 80], "80"), "80%")
+        ed.wait(1.2)
+        t.eq((ed.js("window._dbgApp.dirty().lamp"), ed.js("window._dbgApp.state().undo")), (False, u0), "未保存にならない・履歴も増えない")
+        wait_mirrored(ed, "bsnm_laneH")
+        reload_keep(ed)
+        t.eq((ed.js(hs), ed.js(ui)), ([48, 40, 80], shown(80)), "開き直しても残る・スライダーの表示も同じ")
+        for bad, pct in (("xx", 100), ("999", 200), ("10", 75), ("83", 85)):
+            ed.js(f"localStorage.setItem('bsnm_laneH','{bad}')")
+            wait_mirrored(ed, "bsnm_laneH")
+            reload_keep(ed)
+            t.eq((ed.js(hs)[2], ed.js(ui)), (pct, shown(pct)), f"保存された値 {bad} → {pct}%")
         t.no_errors()
 
 
@@ -368,6 +454,7 @@ def test_prefs_language(t):
         t.eq(ls(ed, "bsnm_lang"), "en", "保存")
         t.eq(ed.js("document.querySelector('#settingsBox h2').textContent"), "Preferences", "設定画面の見出しも英語")
         t.eq(ed.js("document.querySelector('#settingsBox .setTab[data-tab=app]').textContent"), "Application", "タブも英語")
+        t.eq(ed.js("document.getElementById('laneHGrp').title"), "Lane height 100% (double-click to reset to 100%)", "NLE のレーンの高さのスライダーの説明（値つきの文）も訳し直す")
         wait_mirrored(ed, "bsnm_lang")
         reload_keep(ed)
         # 翻訳ファイルの読込は起動後に非同期で行われる＝PCが混んでいると開き直した直後はまだ日本語のことがある。切り替わるまで待つ
@@ -616,14 +703,17 @@ def test_prefs_reset_all(t):
         prefs_tab(ed, "cam")
         prefs_set_number(ed, "rotSpd", 140)
         prefs_toggle(ed, "invert3DScroll")
+        ed.js("(e=>{ e.value='snap'; e.dispatchEvent(new Event('change',{bubbles:true})); return 1; })(document.getElementById('wheel2dSel'))")
+        t.eq(_checked(ed, "slideChk"), False, "準備: スクロールの滑りは切ってある（テストの既定 '0'）")
         prefs_tab(ed, "app")
         prefs_toggle(ed, "keysCommon")
-        ed.js("localStorage.setItem('bsnm_noteLanes','2')")   # ノーツのレーンの本数（スライダーは今のプロジェクトも変える＝未保存になり、開き直しで離れる確認が出るので値だけ）
+        prefs_set_number(ed, "laneRatio", 3)
+        ed.js("(e=>{e.value=150; e.dispatchEvent(new Event('input',{bubbles:true})); return 1})(document.getElementById('laneHSl'))")   # レーンの高さ（NLE の溝のスライダー）
         prefs_tab(ed, "keys")
         _remap(ed, "直前ノーツ表示 切替", "j")
         wait_until(ed, "!!localStorage.getItem('bsnm_keymap')", label="割り当ての保存")
         t.eq(ls_json(ed, "bsnm_vol")["m"], 20, "準備: 音量を変えた")
-        wait_mirrored(ed, "bsnm_vol", "bsnm_camspd", "bsnm_kc", "bsnm_keymap", "bsnm_invert3dscroll", "bsnm_noteLanes")
+        wait_mirrored(ed, "bsnm_vol", "bsnm_camspd", "bsnm_kc", "bsnm_keymap", "bsnm_invert3dscroll", "bsnm_wheel2d", "bsnm_noteLanes", "bsnm_laneH")
         t.eq(json.loads(mirror_json(ed)["bsnm_vol"])["m"], 20, "準備: ミラーも変わっている")
         ed.js("window.__mk=1")
         n0 = len([e for e in ed._events if e.get("method") == "Page.javascriptDialogOpening"])
@@ -631,15 +721,19 @@ def test_prefs_reset_all(t):
         _wait_reloaded(ed, "__mk")
         dialogs = [e["params"]["message"] for e in ed._events if e.get("method") == "Page.javascriptDialogOpening"]
         t.ok(len(dialogs) > n0 and "初回起動時の状態に戻します" in dialogs[-1], f"確認が出た: {dialogs[-1:]}")
-        store = {k: ls(ed, k) for k in ("bsnm_vol", "bsnm_camspd", "bsnm_kc", "bsnm_keymap", "bsnm_invert3dscroll", "bsnm_lang", "bsnm_noteLanes")}
+        store = {k: ls(ed, k) for k in ("bsnm_vol", "bsnm_camspd", "bsnm_kc", "bsnm_keymap", "bsnm_invert3dscroll", "bsnm_wheel2d", "bsnm_slide", "bsnm_lang", "bsnm_noteLanes", "bsnm_laneH")}
         t.eq(store, {"bsnm_vol": DEFAULTS["bsnm_vol"], "bsnm_camspd": None, "bsnm_kc": "1", "bsnm_keymap": None, "bsnm_invert3dscroll": None,
-                     "bsnm_lang": None, "bsnm_noteLanes": None}, "初回起動時の値へ戻る（初期値の無い項目は消える・言語は自動）")
+                     "bsnm_wheel2d": None, "bsnm_slide": None, "bsnm_lang": None, "bsnm_noteLanes": None, "bsnm_laneH": None}, "初回起動時の値へ戻る（初期値の無い項目は消える・言語は自動）")
         t.eq(mirror_json(ed), DEFAULTS, "config/settings.json も初期値と同じ内容")
         wait_until(ed, "!!document.querySelector('#dirtyDlg[data-dlg=opMode]')", label="操作のモードも、もう一度聞く")
         ed.key("Escape")
         open_prefs(ed)
         t.eq((int(_val(ed, "volM")), _checked(ed, "keysCommon")), (100, True), "設定画面も初期値")
+        t.eq(_val(ed, "wheel2dSel"), "view", "NLE のホイールの量も初めの値（見えている広さに合わせる）")
+        t.eq((_checked(ed, "slideChk"), ed.js("window._dbgApp.slide().on")), (True, True), "スクロールを滑らかに動かすも初めの値（オン）")
         t.ok(ed.js("window._dbg.rt.camRotSpeed") == 1, "カメラ速度も等倍")
+        t.eq(ed.js("(s=>[s.laneH,s.laneHL,document.getElementById('laneHSl').value])(window._dbgApp.nleScreen(0))"), [60, 50, "100"], "レーンの高さも 100%（NLE のスライダーの表示も）")
+        t.eq((ed.js("window._dbgApp.nle().lanes"), _val(ed, "laneRatio")), ({"n": 2, "l": 1}, "2"), "レーンの本数も初めの 2:1")
         close_prefs(ed)   # 開いている間は裏のショートカットは動かない（test_prefs_keys.py）
         hover_3d(ed)
         ed.key("h")

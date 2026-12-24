@@ -1,6 +1,6 @@
 """NLEのクリップの編集: コピー/切り取り/貼り付け・ドラッグで移動・端のドラッグで長さ変更・空のクリップの作成・名前の変更"""
 from e2e_helpers import wait_until, counts
-from nle_helpers import (open_nle, clips, total, select, hover, menu, clip_xy, export_dat, nle, nle_mouse, scr, lane_y,
+from nle_helpers import (fit_lanes, open_nle, clips, total, select, hover, menu, clip_xy, export_dat, nle, nle_mouse, scr, lane_y,
                          undo, redo, take_errors)
 
 
@@ -112,6 +112,7 @@ def test_drag_move(t):
 def test_drag_lane_change(t):
     '''クリップを下のレーンへドラッグするとレーンだけ変わる（拍・中身・書き出しは同じ）。ライトのレーン・同じレーンの他のクリップに重なる所へは入らない'''
     ed = open_nle(t, "rich")
+    fit_lanes(ed)   # Notes 3 から Notes 1・ライトまで引く
     before = export_dat(ed)
     c0 = clips(ed, "n")[0]
     x0, y0 = clip_xy(ed, c0, 4)

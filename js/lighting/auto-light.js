@@ -137,7 +137,7 @@ export function generateAutoLights({ notes = [], chains = [], others = [], endBe
 }
 
 /**
- * 確認ダイアログ。plan = {source, sourceNotes, targets[], env, endBeat, result} / 決定でonOk()
+ * 確認ダイアログ。plan = {source, sourceNotes, targets[], env, endBeat, result, lane}（lane＝入れる空いているレーンの名前。無ければ一番上に足す） / 決定でonOk()
  * 見た目は未保存確認(#dirtyDlg)と同じ部品を使う
  */
 export function showAutoLightDialog({ t, tf, plan, onOk }) {
@@ -147,12 +147,12 @@ export function showAutoLightDialog({ t, tf, plan, onOk }) {
   head.style.fontWeight = '700';
   head.textContent = t('al.title', '自動ライティング');
   const msg = document.createElement('div'); msg.className = 'ddMsg';
-  msg.textContent = tf('al.body',
-    '元にする難易度: {src}（ノーツ {notes}個）\n追加する難易度: {targets}\n環境: {env}\n曲の長さ: {beats}拍 → ライト {n}個（数に入るもの 1拍あたり {per}個）\n\n'
-    + 'ライトのレーンを一番上に1本追加し、各難易度に「自動ライト」クリップを置きます。今あるライトはそのまま残ります。'
-    + '重なる所は、どちらかのレーンを消すかミュートして選んでください。',
-    { src: plan.source, notes: plan.sourceNotes, targets: plan.targets.join(' / '), env: plan.env.replace(/Environment$/, ''),
-      beats: Math.round(plan.result.endBeat * 10) / 10, n: plan.result.events.length, per: plan.result.perBeat.toFixed(2) });
+  const vars = { src: plan.source, notes: plan.sourceNotes, targets: plan.targets.join(' / '), env: plan.env.replace(/Environment$/, ''),
+    beats: Math.round(plan.result.endBeat * 10) / 10, n: plan.result.events.length, per: plan.result.perBeat.toFixed(2) };
+  // 空いているレーンに入れる時と、一番上に足す時で文が違う
+  msg.textContent = plan.lane
+    ? tf('al.bodyFree', '元にする難易度: {src}（ノーツ {notes}個）\n追加する難易度: {targets}\n環境: {env}\n曲の長さ: {beats}拍 → ライト {n}個（数に入るもの 1拍あたり {per}個）\n\n空いているライトのレーン（{lane}）に、各難易度の「自動ライト」クリップを置きます。今あるライトはそのまま残ります。重なる所は、どちらかのレーンを消すかミュートして選んでください。', { ...vars, lane: plan.lane })
+    : tf('al.body', '元にする難易度: {src}（ノーツ {notes}個）\n追加する難易度: {targets}\n環境: {env}\n曲の長さ: {beats}拍 → ライト {n}個（数に入るもの 1拍あたり {per}個）\n\nライトのレーンを一番上に1本追加し、各難易度に「自動ライト」クリップを置きます。今あるライトはそのまま残ります。重なる所は、どちらかのレーンを消すかミュートして選んでください。', vars);
   dlg.append(head, msg);
   const row = document.createElement('div'); row.className = 'ddBtns'; dlg.appendChild(row);
   const done = ok => { removeEventListener('keydown', onKey, true); bg.remove(); if (ok) onOk(); };

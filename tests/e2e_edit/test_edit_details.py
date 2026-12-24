@@ -6,7 +6,7 @@
 スナップの既定は1/2拍。ブラシの既定は赤の↓。"""
 import math
 
-from e2e_helpers import counts, state, wait_until, cell, place_at, dirty, switch_diff
+from e2e_helpers import counts, state, wait_until, cell, place_at, dirty, node_col_to, switch_diff
 from edit_helpers import (open_ed, mv, edit, undo, redo, wheel, pie_pick, hover_off_grid, to_edit_cam, to_light_mode,
                           light_lane, place_light, click_obj, hover_obj, objs_on_screen, frames)
 from edit_details_helpers import (place_wall, wall, handle_press_drag, hex01, light_row, click_el, set_setting_checkbox,
@@ -397,7 +397,7 @@ def test_swing_warn_next_and_exempt(t):
     undo(ed)
     wait_until(ed, "window._dbgApp.state().counts.notes===9&&!window._dbgApp.swing().lamp", label='Undoで赤枠が消える')
     # スライダー: 1/8拍後に同じ向き（間隔が1/5拍未満＝同じ振り）
-    pie_pick(ed, ',', 5 * 360 / 7)   # スナップパイ（7つ・時計回り）: 1/1(上)→1/2→1/3→1/4→1/6→1/8(257°)→1/16
+    pie_pick(ed, ',', 5 * 360 / 8)   # スナップパイ（8つ・時計回り）: 1/1(上)→1/2→1/3→1/4→1/6→1/8(225°)→1/16→打点
     wait_until(ed, "window._dbgApp.nle().snap===0.125", label='スナップ1/8')
     hover_off_grid(ed)
     _step(ed, 'ArrowRight', 9)   # 5 → 6.125
@@ -507,10 +507,7 @@ def _swing_setting_off(t, ed):
 
 # ---- 4. 譜面チェックの拍からのジャンプ ----
 def _open_mapcheck(ed):
-    n = ed.js("window._dbgApp.nleScreen(0)")
-    mv(ed, n['left'] + n['w'] * 0.6, n['lanes'] + 40)
-    ed.key('Tab')   # NLEの上でTab=INFOへ
-    wait_until(ed, "window._dbgApp.view()==='info'", label='INFO画面へ')
+    node_col_to(ed, 'info')   # 下の列の見出しの INFO を押す
     click_el(ed, '#iMapCheck')
     wait_until(ed, "(()=>{const p=document.getElementById('mcPanel');return !!p&&p.style.display!=='none'"
                    "&&!p.querySelector('.mcRerun').disabled&&p.querySelectorAll('.mcBeat').length>0})()", timeout=10, label='チェック結果の表示')

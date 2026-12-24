@@ -7,7 +7,7 @@ make_tutorial_shots.py のものを使う。NLE の帯の位置は _dbgApp.nleSc
 
 3章の「単独編集」(03-2b・03-2c)・「リンクしたクリップ」(03-2d〜03-2h)と4章の難易度間コピーの確認(04-2)・6章の「曲を解析」は、
 他の画像と別の起動で撮る（クリップの色・名前・マーカーの番号の続きを他の画像へ持ち込まないため）。リンクは最後に撮るので元へは戻さない。
-新規作成はノーツのレーン1本・ライト3本なので、単独編集は溝の右クリックで一番上にレーンを1本足してから撮る（撮った後に Ctrl+Z で戻す）。
+新規作成はノーツのレーン2本・ライト1本（2026-12-21）で、置いたノーツは Notes 1 に入る＝単独編集・解析からクリップを作る は、空いている Notes 2 を使って撮る。
 
 「曲を解析しますか？」(06-1b)と、解析が終わった時の「次にやること」の案内(06-3b)は、テストの環境（tools/cdp.py の Editor.TEST_SETTINGS）では
 出ない設定なので、撮る時だけ localStorage の bsnm_anaAsk / bsnm_anaGuide を消して出し（基本編と同じ analysis_helpers の ask_on・guide_on）、
@@ -18,6 +18,9 @@ make_tutorial_shots.py のものを使う。NLE の帯の位置は _dbgApp.nleSc
 （TEMPO_SHOT・STRUCT_SHOT。曲名の無い、イントロ・Aメロ・Bメロ・サビが繰り返す形）で撮る。合成音を本当に解析しても中身が乏しいため。
 解析からクリップを作る（06-7・06-8）は帯がある間に撮り、Ctrl+Z 1回で戻す。
 撮った後は Ctrl+Z で帯・マーカーを戻し、後の画像を前と同じ状態で撮る。
+
+6章の「打点でノーツを置く（ONSET）」(06-9〜06-13) も別の起動で、作り物の見本の曲の打点（onset_song）と、部品の状態・解析の偽の応答
+（tests/_lib の onset_helpers・sepui_helpers・stem_helpers）で撮る。本物の部品（PyTorch・Demucs）は取らない。
 
 9章の譜面チェック（09-1〜09-4・09-7）の前に、Hard のノーツを Expert へコピーする（リンクしない）。結果は今の難易度（Hard）だけを開き、
 別の難易度は閉じて出す（BL評価リストは拍を隠した行）ので、その両方を写すため。Expert は消さない（後に撮る MEDIA ライブラリの画像には関係しない）。
@@ -71,6 +74,9 @@ import make_tutorial_shots as mts  # noqa: E402
 from cdp import Editor  # noqa: E402
 import e2e_helpers as lib_h  # noqa: E402
 import analysis_helpers as ana_h  # noqa: E402
+import onset_helpers as on_h  # noqa: E402
+import sepui_helpers as sep_h  # noqa: E402
+import stem_helpers as st_h  # noqa: E402
 import nle_helpers as nh  # noqa: E402
 import review_helpers as rv_h  # noqa: E402
 import replay_fixture as RF  # noqa: E402
@@ -211,15 +217,10 @@ def hide_toast(ed):
 
 
 def edit_only(ed, t):
-    """3章「単独編集」（03-2b・03-2c）。新規作成のノーツのレーンは1本なので、溝の右クリックで一番上にレーンを足し（Notes 2＝内部の段0。
-    今までのノーツは Notes 1＝段1へ下がる）、Notes 2 を単独編集にして3Dにノーツを置き、Notes 1 のノーツをクリックして帯を出す。撮った後は元へ戻す"""
+    """3章「単独編集」（03-2b・03-2c）。今までのノーツは Notes 1（段1）にあるので、空いている上の Notes 2（段0）を単独編集にして3Dにノーツを置き、Notes 1 のノーツをクリックして帯を出す。撮った後は元へ戻す"""
     n0 = ed.js("window._dbgApp.state().counts.notes")
-    lanes0 = ed.js("window._dbgApp.nle().lanes.n")
-    g = nle(ed)
-    ed.click(g["left"] + 60, g["notes"][0] + g["laneH"] - 6, button="right"); ed.wait(0.4)   # 溝の何もない所（名前・L/S/M・単独編集の帯の下）
-    menu_click(ed, mts.L("ノーツレーンを追加"))
-    wait_until(ed, f"window._dbgApp.nle().lanes.n==={lanes0 + 1}", "ノーツのレーンを足せません")
-    hide_toast(ed); ed.wait(0.4)
+    if not ed.js("(g=>g.lanes.n===2&&g.clips.every(c=>c.lk!=='n'||c.track===1))(window._dbgApp.nle())"):
+        raise SystemExit(f"Notes 2 が空いていません: {ed.js('window._dbgApp.nle().clips')}")
     g = nle(ed)
     b = eo_band(g, 0)
     sw = (b["x"] + 14, b["y"] + b["h"] / 2)   # Notes 2（内部の段0＝一番上）の溝の2段目の単独編集の帯のスイッチ
@@ -250,7 +251,7 @@ def edit_only(ed, t):
     m = t.rect("#eoBand .eoMsg"); ed.move(m["x"] + m["w"] / 2, m["y"] + m["h"] / 2); ed.wait(0.4)   # 帯の上にマウス＝自然に消えない
     t.shot("03-2c-edit-only-band", marks="[{t:'#eoBand',n:1,at:'l'},{t:'#eoInd',n:2,at:'r'}]",
            clip=box(ed, ["#eoBand", "#eoInd", [o["sx"] - 150, o["sy"] - 60, 300, 120]], pad=46))
-    # 元へ戻す（置いた2つを取り消し、単独編集をオフにして、足したレーンも Ctrl+Z で戻す）
+    # 元へ戻す（置いた2つを取り消し、単独編集をオフにする）
     ed.move(960, 800); ed.wait(0.2)
     for _ in range(2):
         ed.key("z", ctrl=True); ed.wait(0.4)
@@ -258,8 +259,6 @@ def edit_only(ed, t):
                "単独編集で置いたノーツを取り消せません")
     ed.click(*sw)
     wait_until(ed, "window._dbgApp.nle().editOnly===null", "単独編集をオフにできません")
-    ed.move(960, 800); ed.wait(0.2); ed.key("z", ctrl=True)
-    wait_until(ed, f"window._dbgApp.nle().lanes.n==={lanes0}", "足したノーツのレーンを Ctrl+Z で戻せません")
     hide_toast(ed)
     mts.seek_to(ed, 16)
 
@@ -353,7 +352,7 @@ def song_analysis(ed, t):
         {"t": sec_rect(ed, 4, 8), "n": 1, "at": "tr", "pad": 1, "dy": -17}, {"t": sec_rect(ed, 16, 20), "n": 1, "at": "tr", "pad": 1, "dy": -17},
         {"t": sec_rect(ed, 12, 16), "n": 2, "at": "tr", "pad": 1, "dy": -17}, {"t": sec_rect(ed, 24, 28), "n": 2, "at": "tr", "pad": 1, "dy": -17},
         {"t": sec_rect(ed, 0, 32, "seg"), "n": 3, "at": "b", "pad": 1}, {"t": "#anaMenuBtn", "n": 4, "at": "l", "pad": 2},
-        {"t": "#anaClipsBtn", "n": 5, "at": "b", "pad": 2}]),
+        {"t": "#anaClipsBtn", "n": 5, "at": "l", "pad": 2}]),   # 下は［✂ 終わりを詰める］に重なる
         clip=box(ed, ["#overview", "#specPane"], pad=40))
     # ---- 06-4: 帯の右クリックのメニュー ----
     x, y = ana_h.band_point(ed, 6)
@@ -380,7 +379,7 @@ def song_analysis(ed, t):
     ed.move(1700, 1060); ed.wait(0.4)
     g = nle(ed)
     t.shot("06-5-markers", marks=json.dumps([
-        {"t": [g["left"] + g["gut"], g["marker"], g["w"] - g["gut"], g["lanes"] - g["marker"]], "n": 1, "at": "l", "pad": 0},
+        {"t": [g["left"] + g["gut"], g["marker"], g["w"] - g["gut"], g["lanes"] - g["marker"]], "n": 1, "at": "tr", "pad": 0},   # 左は高さのスライダーに重なる
         {"t": sec_rect(ed, 8, 12), "n": 2, "at": "tr", "pad": 1, "dy": -17}, {"t": sec_rect(ed, 20, 24), "n": 2, "at": "tr", "pad": 1, "dy": -17}]),
         clip=box(ed, ["#ndcv", "#overview", "#specPane"], pad=40))
     # ---- 06-6: 目盛りが変わった（BPM を1つ上げる。BPM の欄は履歴に積まないので、撮った後に1つ下げて戻す） ----
@@ -391,7 +390,7 @@ def song_analysis(ed, t):
     t.click_el("#bpmField .bfA[data-k=dn]")
     wait_until(ed, "window._dbgApp.state().BPM===120&&!window._dbgApp.analysis().stale", "BPM を 120 に戻せません")
     # ---- 06-7: 解析からクリップを作る（帯の右クリック「クリップを作る…」の確認の画面。①単位 ②難易度 ③リンク ④まとめ） ----
-    lanes0 = ed.js("window._dbgApp.nle().lanes.n")
+    clips0 = len(ed.js("window._dbgApp.nle().clips"))
     x, y = ana_h.band_point(ed, 6)
     ed.click(x, y, button="right"); ed.wait(0.4)
     menu_click(ed, mts.L("クリップを作る"))
@@ -402,9 +401,9 @@ def song_analysis(ed, t):
     t.shot("06-7-clips-dialog", marks=json.dumps([{"t": "#tutAcUnit", "n": 1, "at": "l"}, {"t": "#dirtyDlg .acDiffs", "n": 2, "at": "l"},
                                                   {"t": "#tutAcLink", "n": 3, "at": "l"}, {"t": "#dirtyDlg .acSum", "n": 4, "at": "l"}]),
            clip=box(ed, ["#dirtyDlg"], pad=50))
-    # ---- 06-8: 作った後の NLE（①新しいレーンと作ったクリップ ②単独編集）。撮ったら Ctrl+Z 1回で戻す ----
+    # ---- 06-8: 作った後の NLE（①クリップを作ったレーン＝空いていた Notes 2 ②単独編集）。撮ったら Ctrl+Z 1回で戻す ----
     t.click_el("#dirtyDlg[data-ana=clips] .ddBtns button.pri")
-    wait_until(ed, f"window._dbgApp.nle().lanes.n==={lanes0 + 1}&&window._dbgApp.nle().editOnly===0", "解析からクリップを作れません")
+    wait_until(ed, f"window._dbgApp.nle().clips.length>{clips0}&&window._dbgApp.nle().editOnly===0", "解析からクリップを作れません")
     hide_toast(ed)
     ed.move(1700, 1060); ed.wait(0.4)
     g = nle(ed)
@@ -415,7 +414,7 @@ def song_analysis(ed, t):
         clip=(round(g["left"]) - 46, round(g["ruler"]) - 6, round(min(RIGHT, g["left"] + g["w"] + 10) - g["left"]) + 46,
               round(g["lights"][0] - g["ruler"]) + 12))
     nh.nle_mouse(ed); ed.key("z", ctrl=True)
-    wait_until(ed, f"window._dbgApp.nle().lanes.n==={lanes0}&&window._dbgApp.nle().editOnly===null", "作ったクリップを Ctrl+Z で戻せません")
+    wait_until(ed, f"window._dbgApp.nle().clips.length==={clips0}&&window._dbgApp.nle().editOnly===null", "作ったクリップを Ctrl+Z で戻せません")
     hide_toast(ed)
     # 元へ戻す（マーカーの書き出し・名前の付け直し・帯の到着を1つずつ Ctrl+Z）
     ed.move(960, 800); ed.wait(0.2)
@@ -426,6 +425,168 @@ def song_analysis(ed, t):
     if ed.js("window._dbgApp.state().counts.notes") != n0 or ed.js("window._dbgApp.prev().leadInMs") != 0:
         raise SystemExit("曲を解析の後に、ノーツか無音追加が変わっています")
     hide_toast(ed)
+
+
+# ---- 6章「打点でノーツを置く（ONSET）」（06-9〜06-13）。別の起動で撮る（打点のデータ・分割「打点」・ノーツを他の画像へ持ち込まない） ----
+# 見本の曲の打点（作り物・BPM 120・32 拍）: イントロ（0〜4・ドラムだけ）・Aメロ（4〜12）・サビ（12〜20）・間奏（20〜24・ドラムの 3 連符）・サビ（24〜32）。
+# 拍（1/4・1/3）で書き、分けた音（波形の材料）も同じ拍から作る
+_THIRD = 1 / 3
+_ON_VERSE = [(0, 900, .45, 640), (.75, 820, .4, 660), (1.5, 880, .4, 670), (2, 900, .45, 640), (3, 860, .4, 620), (3.5, 840, .4, 640)]
+_ON_CHORUS = [(0, 1000, .4, 690), (.5, 930, .22, 710), (.75, 600, .2, 690), (1, 960, .65, 720), (1.75, 900, .65, 710), (2.5, 920, .22, 690),
+              (2.75, 620, .2, 710), (3, 980, .7, 740), (3.75, 560, .2, 720)]   # 強さ 600 前後の 1/4 拍の物は、量 50% では選ばれない＝空の枠
+# Aメロの歌の弱い打点（前の音の続きに見える物＝量を 50% より上げると出てくる）: (拍, 強さ, 長さ, 高さ, 立ち上がり×1000)
+_ON_WEAK = [(.5, 800, .2, 640, 780), (2.5, 800, .3, 660, 620)]
+
+
+def onset_song():
+    """見本の打点の形（tests/_lib/onset_helpers.py の sample_onsets と同じ作り方）と、分けた音を作るための拍の表"""
+    vocal, weak = [], []
+    for s in (4, 8):
+        vocal += [(s + b, v, ln, m) for b, v, ln, m in _ON_VERSE]
+        weak += [(s + b, v, ln, m, r) for b, v, ln, m, r in _ON_WEAK]
+    for s in (12, 16, 24, 28):
+        vocal += [(s + b, v, ln, m + (20 if s in (16, 28) and b >= 1 else 0)) for b, v, ln, m in _ON_CHORUS]
+    rise = {v[0]: 1300 for v in vocal}
+    rise.update({w[0]: w[4] for w in weak})
+    vocal = sorted([v + (0,) for v in vocal] + [w[:4] + (1,) for w in weak])
+    fill = range(20, 24)   # 間奏
+    kick = [(b, 1000 if b % 4 == 0 else 850) for b in range(32) if b in fill or b < 4 or b >= 12 or b % 2 == 0]
+    kick += [(b + 2.5, 700) for b in range(12, 32, 4) if b not in fill]
+    snare = [(b, 920) for b in range(1, 32, 2)] + [(22 + k * _THIRD, 760) for k in (1, 2, 4, 5)]
+    hihat = [(b / 2, 700 if b % 2 else 480) for b in range(64) if b // 2 not in (22, 23)] + [(22 + k * _THIRD, 520) for k in range(6)]
+    bass = [(b / 2, 850 if b % 4 == 0 else 600) for b in range(24, 64) if b % 2 == 0 or b // 2 not in fill] + [(b, 800) for b in range(4, 12, 2)]
+    other = [(b, 800) for b in range(0, 32, 2)] + [(b + .5, 550) for b in list(range(12, 20)) + list(range(24, 32))]
+    parts = {"kick": kick, "snare": snare, "hihat": hihat, "bass": bass, "other": other, "vocal": vocal}
+    ons = {"ver": 1, "calc": 2, "unit": list(on_h.UNIT), "dur": 16.0, "audio": st_h.song_id(), "sep": "sample",
+           "parts": {k: on_h._pack(v, k == "vocal") for k, v in parts.items()}}
+    ons["parts"]["vocal"].update(rise=[rise[v[0]] for v in vocal], dip=[60 if rise[v[0]] > 1000 else 5 for v in vocal])
+    return ons, parts
+
+
+def onset_stems(ed, parts):
+    """見本の打点の拍で鳴る、作り物の分けた音（ラインの後ろの波形の材料）を、撮影のサーバーの一時の置き場へ置く（st_h.use_root の後に呼ぶ）"""
+    import numpy as np
+    import soundfile as sf
+    d = Path(ed._serve.ANALYSIS.root, "stems", st_h.song_id())
+    d.mkdir(parents=True, exist_ok=True)
+    sr, rng = 22050, np.random.default_rng(1)
+    noise = rng.standard_normal(sr * 2)
+
+    def mix(rows):
+        y = np.zeros(sr * 16 + sr)
+        for beat, s, secs, tail in rows:
+            i, n = round(beat * .5 * sr), round((secs + tail) * sr)
+            tt = np.arange(n) / sr
+            env = np.where(tt < secs, 1.0 - .35 * tt / max(secs, 1e-6), .65 * np.exp(-(tt - secs) / (tail / 4)))
+            y[i:i + n] += .28 * s / 1000 * env * np.minimum(1, tt / .006) * np.sin(2 * np.pi * 220 * tt) * (1 + .25 * noise[:n])
+        return np.clip(y[:sr * 16], -1, 1)
+    stems = {"vocals": [(v[0], v[1], v[2] * .5, .08) for v in parts["vocal"]],
+             "drums": [(b, s, .01, .16) for b, s in parts["kick"] + parts["snare"]] + [(b, s * .4, .005, .06) for b, s in parts["hihat"]],
+             "bass": [(b, s, .15, .12) for b, s in parts["bass"]], "other": [(b, s * .7, .12, .5) for b, s in parts["other"]]}
+    for k, rows in stems.items():
+        y = mix(rows)
+        sf.write(str(d / f"{k}.flac"), np.stack([y, y], axis=1), sr, format="FLAC")
+
+
+def onset_struct():
+    """見本の曲の構成（曲の解析の結果の形）"""
+    sec = [(0, 4, "S1", "イントロ"), (4, 12, "S2", "Aメロ"), (12, 20, "S3", "サビ"), (20, 24, "S4", "間奏"), (24, 32, "S3", "サビ")]
+    seg = [(0, "A"), (4, "B"), (8, "B"), (12, "C"), (16, "C"), (20, "D"), (24, "C"), (28, "C")]
+    cnt = lambda rows, i, v: sum(1 for r in rows if r[i] == v)
+    return {"version": 1, "sub": 4, "chorus": ["C"],
+            "sections": [{"start": a, "end": b, "label": lab, "count": cnt(sec, 2, lab), "chorus": lab == "S3", "name": nm} for a, b, lab, nm in sec],
+            "segments": [{"start": a, "end": a + 4, "group": g, "count": cnt(seg, 1, g), "best": None, "sim": None} for a, g in seg]}
+
+
+def onset_place(ed, t):
+    """06-12・06-13: T で分割「打点」にして、使う打点へ飛びながらノーツを置く。06-12 はツールバーの分割の一覧、06-13 は 3D の印（ひし形）"""
+    sh = t.center("#splitH"); ed.drag(sh[0], sh[1], sh[0], sh[1] - 170, steps=6); ed.wait(0.6)   # 欄の高さを戻す
+    mts.seek_to(ed, 11)
+    t.click_el("#tbSnapBtn"); ed.wait(0.4)
+    ed.js("[...document.querySelectorAll('#snaps .dirRow')].find(e=>e.textContent==='1/4').id='tutSnap4';true")
+    t.click_el("#tutSnap4"); ed.wait(0.3)
+    ed.move(960, 800); ed.key("t"); ed.wait(0.4)   # 数字の分割 1/4 →「打点・1/4」
+    if not ed.js("(o=>o.on&&o.snap===0.25)(window._dbgApp.onsetSnap())"):
+        raise SystemExit("T で分割「打点」に切り替わりません: " + str(ed.js("window._dbgApp.onsetSnap()")["label"]))
+    beats = []
+    for i, (x, y, c, d) in enumerate(((1, 0, 0, 1), (2, 0, 1, 1), (0, 1, 0, 0), (3, 1, 1, 0), (1, 0, 0, 1), (2, 0, 1, 1), (1, 1, 0, 0), (2, 1, 1, 0))):
+        ed.move(960, 800); ed.key("ArrowRight"); ed.wait(0.3)
+        beats.append(round(ed.js("window._dbgApp.state().cur"), 3))
+        mts.place_note(t, x, y, c, d)
+    print("置いた拍:", beats)
+    t.click_el("#tbSnapBtn"); ed.wait(0.5)
+    t.shot("06-12-onset-snap", marks="[{t:'#tbSnapBtn',n:1,at:'tr',dy:-10},{t:'#snaps .snapOnsetRow',n:2,at:'r'},{t:'#snaps .snapBase',n:3,at:'r'}]",
+           clip=box(ed, ["#tbSnapPanel", "#tbSnapBtn"], pad=70))
+    t.click_el("#tbSnapBtn"); ed.wait(0.3)
+    for _ in range(len(beats) - 2):
+        ed.move(960, 800); ed.key("ArrowLeft"); ed.wait(0.2)
+    ed.move(1200, 300); ed.wait(1.5)   # マウスを 3D の外へ（置く予定のノーツを写さない）
+    # ひし形の印の画面の位置（今の拍の次から 3 つ＝①の枠）。3D の位置を今のカメラで画面へ写す
+    q = ed.js("""(()=>{ const r=document.querySelector('#main canvas').getBoundingClientRect(), cam=window._cam, V=cam.position.constructor;
+      const L=window._dbgApp.onsetSnap().marks.list, cur=window._dbgApp.state().cur, ps=[];
+      for(const m of L.filter(m=>m.beat>cur+1e-6).slice(0,3)) for(const x of m.x) for(const z of m.z){ const v=new V(x,m.y,z).project(cam);
+        ps.push([r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height]); }
+      const xs=ps.map(p=>p[0]), ys=ps.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys); return [x0,y0,Math.max(...xs)-x0,Math.max(...ys)-y0]; })()""")
+    t.shot("06-13-onset-3d", marks=json.dumps([{"t": q, "n": 1, "at": "r", "pad": 5}, {"t": "#tbSnapBtn", "n": 2, "at": "b"}]), clip=VIEW3D)
+
+
+def onset_shots(ed, t):
+    """6章「打点でノーツを置く（ONSET）」（06-9〜06-13）: 部品を入れる画面 → データの無い打点モード → 解析 → 打点モードの全体 → 分割の一覧 → 3D で置く。
+    部品の状態・解析の応答は自動テストと同じ偽物（本物の部品は取らない）。寄せ直し（onsetSnap）・波形（stemWave）は撮影のサーバーの本物"""
+    ons, parts = onset_song()
+    st_h.use_root(ed)
+    try:
+        onset_stems(ed, parts)
+        on_h.onset_on(ed)   # 「打点も解析する」（テストの環境はオフ）
+        # ---- 06-9: 部品を入れる画面（①種類 ②この PC の GPU・空き・置き場 ③インストール）。データの無い打点モードの［🧩 部品を入れる…］から ----
+        sep_h.sep_mock(ed, status=sep_h.sep_status())
+        t.click_el("#nodeColModeLabel .mlItem[data-mode=onset]")
+        wait_until(ed, "(o=>o&&o.shown&&o.empty==='noSep'&&o.sepBtn)(window._dbgApp.onsets())", "［部品を入れる…］が出ません")
+        t.click_el("#onsetSepBtn")
+        wait_until(ed, f"(d=>!!d&&d.dataset.phase==='choose')(document.querySelector('{sep_h.DLG}'))", "部品を入れる画面が出ません")
+        ed.move(1700, 1060); ed.wait(0.4)
+        t.shot("06-9-onset-install", marks=json.dumps([
+            {"t": f"{sep_h.DLG} .siVars", "n": 1, "at": "l"}, {"t": f"{sep_h.DLG} .siInfo", "n": 2, "at": "l"},
+            {"t": "#siInstall", "n": 3, "at": "b"}]), clip=box(ed, ["#dirtyDlg"], pad=50))
+        sep_h.sep_close(ed)
+        # ---- 06-10: データの無い打点モード（①見出しの ONSET ②［🎯 打点を解析］）。部品が入っている状態にして入り直す ----
+        sep_h.sep_mock(ed, status=sep_h.sep_status(installed=True, pack=sep_h.sep_pack_info("cu128")))
+        t.click_el("#nodeColModeLabel .mlItem[data-mode=nle]"); ed.wait(0.4)
+        t.click_el("#nodeColModeLabel .mlItem[data-mode=onset]")
+        wait_until(ed, "(o=>o&&o.shown&&o.startBtn)(window._dbgApp.onsets())", "［打点を解析］が出ません")
+        ed.move(1700, 1060); ed.wait(0.4)
+        nc = t.rect("#nodecol")
+        t.shot("06-10-onset-start", marks="[{t:'#nodeColModeLabel .mlCur',n:1,at:'r',pad:4,dx:52},{t:'#onsetStartBtn',n:2,at:'r'}]",
+               clip=(round(nc["x"]), round(nc["y"]), 1000, round(t.rect("#overview")["y"] - nc["y"])))
+        # 曲の解析（テンポは今と同じ＝確認の画面なし）→ 続けて打点。結果は見本
+        on_h.onset_mock(ed, ons, upload={"ok": True, "audioId": st_h.song_id()}, status_s1=ana_h.status_seq("structure", onset_struct()),
+                        **st_h.stem_pass())
+        ana_h.start_from_menu(ed)
+        wait_until(ed, "(o=>o&&o.has&&o.fresh)(window._dbgApp.onsets())&&!window._dbgApp.analysis().running", "打点が届きません")
+        # ---- 06-11: 打点モードの全体。上下の境目をドラッグして欄を高くし（歌が音の高さの箱になる）、最初のサビの 2 区間を選んで歌の量を上げる ----
+        sh = t.center("#splitH"); ed.drag(sh[0], sh[1], sh[0], sh[1] + 170, steps=6); ed.wait(0.6)
+        on_h.click_region(ed, 13); on_h.click_region(ed, 17, shift=True)
+        on_h.set_amt(ed, "vocal", 0.58)
+        b = on_h.btn(ed, "click", None); ed.click(b["x"] + b["w"] / 2, b["y"] + b["h"] / 2)   # ♪ 打点を鳴らす を入れる
+        hide_toast(ed)
+        ed.move(1700, 1060); ed.wait(1.5)
+        rect = lambda kind, line, k=None: (lambda b: [b["x"], b["y"], b["w"], b["h"]])(on_h.btn(ed, kind, line, k))
+        st = on_h.oscr(ed, 13)
+        kd, kh = rect("drum", "drums", "kick"), rect("drum", "drums", "hihat")
+        row = lambda y, h: [st["left"], y - h / 2, st["w"] - 4, h]   # 溝も含めた 1 行
+        t.shot("06-11-onset-pane", marks=json.dumps([
+            {"t": "#nodeColModeLabel .mlCur", "n": 1, "at": "r", "pad": 4, "dx": 52},   # 番号は INFO の右
+            {"t": row(st["reg"], 26), "n": 2, "at": "l", "pad": 0, "dy": -8},
+            {"t": rect("on", "vocal"), "n": 3, "at": "l", "pad": 3}, {"t": rect("amt", "vocal"), "n": 4, "at": "b", "pad": 2},
+            {"t": rect("solo", "vocal"), "n": 5, "at": "r", "pad": 3},
+            {"t": [kd[0], kd[1], kh[0] + kh[2] - kd[0], kd[3]], "n": 6, "at": "l", "pad": 3},
+            {"t": row(st["used"], 28), "n": 7, "at": "l", "pad": 0, "dy": -6},
+            {"t": rect("click", None), "n": 8, "at": "l", "pad": 3, "dy": 4}]),
+            clip=(round(nc["x"]) - 46, round(nc["y"]), RIGHT, round(t.rect("#specPane")["y"] + 40 - nc["y"])))
+        b = on_h.btn(ed, "click", None); ed.click(b["x"] + b["w"] / 2, b["y"] + b["h"] / 2)
+        onset_place(ed, t)
+    finally:
+        st_h.restore_root(ed)
 
 
 LINK_NAME = "Chorus" if mts.LANG == "en" else "サビ"   # 3章でリンクするクリップの名前
@@ -956,7 +1117,7 @@ def _rp_kept(ed):
 
 def _rp_export(ed, t, n, first):
     """INFO の書き出しノードから書き出し（first＝出力フォルダを選んで名前を入れる）、書き出しの控えが n 個（音つき）になるまで待つ"""
-    ed.move(1200, 300); ed.wait(0.3); ed.key("Tab"); ed.wait(1.5)   # NLE の上で Tab = INFO へ
+    t.click_el("#nodeColModeLabel .mlItem[data-mode=info]"); ed.wait(1.5)   # 下の列の見出しの INFO を押す（Tab は NLE → 打点 → INFO と回る）
     if first:
         t.click_el("#infoWorld button.oPick"); ed.wait(1.0)
         t.click_el("#infoWorld input.oName"); ed.wait(0.2); t.type("RichTestSong"); ed.wait(0.3)
@@ -1316,14 +1477,14 @@ _AM_INSTALL_AS_STATUS_JS = r"""(()=>{ const of=window.fetch.bind(window);
 
 
 def ask_dialog(ed, t):
-    """6章「曲を解析しますか？」（06-1b。①できること ②次から聞かない ③解析する ④今はしない）。曲を読み込んだ時に出る。
+    """6章「曲を解析しますか？」（06-1b。①できること ②打点も解析する ③次から聞かない ④解析する ⑤今はしない）。曲を読み込んだ時に出る。
     撮ったら［今はしない］で閉じ、テストの環境と同じ（聞かない）へ戻す"""
     ask = ana_h.ASK
     wait_until(ed, f"!!document.querySelector('{ask} .ddBtns button')", "「曲を解析しますか？」が出ません")
     ed.move(1700, 1060); ed.wait(0.4)
     t.shot("06-1b-ask-dialog", marks=json.dumps([
-        {"t": f"{ask} .aaList", "n": 1, "at": "l"}, {"t": f"{ask} .aaChk", "n": 2, "at": "l"},
-        {"t": f"{ask} .ddBtns button[data-v=go]", "n": 3, "at": "b"}, {"t": f"{ask} .ddBtns button[data-v=later]", "n": 4, "at": "b"}]),
+        {"t": f"{ask} .aaList", "n": 1, "at": "l"}, {"t": f"{ask} .aaOnRow", "n": 2, "at": "l"}, {"t": f"{ask} .aaChk", "n": 3, "at": "l"},
+        {"t": f"{ask} .ddBtns button[data-v=go]", "n": 4, "at": "b"}, {"t": f"{ask} .ddBtns button[data-v=later]", "n": 5, "at": "b"}]),
         clip=box(ed, ["#dirtyDlg"], pad=50))
     t.click_el(f"{ask} .ddBtns button[data-v=later]")
     wait_until(ed, f"!document.querySelector('{ask}')", "「曲を解析しますか？」を閉じられません")
@@ -1358,6 +1519,8 @@ def setup(ed, ask=False):
 
 # 本編と別の起動で撮る3章・4章の画像（番号の頭）。画像の番号で指定した時に、要らない起動を省く判定に使う
 SEP_03_04 = ("03-2b", "03-2c", "03-2d", "03-2e", "03-2f", "03-2g", "03-2h", "04-2")   # 単独編集・リンク・難易度間コピーの確認
+ANA_06 = ("06-1", "06-1b", "06-2", "06-3", "06-3b", "06-4", "06-5", "06-6", "06-7", "06-8")   # 曲を解析
+ONSET_06 = ("06-9", "06-10", "06-11", "06-12", "06-13")                                 # 打点でノーツを置く（ONSET）
 BULK_03 = ("03-9", "03-10", "03-11")                                                    # 曲データを読み込んだ時の知らせ
 
 
@@ -1383,13 +1546,23 @@ def main():
     mts.OUT.mkdir(parents=True, exist_ok=True)
     # 3章の単独編集・リンク、4章の難易度間コピーの確認、6章の曲を解析は、別の起動で撮る
     # （クリップの色・名前・マーカーの番号の続きなど、他の画像の状態を変えないため）
-    if mts.want_ch("06") or want_any(SEP_03_04):
+    if want_any(ANA_06 + SEP_03_04):
         with Editor(width=W, height=H) as ed:
             t = setup(ed, ask=True)
             ed.move(960, 800); ed.key("ArrowRight"); ed.key("ArrowRight"); ed.wait(1.0)   # 本編と同じ拍16へ
             edit_only(ed, t)
             song_analysis(ed, t)
             clip_link(ed, t)   # リンクは元へ戻さないので最後
+            print(ed.errors())
+    # 6章の打点（ONSET。打点のデータ・分割「打点」・置いたノーツを、ほかの画像へ持ち込まない）
+    if want_any(ONSET_06):
+        with Editor(width=W, height=H) as ed:
+            mts.use_lang(ed)
+            t = mts.Tut(ed)
+            mts.stub_pickers(ed)
+            t.click_el("#mMapBtn"); ed.wait(0.5)
+            t.click_el(".mbMenu button[data-act=loadsong]"); ed.wait(2.5)
+            onset_shots(ed, t)
             print(ed.errors())
     # 3章の曲データを読み込んだ時の知らせ（音源・BPM・環境・クリップが変わるので別の起動）
     if want_any(BULK_03):
@@ -1453,7 +1626,7 @@ def main():
             {"t": [x4 - 6, g["marker"], 70, g["lanes"] - g["marker"]], "n": 3, "at": "r", "pad": 1},   # マーカー
             # ④⑤の番号は右上（溝の左に置くと、レーンの名前・L/S/M・単独編集の帯に重なる）
             {"t": [g["left"] + g["gut"], g["lanes"], g["w"] - g["gut"], light_top - g["lanes"]], "n": 4, "at": "tr", "pad": -2},
-            {"t": [g["left"] + g["gut"], light_top, g["w"] - g["gut"], g["top"] + g["h"] - light_top], "n": 5, "at": "tr", "pad": -2},
+            {"t": [g["left"] + g["gut"], light_top, g["w"] - g["gut"], g["free"][0] - light_top], "n": 5, "at": "tr", "pad": -2},   # レーンの下の空き（free）は囲まない
             {"t": "#overview", "n": 6, "at": "l", "pad": -2}]),
             clip=box(ed, ["#ndcv", "#overview"], pad=40))
         # クリップの右クリックメニュー（ノーツのクリップがあるレーンを探す）
@@ -1497,8 +1670,8 @@ def main():
           document.body.appendChild(c); return 1; }})()""")
         ed.move(960, 800); ed.wait(0.4)   # 自動調整のボタンからマウスを離す（ホバーの色を写さない）
         tr = t_rect(ed, "#tutToast")
-        t.shot("05-2-song-gain", marks="[{t:'#gainAutoBtn',n:1,at:'r'},{t:'#gainField',n:2,at:'b'},{t:'#tutToast',n:3,at:'r'}]",
-               clip=box(ed, ["#musicGain", "#tutToast", [tr["x"] + tr["w"], tr["y"], 50, tr["h"]]], pad=24))
+        t.shot("05-2-song-gain", marks="[{t:'#gainAutoBtn',n:1,at:'r'},{t:'#gainField',n:2,at:'l'},{t:'#tutToast',n:3,at:'r'}]",   # ②の下は［曲を解析］に重なる
+               clip=box(ed, ["#musicGain", [mg["x"] - 24, mg["y"], 24, mg["h"]], "#tutToast", [tr["x"] + tr["w"], tr["y"], 50, tr["h"]]], pad=24))
         ed.js("document.getElementById('tutToast').remove();true")
         ed.move(960, 800); ed.key("z", ctrl=True); ed.wait(0.5)   # 音量補正を取り消す（後の画像を前と同じ状態で撮る）
         if ed.js("window._dbgApp.songGain().db") != 0:
@@ -1528,7 +1701,7 @@ def main():
         key_hold(ed, "c", "KeyC", 67); ed.wait(0.6)
         t.shot("07-2-color-pie", clip=box(ed, ["#pie"], pad=110, deep=True))
         key_release(ed, "c", "KeyC", 67); ed.wait(0.3)
-        # 自動ライティング: ツールバーのボタン → 確認 → 新しいレーンのクリップ。
+        # 自動ライティング: ツールバーのボタン → 確認 → クリップ（この前に Light 1 へライトを置いている＝一番上に足したレーン）。
         # 9章は「ライトが足りない」状態を撮るので、撮り終えたら取り消す
         ed.move(960, 760); ed.wait(0.3)
         t.shot("07-3-auto-light-button", marks="[{t:'#tbAutoLight',n:1,at:'b'}]", clip=box(ed, ["#maintb"], pad=36))
@@ -1547,7 +1720,7 @@ def main():
         ed.move(960, 800); ed.key("Tab"); ed.wait(1.0)   # NOTESへ戻す
 
         # ---- 8章・13章: INFO（曲情報を入れ、書き出しノードをもう1つ作る） ----
-        ed.move(1200, 300); ed.wait(0.3); ed.key("Tab"); ed.wait(1.5)
+        t.click_el("#nodeColModeLabel .mlItem[data-mode=info]"); ed.wait(1.5)   # 下の列の見出しの INFO を押す
         for f, text in (("name", "My First Map"), ("artist", "NLM Tutorial"), ("author", "YourName")):
             t.click_el(f"#infoWorld input[data-f={f}]"); ed.wait(0.2); t.type(text); ed.wait(0.2)
         ir = t.rect("#inspcol")
@@ -1577,6 +1750,7 @@ def main():
         ed.move(1200, 300); ed.key("Tab"); ed.wait(1.0)   # NLEへ戻す
 
         # ---- 12章・1章: 環境設定 ----
+        ed.js("localStorage.removeItem('bsnm_onsetAna');true")   # 「打点も解析する」の行を、初めて使う人と同じ「自動: …」で写す（テストの環境は自分で選んだオフ）
         t.click_el("#mbSettings"); ed.wait(0.3); t.click_el(".mbMenu button[data-act=settings]"); ed.wait(0.6)
         # 01-4: いちばん上の「操作モード」の行（ChroMapper モードの節。切り替えはせず、NLM オリジナルモードのまま撮る）
         op = t.rect("#settingsBox .opModeRow")
@@ -1585,7 +1759,7 @@ def main():
                clip=(round(sb["x"]) - 50, round(sb["y"]) - 20, round(sb["w"]) + 70, round(op["y"] + op["h"] - sb["y"]) + 70))
         # 「曲の解析」の2つと「置いたら向きを反転」のチェックは、テストの環境（聞かない・案内しない・オフ）でなく初めて使う人と同じ（オン）に見せる
         # （表示だけ・撮った後に戻す）
-        # アプリケーション設定の欄は箱の中でスクロールする＝12-1 は「ノーツのレーンの本数」が欄の上端に来るまで、12-1b は一番下までスクロールして撮る
+        # アプリケーション設定の欄は箱の中でスクロールする＝12-1 は「ノーツのレーンの本数」が欄の上端に来るまで、12-1b は「曲の解析」が上端に来るまでスクロールして撮る
         ed.js("""(()=>{ for(const id of ['anaAskOn','anaGuideOn','autoFlipChk']) document.getElementById(id).checked=true;
           const lanes=document.getElementById('laneRatio').closest('.slRow'); lanes.id='tutSetLanes';
           document.getElementById('anaAskOn').closest('.row').id='tutSetAna';
@@ -1597,7 +1771,7 @@ def main():
         t.shot("12-1-settings", marks="""[{t:'#settingsBox .setTabs',n:1,at:'l'},{t:'#settingsReset',n:2,at:'l'},
           {t:'#tutSetLanes',n:3,at:'l'},{t:'#tutSetFlip',n:4,at:'l'}]""",
                clip=box(ed, ["#settingsBox"], pad=40))
-        ed.js("(p=>{ p.scrollTop=p.scrollHeight; return 1; })(document.querySelector('#settingsBox .setPanel.on'))")
+        ed.js("(p=>{ p.scrollTop+=document.getElementById('tutSetAna').getBoundingClientRect().top-p.getBoundingClientRect().top-6; return 1; })(document.querySelector('#settingsBox .setPanel.on'))")
         ed.wait(0.3)
         t.shot("12-1b-settings-lower", marks="[{t:'#tutSetAna',n:5,at:'l'},{t:'#tutSetBak',n:6,at:'l'}]",
                clip=box(ed, ["#settingsBox"], pad=40))
@@ -1608,6 +1782,7 @@ def main():
                clip=box(ed, ["#settingsBox"], pad=40))
         t.click_el("#settingsBox .setTab[data-tab=app]"); ed.wait(0.3)
         t.click_el("#settingsClose"); ed.wait(0.4)
+        ed.js("localStorage.setItem('bsnm_onsetAna','0');true")
 
         # ---- 9章: 譜面チェック・BL評価リスト・難易度を測る ----
         # 結果は今の難易度（Hard）だけ開き、別の難易度は閉じて出す＝それを写すため、Hard のノーツを Expert へコピーしておく
@@ -1679,7 +1854,7 @@ def main():
             const f=new File([blob],'my-cover.png',{type:'image/png'});
             return [{kind:'file',name:'my-cover.png',getFile:async()=>f}]; };
           return 1; })()""")
-        ed.move(1200, 300); ed.key("Tab"); ed.wait(1.5)   # INFOへ（8章で拡大したままなので、.で全体が見える位置へ戻す）
+        t.click_el("#nodeColModeLabel .mlItem[data-mode=info]"); ed.wait(1.5)   # INFOへ（8章で拡大したままなので、.で全体が見える位置へ戻す）
         ed.move(1200, 300); ed.key("."); ed.wait(0.8)
         t.click_el("#tutOut0 h3"); ed.wait(0.5)   # 8章で足した書き出しノード（何もつながっていない）から、元の書き出しノードへ
         t.click_el("#tutN_cover .nPick")
@@ -1698,7 +1873,7 @@ def main():
         t.click_el("#dirtyDlg button.pri")
         wait_until(ed, "!document.querySelector('#mcPanel .mcFix[data-fix=cover]')", "補正した後もカバー画像の項目が残っています")
         t.click_el("#mcPanel .mcClose"); ed.wait(0.5)
-        ed.move(1200, 300); ed.key("Tab"); ed.wait(1.5)   # INFOのカバー画像ノード
+        t.click_el("#nodeColModeLabel .mlItem[data-mode=info]"); ed.wait(1.5)   # INFOのカバー画像ノード
         ed.move(1200, 300); ed.key("."); ed.wait(0.8)
         nr = t.rect("#nodecol")
         for _ in range(8):   # カバー画像ノード全体（下端の補正の表示まで）が INFO 画面の高さに入るまで縮小する
@@ -1724,7 +1899,7 @@ def main():
         if mts.wanted("09-7-") or mts.wanted("09-8-"):
             ed.move(1200, 300); ed.key("Tab"); ed.wait(1.0)   # NLEへ
             automodder_shots(ed, t)
-            ed.move(1200, 300); ed.key("Tab"); ed.wait(1.5)   # INFOへ戻す
+            t.click_el("#nodeColModeLabel .mlItem[data-mode=info]"); ed.wait(1.5)   # INFOへ戻す
         t.click_el("#tutOut1 h3"); ed.wait(0.5)   # アクティブな書き出しノードを元に戻す（難易度を測るの画像を前と同じ状態で撮る）
         ed.move(1200, 300); ed.key("Tab"); ed.wait(1.0)   # NLEへ戻す
 

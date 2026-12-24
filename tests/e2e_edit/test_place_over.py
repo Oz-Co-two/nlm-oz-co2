@@ -352,3 +352,43 @@ def test_place_over_arc_linked(t):
     a = objs(ed)['arcs'][0]
     t.eq((_at(ed, 1)[0], a['c'], a['d']), ([(1, 0, 1, 2)], 1, 2), '色を変えて上書き＝アークの色もついてくる')
     t.no_errors()
+
+
+def test_place_over_onset_snap(t):
+    '''分割「打点」（打点で置く補助・master の作業）でも、上書きの相手を探す拍は置く拍と同じ（placePlan・placeCellObj は autoFlipBeat＝placeSnap・
+    note-feedback を取り込んだ時に足した確かめ・2026-12-18）: 3 連符の打点 8⅓ に置いたノーツを、変えていないブラシで押すと選択・
+    手で向きを変えたブラシで押すと同じ拍のまま上書き（1/4 に丸めた拍に新しく置かない）'''
+    from analysis_helpers import ana_mock
+    from onset_helpers import open_with_onsets, sample_onsets, wait_fresh
+    amt = {"vocal": 0.5, "drums": 0.5, "bass": 0.5, "other": 0.5}
+    pick = {"v": 1, "regions": [{"beat": 0, "key": "A", "on": ["drums"], "amt": amt, "drum": ["kick", "snare"]},
+                                {"beat": 8, "key": "B", "on": ["other"], "amt": {**amt, "other": 1}, "drum": ["kick", "snare"]}]}
+    b13 = 100 / 12   # 8⅓（打点の区間 B は 1/3 拍ずつ）
+    ed = open_ed(t)
+    ana_mock(ed)   # 寄せ直し（onsetSnap）は本物のテストのサーバー
+    open_with_onsets(ed, sample_onsets(), pick)
+    wait_fresh(ed)
+    wait_until(ed, "window._dbgApp.state().camMode==='place'", label="配置モード")
+    ed.js("window._dbg.rt.setSnap(0.25);window._dbg.rt.setSnap('onset');true")
+    wait_until(ed, "window._dbgApp.onsetSnap().on&&window._dbgApp.onsetSnap().active", label="分割「打点」")
+    hover_off_grid(ed)
+    for _ in range(20):
+        if abs(state(ed)['cur'] - b13) < 1e-9:
+            break
+        b0 = state(ed)['cur']
+        ed.key('ArrowRight')
+        wait_until(ed, f"window._dbgApp.state().cur!=={b0!r}", timeout=5, label=f"→ で次の打点へ（{b0} から）")
+    t.eq(state(ed)['cur'], b13, "8⅓ へ（打点のまま）")
+    frames(ed)
+    n0 = len(ed.js("window._dbgApp.notes().notes"))
+    place_at(ed, 1, 0)
+    t.eq(notes_at(ed, b13), [{"x": 1, "y": 0, "c": 0, "d": 1}], "8⅓ に置いた（赤の↓）")
+    p = _click(ed, 1, 0)
+    t.eq((p['act'], notes_at(ed, b13)), ('select', [{"x": 1, "y": 0, "c": 0, "d": 1}]), "変えていないブラシで押す＝選択（書き換えない）")
+    _wheel_brush(ed, 1, 100)   # ↓→↙（手で決めた向き）
+    d = state(ed)['brush']['d']
+    t.ok(d != 1, f"ブラシの向きを手で変えた: {d}")
+    p = _click(ed, 1, 0)
+    t.eq((p['act'], notes_at(ed, b13)), ('over', [{"x": 1, "y": 0, "c": 0, "d": d}]), "手で変えたブラシで押す＝同じ拍のまま上書き")
+    t.eq(len(ed.js("window._dbgApp.notes().notes")), n0 + 1, "新しいノーツは増えない（1/4 に丸めた拍などに置かない）")
+    t.no_errors()

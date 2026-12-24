@@ -4,7 +4,7 @@
 import json
 
 from e2e_helpers import wait_until, counts
-from nle_helpers import (open_nle, clips, clip_xy, hover, menu, export_dat, nle, nle_mouse, scr, lane_y, show_lane, undo, take_errors, hover_canvas)
+from nle_helpers import (fit_lanes, open_nle, clips, clip_xy, hover, menu, export_dat, nle, nle_mouse, scr, lane_y, show_lane, undo, take_errors, hover_canvas)
 
 
 def _visible_notes(ed):
@@ -45,6 +45,7 @@ def test_mute_key_display_only(t):
 def test_solo_key(t):
     '''空のレーンをS（ソロ）→同じグループの他のレーンのノーツが3Dから消える・ライトのレーンには効かない・ソロとミュートは同時にONにならない'''
     ed = open_nle(t, "rich")
+    fit_lanes(ed)
     before = export_dat(ed)
     nc = clips(ed, "n")[0]
     lights0 = ed.js("window._dbgApp.lights().events.length")
@@ -155,8 +156,8 @@ def test_lane_add_remove(t):
 
 
 def test_hidden_clip_part_not_clickable(t):
-    '''スクロールで表示窓の外に隠れたクリップの部分は押せない（2026-10-20・ノーツのレーンが 45px になり、隠れる所が増えた）:
-    素材 basic のクリップは一番下の Notes 1 で、既定の画面では上の数pxしか見えない。その下（ライトのレーンの上）を押してもノーツのクリップは選ばれず、
+    '''スクロールで表示窓の外に隠れたクリップの部分は押せない（2026-10-20）:
+    素材 basic のクリップは一番下の Notes 1 で、既定の画面では見えない。その下（ライトのレーンの上）を押してもノーツのクリップは選ばれず、
     範囲選択でも囲めない。ノーツのグループをスクロールして見せると押せる'''
     ed = open_nle(t, "basic")
     c = clips(ed, "n")[0]
@@ -195,9 +196,10 @@ def _wait_scroll(ed, lk, want, what):
 
 
 def _same_place(t, ed, lk, what):
-    """左右のつまみが同じ所にある（描画の次のフレームで揃うのを待つ）"""
+    """左右のつまみが同じ所にある（描画の次のフレームで揃うのを待つ）。つまみは 0.5px より小さい動きでは描き直さない（syncLaneSb）ので、動ける幅に対する 0.5px ぶんまでは同じと見る"""
     right, left = _SB[lk]
-    js = f"(a=>b=>Math.abs(a.frac-b.frac)<0.02)({_SB_JS}({json.dumps(right)}))({_SB_JS}({json.dumps(left)}))"
+    js = (f"(a=>b=>Math.abs(a.frac-b.frac)<0.02+1.1/Math.min(a.trH-a.thH,b.trH-b.thH))"
+          f"({_SB_JS}({json.dumps(right)}))({_SB_JS}({json.dumps(left)}))")
     wait_until(ed, js, label=f"{what}: 左右のつまみが同じ所")
 
 
@@ -271,9 +273,10 @@ def test_lane_scrollbar_left(t):
     _wait_scroll(ed, "l", nle(ed)["scroll"]["maxL"], "ライトの左のつまみを一番下まで")
     _same_place(t, ed, "l", "ライト")
     t.eq(_scroll(ed, "n"), s["laneH"], "ノーツのグループは動かない")
-    # スクロールできないグループ: 空のプロジェクトでノーツ1本（ライト5本）＝ノーツは左右とも隠れ、ライトは左右とも出る
-    ed = t.fresh()   # 新規はノーツ1本・ライト3本（2026-10-20）→ ライトを2本足して 1:5
-    ed.js("(()=>{const rt=window._dbg.rt; rt.laneAdd('l'); rt.laneAdd('l'); return true})()")
+    # スクロールできないグループ: ノーツ1本（ライト5本）＝ノーツは左右とも隠れ、ライトは左右とも出る
+    ed = t.fresh()   # 新規はノーツ2本・ライト1本（2026-12-21）→ 1:5 に
+    menu(ed, scr(ed)["left"] + 20, lane_y(ed, "n", 0), "レーンを削除")   # 溝の右クリック
+    ed.js("(()=>{const rt=window._dbg.rt; for(let i=0;i<4;i++) rt.laneAdd('l'); return true})()")
     wait_until(ed, "(g=>g.lanes.n===1&&g.lanes.l===5)(window._dbgApp.nle())", label="ノーツ1・ライト5")
     ed.wait(0.3)
     g = nle(ed)
@@ -308,6 +311,7 @@ def test_lane_scrollbar_left_ui_scale(t):
 def test_lane_add_resets_solo_mute(t):
     '''レーンを追加するとソロ/ミュートは外れ（位置で覚えているため）、ロックは同じレーンに付いたまま1段ずれる'''
     ed = open_nle(t, "rich")
+    fit_lanes(ed)
     hover(ed, 8, "n", 0); ed.key("l")
     hover(ed, 8, "n", 1); ed.key("m")
     wait_until(ed, "window._dbgApp.nle().mute.length===1&&window._dbgApp.nle().lock.length===1", label="ロックとミュート")

@@ -129,7 +129,7 @@ def test_mod_keys_nle(t):
     ku(ed, "Shift")
     press(ed, "Shift + Tab")
     press(ed, "Shift + R")
-    t.ok(ed.js("document.getElementById('nodeColModeLabel').textContent").startswith("NLE") and not ed.js("window._dbgApp.nle().razor"), "Shift+Tab・Shift+R は何もしない")
+    t.ok(ed.js("window._dbgApp.view()") == "nle" and not ed.js("window._dbgApp.nle().razor"), "Shift+Tab・Shift+R は何もしない")   # 見出しは NLE・打点・INFO を並べた形（打点の作業）＝画面は view() で見る
     ed.click(x, y)
     press(ed, "Shift + C")
     t.eq(st()["clips"], base["clips"] + 1, "Shift+C＝カット（拍 8 で 2 つに）")

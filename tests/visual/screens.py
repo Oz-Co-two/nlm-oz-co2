@@ -10,7 +10,8 @@
 
 ■ 手順の部品（steps / leave に並べる）
   click(sel) / rclick(sel or (x,y)) / key(k, at=sel or (x,y), ctrl=, shift=) / tab(pane) / wait(秒) / js(式) / until(式)
-  pane は 'nle'（右上: NLE⇄INFO）/ 'main'（下: NOTES⇄LIGHTING）/ 'pv'（左上: MEDIA→PREVIEW→REPLAY→MEDIA）。
+  pane は 'nle'（右上: NLE→打点→INFO→NLE）/ 'main'（下: NOTES⇄LIGHTING）/ 'pv'（左上: MEDIA→PREVIEW→REPLAY→MEDIA）。
+  下の列を INFO へ直接移すのは to_info（見出しの「INFO」を押す）。
 
 ■ 比較から除く所
   hide: 撮影の間だけ visibility:hidden にする（上に重なる操作部品は写る）。3Dビューの canvas のように中身が揺れる所。
@@ -100,6 +101,15 @@ def key(k, at=None, wait_s=0.25, **mods):
     return f
 
 
+def speed(pct):
+    """再生速度のスライダーを pct% にする（js/audio/play-speed.js）"""
+    def f(ed):
+        ed.js(f"(e=>{{ e.value={pct}; e.dispatchEvent(new Event('input',{{bubbles:true}})); return 1; }})(document.getElementById('speedSl'))")
+        ed.wait(0.1)
+    f.__name__ = f'speed({pct})'
+    return f
+
+
 _PANE = {'nle': '#nodeColBar', 'main': '#mainModeLabel', 'pv': '#pvModeLabel'}
 
 
@@ -113,6 +123,17 @@ def tab(pane, wait_s=1.0):
         ed.wait(wait_s)
     f.__name__ = f'tab({pane})'
     return f
+
+
+def to_info(ed):
+    """下の列の見出しの「INFO」を押して INFO へ（2026-12-13 から Tab は NLE → 打点 → INFO と回る）"""
+    x, y = _center(ed, '#nodeColModeLabel .mlItem[data-mode=info]')
+    ed.click(x, y)
+    for _ in range(40):
+        if ed.js("window._dbgApp.view()==='info'"):
+            break
+        ed.wait(0.1)
+    ed.wait(1.5)
 
 
 def wait(s):
@@ -143,8 +164,8 @@ def until(expr, timeout=15, what=None):
 
 
 def nle_clip_point(ed):
-    """NLEのノーツのクリップ（拍1付近・クリップのあるレーン）の位置。レーンがノーツの表示窓の下に隠れていれば見えている所
-    （既定の画面では素材 basic のクリップのある一番下の Notes 1 は上の数pxしか見えない）"""
+    """NLEのノーツのクリップ（拍1付近・クリップのあるレーン）の位置。レーンが表示窓の下に半分隠れていれば見えている所
+    （素材 rich のクリップは一番上の Notes 3＝いつも見える。レーンの高さは固定なので、既定の画面で下のレーンを使う時はスクロールが要る）"""
     g = ed.js("window._dbgApp.nleScreen(1)")
     n = ed.js("window._dbgApp.nle()")
     tr = next((c['track'] for c in n['clips'] if c['lk'] == 'n'), len(g['notes']) - 1)
@@ -251,6 +272,15 @@ def lib_head_rclick(ed):
     return _center(ed, '#libTable .ltH[data-col=stars]')
 
 
+def nle_tall(ed):
+    """NLE の欄を広げる（素材 rich のノーツ3本・ライト3本が全部見え、その下にレーンの無い「空き」が出る高さ・2026-12-21）"""
+    ed.js("document.getElementById('toprow').style.height='670px';window.dispatchEvent(new Event('resize'));true")
+    ed.wait(0.3)
+    a, b = ed.js("window._dbgApp.nleScreen(0)")['free']
+    if b - a < 20:
+        raise AssertionError(f"準備の手順: レーンの下の空きが出ません（{a}〜{b}）")
+
+
 def edit_only_on(ed):
     """単独編集: NLE の Notes 2（ノーツの段1）の溝の2段目の帯のスイッチを押す（素材 rich の中身は Notes 3 にある）"""
     b = next(b for b in ed.js("window._dbgApp.nleScreen(0)")['eo'] if b['t'] == 1)
@@ -340,7 +370,7 @@ SCENES = [
         Screen('map_menu', '譜面作りのメニュー（解析の結果が無い＝下の2つは灰色）', steps=[click('#mMapBtn')], leave=[click('#mMapBtn')]),
         Screen('check_menu', '確かめるのメニュー', steps=[click('#mCheckBtn')], leave=[click('#mCheckBtn')]),
         Screen('review_menu', '審査のメニュー', steps=[click('#mReviewBtn')], leave=[click('#mReviewBtn')]),
-        Screen('prefs_menu', '環境設定のメニュー（「環境設定…」の1行）', steps=[click('#mbSettings')], leave=[click('#mbSettings')]),
+        Screen('prefs_menu', '環境設定のメニュー（「環境設定…」と「打点の解析の部品…」）', steps=[click('#mbSettings')], leave=[click('#mbSettings')]),
         Screen('help_menu', 'ヘルプのメニュー', steps=[click('#mHelpBtn')], leave=[click('#mHelpBtn')]),
         Screen('about', '「NLM について」（ヘルプのメニュー。プラグインは未導入）',
                steps=[click('#mHelpBtn'), click('.mbMenu button[data-act=about]'),
@@ -351,17 +381,23 @@ SCENES = [
         Screen('snap_panel', 'スナップの一覧（ツールバー）', steps=[click('#tbSnapBtn')], leave=[click('#tbSnapBtn')]),
         Screen('dir_panel', 'ノーツの向きの一覧（ツールバー）', steps=[click('#tbModeNote')], leave=[click('#tbModeNote')]),
         Screen('env_panel', '環境（ステージ）の一覧', steps=[click('#sqEnvBtn')], leave=[click('#sqEnvBtn')]),
-        Screen('vol_panel', '個別の音量（右のフェーダーの上のボタン）: マスター・ミュージック・ノーツ音・メトロノームの縦のスライダーと、書き出す曲の音量は変わらない旨', steps=[click('#volPanelBtn')], leave=[click('#volPanelBtn')]),
+        Screen('vol_panel', '個別の音量（右のフェーダーの上のボタン）: マスター・ミュージック・ノーツ音・メトロノーム・打点の試聴の縦のスライダーと、書き出す曲の音量は変わらない旨', steps=[click('#volPanelBtn')], leave=[click('#volPanelBtn')]),
+        Screen('speed_slow', '再生速度 50%（下の再生のツールバー。遅い間はだいだい色。100% の時の見た目は main）', steps=[speed(50)], leave=[speed(100)]),
         Screen('color_panel', 'ノーツ色のカラーパレット', steps=[click('#tbColSw')], leave=[key('Escape'), js("document.getElementById('cpanel')?.remove()")]),
         Screen('clip_menu', 'NLEのクリップの右クリックメニュー', steps=[rclick(nle_clip_point)],
                leave=[js("document.getElementById('ctxmenu').style.display='none'")]),
     ]),
+    Scene('狭い窓', FIXTURE, [
+        Screen('speed_narrow', '狭い窓（1024×700）の再生のツールバー: 再生速度 50%・時刻の箱とスライダーを縮める（早見表はたたむ＝開いたままだとこの大きさでは重なる）',
+               steps=[js("document.querySelectorAll('.mkFold').forEach(b=>{ if(!b.closest('.keysFolded')) b.click(); })"), speed(50)],
+               ignore=['#libSize', '#sbN']),   # この大きさでは前から: MEDIA の大きさのスライダーがはみ出す・低い欄のレーンの ▼ が切れる
+    ], size=(1024, 700)),
     Scene('LIGHTING', FIXTURE, [
         Screen('lighting', 'LIGHTING（下の3DビューでTab）', steps=[tab('main')]),
         Screen('auto_light_dialog', '自動ライティングの確認画面', steps=[click('#tbAutoLight'), until("!!document.getElementById('dirtyDlg')")]),
     ]),
     Scene('INFO', FIXTURE, [
-        Screen('info', 'INFO（曲情報・難易度・カバー・試聴・書き出しノード）', steps=[tab('nle', 1.5)]),
+        Screen('info', 'INFO（曲情報・難易度・カバー・試聴・書き出しノード。見出しの「INFO」を押す）', steps=[to_info]),
     ]),
     Scene('PREVIEW', FIXTURE, [
         Screen('preview', 'PREVIEW（左上でTab）', steps=[tab('pv', 1.5)]),
@@ -379,8 +415,8 @@ SCENES = [
     ], setup=[replay_setup]),
     Scene('環境設定', FIXTURE, [
         Screen('settings_app', '環境設定: アプリケーション設定', steps=[click('#mbSettings'), click('.mbMenu button[data-act=settings]', 0.6)]),
-        Screen('settings_app_view', '環境設定: アプリケーション設定（下へ送った所・直前ノーツ表示・床の拍の線・置いたら向きを反転）',
-               steps=[js("document.getElementById('auxPrevShow').closest('.row').scrollIntoView({block:'start'}); document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop-=8")],   # 行の境目に合わせる（途中だと端の行の文字が切れて崩れになる）
+        Screen('settings_app_view', '環境設定: アプリケーション設定（下へ送った所・新規作成のノーツのレーンの本数・直前ノーツ表示・床の拍の線・置いたら向きを反転）',
+               steps=[js("document.getElementById('laneRatio').closest('.slRow').scrollIntoView({block:'start'}); document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop-=20")],   # 上下の端を行の境目に合わせる（途中だと端の行の文字が切れて崩れになる。レーンの高さの行を外し、本数の行に注記を足した時に測り直した・下の端は「同じ向きの連続の警告」の見出しの下）
                leave=[js("document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop=0")]),   # 一番上（操作モードの行）へ戻す
         Screen('settings_vol', '環境設定: 音量設定', steps=[click('#settingsBox .setTab[data-tab=vol]')]),
         Screen('settings_preview', '環境設定: Preview設定', steps=[click('#settingsBox .setTab[data-tab=preview]')]),
@@ -439,12 +475,12 @@ SCENES = [
                       lib_scroll_to_stars]),
     ], setup=[media_lib_setup]),
     Scene('単独編集', FIXTURE, [
-        Screen('edit_only', '単独編集: Notes 2 をオン（溝の2段目の帯＝オンは深緑・オフは灰色・レーンのうっすらした色・3Dの左下の「✎ 単独編集: Notes 2」）',
-               steps=[edit_only_on]),
+        Screen('edit_only', '単独編集: Notes 2 をオン（溝の2段目の帯＝オンは深緑・オフは灰色・レーンのうっすらした色・3Dの左下の「✎ 単独編集: Notes 2」）。欄を広げてあり、ライトのレーンの下はレーンの無い空き（一段暗い）',
+               steps=[nle_tall, edit_only_on]),
         Screen('edit_only_band', '単独編集: 他のレーンのノーツをクリックした時の帯（3Dの上・ツールバーの下）',
                steps=[edit_only_click_other, until("document.getElementById('eoBand').classList.contains('on')", what='単独編集の帯')],
                popups=['#eoBand']),   # 帯は3Dの上に浮かぶ層（早見表の上に重なってよい・少しで消える）
-    ]),
+    ], size=(1600, 1180)),   # NLE の欄を広げた分だけ窓も高く（3Dビューの早見表が入りきらないと重なる）
     Scene('リンクしたクリップ', FIXTURE, [
         Screen('link_parent_dialog', 'リンク: 2つを選んで K → 親を選ぶ画面（名前・拍・曲の時刻・レーン・難易度・ノーツ数・消えるノーツの数）',
                steps=[link_dup, link_press_k, until("!!document.querySelector('#dirtyDlg[data-lk=parent-link]')", what='親を選ぶ画面')],
@@ -477,6 +513,46 @@ SCENES = [
 def _ana():
     import analysis_helpers   # tests/_lib（nlmtest が読み込み先に足している）
     return analysis_helpers
+
+
+def _tail():
+    import tail_helpers   # tests/_lib
+    return tail_helpers
+
+
+def tail_song(ed):
+    """終わりがだんだん小さくなって無音になる 36 秒の曲（曲の終わりを詰める）"""
+    _tail().load_tail_song(ed)
+    ed.wait(0.8)
+
+
+def tail_warn(ed):
+    """注意の文が並ぶ所: 最後のノーツの 2 秒後・フェード 5 秒・後ろにライト"""
+    _tail().set_slider(ed, "stAfter", 2)
+    _tail().set_slider(ed, "stFadeSl", 5)
+
+
+def tail_lights(ed):
+    ed.js("""(()=>{ const rt=window._dbg.rt, L=JSON.parse(rt.dumpDomain('light')); for(const b of [40,50]) L.lightEvents.push({beat:b,et:1,i:5,f:1,_tr:0,raw:null}); rt.restoreDomain('light',JSON.stringify(L)); return 1; })()""")
+    ed.wait(0.3)
+
+
+def tail_do(ed):
+    """手で 20 秒・フェード 4 秒にして［詰める］"""
+    _tail().type_sec(ed, "0:20")
+    _tail().set_slider(ed, "stFadeSl", 4)
+    _tail().press(ed, "ok")
+
+
+SCENES.append(Scene('曲の終わりを詰める', FIXTURE, [
+    Screen('song_tail_dialog', '曲の終わりを詰める: 溝の［✂ 終わりを詰める］を押した画面（波形・切る所の線・フェードの形・①音が小さくなった所 ②最後のノーツの後 ③手で・フェードアウト・今と後の長さ）',
+           steps=[tail_song, tail_lights, click('#tailBtn'), until("!!window._dbgApp.tail().dlg", what='画面')]),
+    Screen('song_tail_warn', '曲の終わりを詰める: 注意の文（2 秒の下限・フェードが最後のノーツに掛かる・後ろのライト・試聴ノード）', steps=[tail_warn]),
+    Screen('song_tail_done', '曲の終わりを詰める: 詰めた後の NLE（Music が短くなり、フェードの形・溝のボタンは青緑の「✓ 終わりを詰めた」）',
+           steps=[tail_do, until("window._dbgApp.tail().btn.cls==='on'&&window._dbgApp.dirty().lamp", what='詰めた後・未保存のランプ')]),
+    Screen('song_tail_again', '曲の終わりを詰める: もう詰めてある時の画面（今の値で開く・［元の長さに戻す］）',
+           steps=[click('#tailBtn'), until("!!window._dbgApp.tail().dlg", what='画面')], leave=[key('Escape')]),
+]))
 
 
 def analysis_mock_hold(ed):
@@ -550,7 +626,7 @@ def analysis_guide_run(ed):
 # 解析が終わった時の「次にやること」の案内と、溝の［🧩 クリップを作る］（2026-10-20）
 SCENES.append(Scene('曲の解析の案内', FIXTURE, [
     Screen('analysis_guide', '曲の解析: 解析が終わった時の「次にやること」の案内（確かめ方の3つの手順・ボタンの場所の画像（赤枠）・次から出さない・［わかった］）',
-           steps=[analysis_guide_run, until("(i=>!i||i.complete)(document.querySelector('#dirtyDlg[data-ana=guide] img'))", what='案内の画像')]),
+           steps=[analysis_guide_run, until("(i=>!i||i.complete)(document.querySelector('#dirtyDlg[data-ana=guide] img'))&&window._dbgApp.dirty().lamp", what='案内の画像・未保存のランプ')]),   # ランプは解析の結果が届いてから最大 4 秒で点く＝点くまで待つ（analysis_band と同じ・tests/README.md「たまに出るエラーの記録」）
     Screen('analysis_band_clips_btn', '曲の解析: 帯の溝の［🧩 クリップを作る］（案内を閉じた後・光り終わってから。帯の溝だけが下へ延び、スペクトログラムは詰めない）',
            steps=[click('#dirtyDlg[data-ana=guide] .ddBtns button.pri', 0.3), until("!window._dbgApp.analysis().clipsBtn.glow", what='光り終わる')]),
     # 2026-10-20: 一度クリップを作った後は彩度を落とした暗い紫（もう一度押せる）
@@ -560,10 +636,256 @@ SCENES.append(Scene('曲の解析の案内', FIXTURE, [
 ]))
 
 
+def analysis_ask_onset_load(ed):
+    """「打点も解析する」がオンの「曲を解析しますか？」: 曲をパートに分ける部品が入っていない（状態は偽物）＝打点の箇条・両方の時間の目安・解析中も編集できる旨・
+    チェックの行にインストールが要る旨（注意の色）と［部品について…］（2026-12-13）。前の画面の確認を閉じてから、別の名前の曲を取り込む"""
+    A = _ana()
+    A.click_sel(ed, '#dirtyDlg[data-ana=ask] .ddBtns button[data-v=later]')
+    _ons().onset_on(ed)
+    _sep().sep_mock(ed, status=_sep().sep_status())
+    A.load_song_media(ed, 'song3.wav')
+
+
+def analysis_guide_onset_run(ed):
+    """打点も解析した時の「次にやること」の案内（3つの手順と画像の後に、打点モードへの入り方と分割「打点」の2段）: 出す設定にして、偽の応答で解析と打点の仕事"""
+    A = _ana()
+    A.guide_on(ed)
+    _ons().onset_on(ed)
+    _ons().onset_mock(ed)
+    A.click_sel(ed, '#anaStartBtn')
+
+
 # 曲を取り込んだ時の「曲を解析しますか？」（2026-10-20）。溝の［🎼 曲を解析］（紫の塗り）は 'main' 等の画面にも写る
 SCENES.append(Scene('曲の解析の確認', FIXTURE, [
-    Screen('analysis_ask', '曲の解析: 曲を取り込んだ時の「曲を解析しますか？」（解析すると何ができるか・後で解析する入口・次から聞かない・［解析する］［今はしない］）',
+    Screen('analysis_ask', '曲の解析: 曲を取り込んだ時の「曲を解析しますか？」（解析すると何ができるか・「打点も解析する」のチェック＝外れている・部品が要る旨と［部品について…］・後で解析する入口・次から聞かない・［解析する］［今はしない］）',
            steps=[analysis_ask_load, until("!!document.querySelector('#dirtyDlg[data-ana=ask]')", what='曲を解析しますか')]),
+    # 2026-12-13: 「打点も解析する」がオン（部品が入っていない時）
+    Screen('analysis_ask_onset', '曲の解析: 「打点も解析する」がオンの「曲を解析しますか？」（打点の箇条・時間の目安・解析中も編集できる旨・チェックの行に部品のインストールが要る旨（注意の色）と［部品について…］）',
+           steps=[analysis_ask_onset_load, until("(d=>!!d&&d.dataset.onset==='noSep')(document.querySelector('#dirtyDlg[data-ana=ask]'))", what='曲を解析しますか（打点）')]),
+]))
+
+
+# 打点も解析した時の「次にやること」の案内（2026-12-13）
+SCENES.append(Scene('曲の解析の案内（打点）', FIXTURE, [
+    Screen('analysis_guide_onset', '曲の解析: 打点も解析した時の「次にやること」の案内（3つの手順・ボタンの画像の後に 4・5 番＝打点モードへの入り方と区間ごとのパート・分割「打点」）',
+           steps=[analysis_guide_onset_run, until("(d=>!!d&&d.dataset.onset==='1')(document.querySelector('#dirtyDlg[data-ana=guide]'))", what='案内（打点）'),
+                  until("(i=>!i||i.complete)(document.querySelector('#dirtyDlg[data-ana=guide] img'))&&window._dbgApp.dirty().lamp", what='案内の画像・未保存のランプ')]),   # 未保存のランプが点くまで待つ（analysis_guide と同じ）
+]))
+
+
+# 曲の取り込みから打点の解析までの流れ（2026-12-13・利用者と決めた形・tests/e2e_nle/test_onset_flow.py）: 部品を入れ終わった時の確認と、打点が届いた時の帯の上の知らせ
+def onset_ask_after_install(ed):
+    """メニューの部品を入れる画面で、入っていなかった部品を入れ終わって閉じる（状態は偽物・CPU）→「今の曲の打点の解析を始めますか？」"""
+    P = _sep()
+    done = P.sep_status(installed=True, pack=P.sep_pack_info("cpu"), gpu=P.GPU_NONE, job=P.sep_job("done", stage="done", progress=1.0))
+    P.sep_mock(ed, status=[P.sep_status(gpu=P.GPU_NONE), {"waitFor": "oa", "then": P.sep_status(gpu=P.GPU_NONE, job=P.sep_job())}, done],
+               install=P.sep_status(gpu=P.GPU_NONE, job=P.sep_job()))
+    ed.js("document.querySelector('.mbMenu button[data-act=sepinstall]').click();true")
+    P.wait_phase(ed, "choose")
+    P.sep_click(ed, "#siInstall")
+    P.wait_phase(ed, "installing")
+    P.sep_click(ed, "#siClose")
+    P.wait_closed(ed)
+    P.sep_go(ed, "oa")
+
+
+def onset_done_run(ed):
+    """「打点も解析する」をオンにして溝の［🎼 曲を解析］（偽の応答: テンポ＝今と同じ・構成・打点の仕事）→ NLE にいるので帯の上に届いた知らせ"""
+    O = _ons()
+    O.onset_on(ed)
+    O.onset_mock(ed)
+    _ana().click_sel(ed, '#anaStartBtn')
+
+
+SCENES.append(Scene('打点の流れ', FIXTURE, [
+    Screen('analysis_onset_ask', '打点の流れ: 部品を入れ終わった時の「今の曲の打点の解析を始めますか？」（打点の段だけ・時間の目安（CPU）・後で解析する入口・［打点を解析する］［今はしない］）',
+           steps=[onset_ask_after_install, until("!!document.querySelector('#dirtyDlg[data-ana=onsetAsk]')", what='今の曲の打点の解析を始めますか')],
+           leave=[click('#dirtyDlg[data-ana=onsetAsk] .ddBtns button[data-v=later]')]),
+    Screen('analysis_onset_done', '打点の流れ: 打点が届いた時の帯の上の知らせ（右寄せ・緑の枠・［打点モードを開く］［×］。構成の帯の上）',
+           steps=[onset_done_run, until("window._dbgApp.analysis().done&&window._dbgApp.dirty().lamp", what='届いた知らせ・未保存のランプ')]),   # 未保存のランプが点くまで待つ（analysis_band と同じ）
+]))
+
+
+# ---- 打点モード（2026-12-13・js/onsets/onset-pane.js）: 打点の仕事は偽物・寄せ直しは本物のテストのサーバー（tests/_lib/onset_helpers.py） ----
+def _ons():
+    import onset_helpers   # tests/_lib（nlmtest が読み込み先に足している）
+    return onset_helpers
+
+
+def onset_setting_on(ed):
+    """環境設定「打点も解析する」を自分で選んだオン。右上の早見表はたたむ（区間の行の右に重なる）"""
+    _ons().onset_on(ed)
+    ed.js("(b=>{ if(b&&!document.querySelector('#nodeKeys.keysFolded')) b.click(); return 1; })(document.querySelector('#nodeKeys .mkFold'))")
+
+
+def _sep():
+    import sepui_helpers   # tests/_lib（曲をパートに分ける部品を入れる画面・js/onsets/sep-install-dialog.js）
+    return sepui_helpers
+
+
+def onset_sep_mock(ed):
+    """データが無い打点モードの［🧩 部品を入れる…］→ 部品を入れる画面（状態は偽物＝入っていない・GPU は RTX 4070・途中まで取ってある・
+    前の仕事は証明書の失敗。入れる・止めるは偽物の状態を返す）"""
+    P = _sep()
+    st = P.sep_status(resume={"variant": "cpu", "stage": "download", "downloaded": 2 * 10 ** 8, "total": 5 * 10 ** 8},
+                      job=P.sep_job("error", error="net.cert", detail="SSL: CERTIFICATE_VERIFY_FAILED"))
+    P.sep_mock(ed, status=st, install=P.sep_status(job=P.sep_job()))
+
+
+def sep_installing(ed):
+    """［続きからインストール］→ 入れている（段 2/6・25%・取っているファイルの名前）"""
+    P = _sep()
+    P.sep_mock(ed, status=P.sep_status(job=P.sep_job(file="torch-2.11.0+cpu-cp314-cp314-win_amd64.whl")), install=P.sep_status(job=P.sep_job()))
+    P.sep_click(ed, "#siInstall")
+    P.wait_phase(ed, "installing")
+
+
+def sep_installed(ed):
+    """入れ終わった（GPU 版を入れたが CPU で動く警告・おすすめの更新）→［消す］の確かめ"""
+    P = _sep()
+    P.sep_mock(ed, status=P.sep_status(installed=True, stage="recommended", pack=P.sep_pack_info("cu128", device="cpu"), warnings=["noGpu"],
+                                       update_bytes=2 * 10 ** 6, job=P.sep_job("done", stage="done", progress=1.0),
+                                       changes=[{"name": "numpy", "have": "2.5.3", "want": "2.5.4", "why": "diff", "required": False, "size": 2 * 10 ** 6}]))
+    P.wait_phase(ed, "installed")
+    P.sep_click(ed, "#siRemove")
+
+
+def sep_shared(ed):
+    """ANP の場所の部品を使っている（ANP と共通の注意・別の場所の NLM にも同じ部品）→［消す］の確かめ（ANP でも使えなくなる）"""
+    P = _sep()
+    P.sep_mock(ed, status=P.shared_status())
+    ed.js("document.querySelector('.mbMenu button[data-act=sepinstall]').click();true")
+    P.wait_phase(ed, "installed")
+    P.sep_click(ed, "#siRemove")
+
+
+def sep_leave(ed):
+    """部品を入れる画面を閉じる。入っていなかった部品を入れ終わった後なら、閉じると「今の曲の打点の解析を始めますか？」が出る（song-analysis.js の
+    tryOa＝0.4 秒ごとに見る）＝出たら［今はしない］で閉じる"""
+    P = _sep()
+    P.sep_off(ed)
+    P.sep_close(ed)
+    oa = '#dirtyDlg[data-ana=onsetAsk]'
+    for _ in range(8):
+        ed.wait(0.15)
+        if ed.js(f"!!document.querySelector('{oa}')"):
+            _ana().click_sel(ed, f'{oa} .ddBtns button[data-v=later]')
+            break
+
+
+def onset_ready(ed):
+    """データが無い打点モード（部品が入っている・GPU）: 状態を偽物にして NLE ⇄ 打点 と入り直す（入るたびに部品の状態を読み直す）"""
+    P, O = _sep(), _ons()
+    P.sep_mock(ed, status=P.sep_status(installed=True, pack=P.sep_pack_info("cu128")))
+    O.to_view(ed, 'info')
+    O.to_onset(ed)
+
+
+def onset_load(ed):
+    """合成の打点と区間（記号 A・B の 4 区間・2 つ目は歌もオン・3 つ目はハイハットも）を入れて開き直す → 寄せ直しの後、区間 2〜3 を選ぶ"""
+    O = _ons()
+    pick = {"v": 1, "regions": [
+        {"beat": 0, "key": "A", "on": ["drums"], "amt": {"drums": 0.5}, "drum": ["kick", "snare"]},
+        {"beat": 8, "key": "B", "on": ["vocal", "drums", "bass"], "amt": {"vocal": 0.7, "drums": 0.3, "bass": 0.2}, "drum": ["kick", "snare"]},
+        {"beat": 16, "key": "A", "on": ["drums", "other"], "amt": {"drums": 0.9, "other": 0.6}, "drum": ["kick", "snare", "hihat"]},
+        {"beat": 24, "key": "B", "on": [], "amt": {}, "drum": ["kick"]}]}
+    O.open_with_onsets(ed, O.sample_onsets(), pick)
+    O.wait_fresh(ed)
+    O.click_region(ed, 10)
+    O.click_region(ed, 18, shift=True)
+
+
+def _stem():
+    import stem_helpers   # tests/_lib（パートの音を聞く・js/onsets/stem-play.js）
+    return stem_helpers
+
+
+def onset_solo_on(ed):
+    """パートの音を聞く: 分けた音の控え（作り物）を置き、溝の 🎧 で歌とドラムを入れる（鳴らすのは歌＋ドラム・札が Music の行と再生のツールバーに出る）"""
+    S = _stem()
+    S.use_root(ed)
+    S.put_stems(ed, secs=4.0, sr=22050)
+    S.load_song(ed)   # 打点を入れて開き直した（onset_load）＝音源が外れている
+    _ana().ana_mock(ed, **S.stem_pass())
+    S.solo_click(ed, "vocal")
+    S.solo_click(ed, "drums")
+    S.wait_active(ed, ["vocal", "drums"])
+
+
+def onset_solo_off(ed):
+    ed.js("document.getElementById('stemChipM').click();true")
+    _stem().wait_active(ed, None, "札で全部の音へ")
+
+
+def onset_tall_on(ed):
+    """高い欄（490px）の打点モード: 弱い打点のある歌（高さの違う音符・1 つは高さが分からない）と、分けた音の波形（作り物＝拍ごとに鳴って消える）。区間は 歌だけ／歌とドラム／全部オフ"""
+    S, O = _stem(), _ons()
+    S.use_root(ed)
+    S.put_stems(ed, secs=14.0, sr=22050, decay=5)
+    _ana().ana_mock(ed, **S.stem_pass())
+    o = O.weak_onsets()
+    o["audio"] = S.song_id()
+    amt = {"vocal": 0.6, "drums": 0.5, "bass": 0.5, "other": 0.5}
+    O.open_with_onsets(ed, o, {"v": 1, "regions": [{"beat": b, "key": k, "on": on, "amt": amt, "drum": ["kick", "snare"]}
+                                                  for b, k, on in ((0, "A", ["drums"]), (4, "B", ["vocal"]), (12, "A", ["vocal", "drums"]), (20, "", []))]})
+    S.load_song(ed)
+    O.wait_fresh(ed)
+    O.to_onset(ed)
+    O.click_region(ed, 6)
+    _onset_tall_sheets(ed)
+    O.pane_h(ed, 490)
+
+
+def _onset_tall_sheets(ed):
+    """3D の左右の早見表をたたむ／戻す（上の段を高くすると 3D が低くなり、早見表の下が切れるため）"""
+    ed.js("['modeKeys','commonKeys'].forEach(id=>document.querySelector('#'+id+' .mkFold').click());true")
+
+
+def onset_tall_off(ed):
+    _onset_tall_sheets(ed)
+    _ons().pane_h(ed, None)
+    _stem().restore_root(ed)
+
+
+def stem_split_open(ed):
+    """分けた音が無い（片付けで消えた）時: 溝の 🎧（その他）→「もう一度分ける」の画面（部品の状態は偽物＝GPU で動く）"""
+    S = _stem()
+    S.drop_stems(ed)
+    S.forget(ed)
+    _sep().sep_mock(ed, status=_sep().sep_status(installed=True, pack=_sep().sep_pack_info("cu128", device="gpu")))
+    S.solo_click(ed, "other")
+
+
+def stem_split_leave(ed):
+    ed.js("(b=>{ if(b) b.click(); return 1; })(document.querySelector('#dirtyDlg[data-dlg=stemSplit] #ssCancel'))")
+    _sep().sep_off(ed)
+    _stem().restore_root(ed)
+
+
+# 打点モード: データが無い時の中身（部品が無い＝［🧩 部品を入れる…］・ある＝［🎯 打点を解析］）・部品を入れる画面（入れる前・入れている・入っている）・
+# データと区間（ライン 4 本・使う打点・溝のつまみ。選んだ 2 区間は値が違う＝白抜き）・パートの音を聞く（溝の 🎧・札）・分けた音が無い時の「もう一度分ける」の画面・
+# 高い欄（歌の箱・波形・大きい文字と部品）
+SCENES.append(Scene('打点モード', FIXTURE, [
+    Screen('onset_empty', '打点モード: データが無い時の中身（部品が無い＝一言の説明・部品が要る旨（注意の色）・大きな［🧩 部品を入れる…］。見出しは NLE・打点・INFO で打点に枠）',
+           steps=[onset_setting_on, tab('nle'), until("(o=>o&&o.mode==='onset'&&o.empty==='noSep'&&o.sepBtn)(window._dbgApp.onsets())", what='打点モード')]),
+    Screen('sep_install', '曲をパートに分ける部品を入れる画面（打点モードの［🧩 部品を入れる…］）: 頭の案内・何に使うか・種類（GPU 版＝おすすめ・CPU 版）と大きさ・GPU の見分け・空き・置き場・取る物とライセンス・続きから・前の失敗（証明書）',
+           steps=[onset_sep_mock, click('#onsetSepBtn'), until("(d=>!!d&&d.dataset.phase==='choose')(document.querySelector('#dirtyDlg[data-dlg=sepInstall]'))", what='部品を入れる画面')]),
+    Screen('sep_installing', '曲をパートに分ける部品を入れる画面: 入れている間（段・進み具合のバー・量・取っているファイル・［止める］）',
+           steps=[sep_installing, wait(0.5)]),
+    Screen('sep_installed', '曲をパートに分ける部品を入れる画面: 入っている時（種類・動く所・版・大きさ・日時・置き場・GPU を使えない警告・おすすめの更新・［消す］の確かめ）',
+           steps=[sep_installed, wait(0.3)], leave=[sep_leave]),
+    Screen('sep_shared', '曲をパートに分ける部品を入れる画面: ANP の場所の部品を使っている時（ANP で入れた旨・ANP と共通の注意・ほかの場所にも同じ部品・［消す］の確かめに ANP の注意）',
+           steps=[sep_shared, wait(0.3)], leave=[sep_leave]),
+    Screen('onset_empty_ready', '打点モード: データが無い時の中身（部品がある＝一言の説明・打点の段だけを解析する旨・大きな［🎯 打点を解析］と時間の目安（GPU））',
+           steps=[onset_ready, until("(o=>o&&o.empty==='readyGpu'&&o.startBtn)(window._dbgApp.onsets())", what='部品がある時の中身')], leave=[js('window.__sep&&(window.__sep.q={});true')]),
+    Screen('onset_mode', '打点モード: 区間の行（記号の色・使う打点の数）・ライン 4 本（選んだ打点は明るく・使わないパートの区間は暗く）・使う打点の行・溝（オン/オフ・量のつまみ＝値が違えば白抜き・K/S/H・🎧・「使う打点」のすぐ下の［♪ 打点を鳴らす］）',
+           steps=[onset_load, wait(0.3)]),
+    Screen('onset_solo', '打点モード: パートの音を聞く（溝の 🎧＝歌とドラムが入・Music の行の溝の右と再生のツールバーの札「🎧 歌＋ドラムだけ ✕」）',
+           steps=[onset_solo_on, wait(0.3)], leave=[onset_solo_off]),
+    Screen('stem_split', 'パートの音を聞く: 分けた音が無い時の「もう一度分ける」の画面（なぜ無いか・打点はそのまま・時間の目安＝GPU・［もう一度分ける］［やめる］）',
+           steps=[stem_split_open, until("!!document.querySelector('#dirtyDlg[data-dlg=stemSplit]')", what='もう一度分ける画面')], leave=[stem_split_leave]),
+    Screen('onset_tall', '打点モード: 高い欄（大きい形）＝文字・溝の部品・棒が大きい・歌は音の高さの箱（選んだ物＝明るい箱と白い印・まだ使っていない候補＝空の枠）・ラインの後ろに分けた音の波形・ドラムの K/S/H は名前の下の段',
+           steps=[onset_tall_on, until("window._dbgApp.stemWave().st==='ok'", what='波形'), wait(0.4)], leave=[onset_tall_off]),
 ]))
 
 
@@ -679,7 +1001,7 @@ def place_dialog(ed):
 
 
 # 控えの行が見える所へ（行の境目に合わせる＝途中だと端の行の文字が切れて崩れになる）
-bak_row = js("document.getElementById('anaAskOn').closest('.row').scrollIntoView({block:'start'}); document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop-=8")
+bak_row = js("document.getElementById('anaAskOn').closest('.row').scrollIntoView({block:'start'}); document.querySelector('#settingsBox .setPanel[data-panel=app]').scrollTop-=14")   # 下の端＝「更新の確認」の上の境目（打点の行を足した時に測り直した）
 
 
 SCENES.append(Scene('プロジェクトの控え', FIXTURE, [
@@ -726,7 +1048,7 @@ SCENES.append(Scene('ChroMapper モード', FIXTURE, [
 ]))
 SCENES.append(Scene('カバー画像の補正', FIXTURE, [
     Screen('cover_fit_dialog', 'カバー画像の補正の確認（400×300 の横長の画像 → 譜面チェックの「🖼 カバー画像を補正…」。中央を切り抜く・見本）',
-           steps=[tab('nle', 1.5), cover_pick_wide, click('#iMapCheck'), until("!!document.querySelector('#mcPanel .mcSum')", what='譜面チェックの結果'),
+           steps=[to_info, cover_pick_wide, click('#iMapCheck'), until("!!document.querySelector('#mcPanel .mcSum')", what='譜面チェックの結果'),
                   click('#mcPanel .mcFix[data-fix=cover]'), until("!!document.getElementById('dirtyDlg')", what='補正の確認')],
            leave=[key('Escape')]),
 ]))

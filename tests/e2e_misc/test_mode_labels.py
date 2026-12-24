@@ -1,5 +1,5 @@
 """各ペインの左上のモードの表示（例: NOTES ［TAB］ LIGHTING）: 「［TAB］ 次の画面名」の所をクリックしても、Tab キーと同じ切り替えになる
-（MEDIA→PREVIEW→REPLAY→MEDIA・NLE⇄INFO・NOTES⇄LIGHTING）。"""
+（MEDIA→PREVIEW→REPLAY→MEDIA・NLE→打点→INFO→NLE・NOTES⇄LIGHTING）。左上の窓と下の列は画面の名前を並べた形（押すとその画面へ直接＝test_onsets.py）。"""
 from misc_helpers import click_sel, open_fixture_ready, wait_until
 
 
@@ -26,8 +26,12 @@ def test_mode_label_click_switches(t):
     click_sel(ed, "#mainModeLabel .mlNext", "［TAB］ NOTES")
     wait_until(ed, "window._dbgApp.state().lightMode===false", label="NOTES へ戻る")
     t.eq(ed.js("window._dbgApp.state().counts.notes"), n0, "クリックで3Dにノーツを置かない")
-    # NLE ⇄ INFO
+    # NLE → 打点 → INFO → NLE（打点は 2026-12-13 からいつも回る）
     t.eq(_main(ed, "#nodeColModeLabel"), "NLE", "最初は NLE")
+    t.eq(ed.js("document.querySelector('#nodeColModeLabel .mlNext').title"), "クリックで ONSET へ切り替え", "NLE の次は打点")
+    click_sel(ed, "#nodeColModeLabel .mlNext", "［TAB］ 打点")
+    wait_until(ed, "window._dbgApp.view()==='onset'", label="打点 へ")
+    _wait_main(ed, "#nodeColModeLabel", "ONSET")
     click_sel(ed, "#nodeColModeLabel .mlNext", "［TAB］ INFO")
     wait_until(ed, "window._dbgApp.view()==='info'", label="INFO へ")
     _wait_main(ed, "#nodeColModeLabel", "INFO")

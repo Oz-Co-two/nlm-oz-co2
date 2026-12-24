@@ -23,13 +23,22 @@ from cdp import Editor  # noqa: E402
 BPM, SECONDS, RATE = 120, 16, 22050
 
 
-def keep_three_note_lanes(ed):
-    """ノーツのレーンを3本にする（2026-10-20に新規の既定が1本になった。テストは素材のノーツのレーン3本・ライト3本を前提にしているので、
+def keep_three_lanes(ed):
+    """ノーツ3本・ライト3本にする（新規の既定は 2:1＝2026-12-21。テストは素材のノーツのレーン3本・ライト3本を前提にしているので、
     作り直しても前と同じ並びにする: basic＝Notes 1 に Sheet、rich＝一番上の Notes 3 に譜面）"""
-    ed.js("(()=>{ const rt=window._dbg.rt; while(rt.laneCountOf('n')<3) rt.laneAdd('n'); return true; })()")
+    ed.js("(()=>{ const rt=window._dbg.rt; for(const lk of ['n','l']) while(rt.laneCountOf(lk)<3) rt.laneAdd(lk); return true; })()")
     got = ed.js("window._dbgApp.nle().lanes")
     if got != {"n": 3, "l": 3}:
         raise SystemExit(f"レーンを 3:3 にできません: {got}")
+
+
+def drop_added(pj):
+    """作り直しても今の素材と同じ形にする: 後の版で保存に増えた物を外す。
+    view＝再生位置・表示の範囲（素材は拍 0 から開く＝テストの前提）。
+    土台の lightTranslationEventBoxGroups＝書き出しの時に足す事を、これが無い土台（古いプロジェクト）で確かめるため（e2e/test_export.py）"""
+    pj.pop("view", None)
+    for st in pj["difficulties"].values():
+        st["base"].pop("lightTranslationEventBoxGroups", None)
 
 
 def make_wav(path):
@@ -50,9 +59,10 @@ def make_wav(path):
 
 
 def make_project(path):
-    # 空の状態から音源だけ読み、配置モードの赤枠にクリックでノーツを置く（1拍ずつ進めながら赤青交互）
+    # 空の状態から音源だけ読み、配置モードの赤枠にクリックでノーツを置く。拍 1・2 に 1 個ずつ、拍 3 に 6 個（別々のマス）。
+    # 前は 8 個とも 1 拍ずつ進める作りだったが、テストが前提にしている今の素材は拍 3 に 6 個ある＝作り直しても同じ中身になるよう素材に合わせた（2026-12-21）
     with Editor() as ed:
-        keep_three_note_lanes(ed)
+        keep_three_lanes(ed)
         ed.js("""(async()=>{ const blob=await (await fetch('tools/fixtures/basic.wav',{cache:'no-store'})).blob();
           const file=new File([blob],'basic.wav',{type:'audio/wav'});
           await window._dbg.rt.loadSongFromItem({isMusic:true,name:'basic',songFh:{getFile:async()=>file},info:{_beatsPerMinute:120}},0);
@@ -63,7 +73,8 @@ def make_project(path):
             want = 0 if x < 2 else 1          # 左2列=赤 / 右2列=青
             if ed.js("window._dbgApp.state().brush.c") != want:
                 ed.key("f")                   # F=ブラシ色反転
-            ed.key("ArrowRight"); ed.key("ArrowRight")   # 1拍進める（スナップ1/2×2）
+            if i < 3:
+                ed.key("ArrowRight"); ed.key("ArrowRight")   # 1拍進める（スナップ1/2×2）
             ed.wait(0.3)
             p = ed.js(f"window._dbgApp.cellScreen({x},{y})")
             ed.move(p["x"], p["y"]); ed.wait(0.3)
@@ -73,6 +84,7 @@ def make_project(path):
             raise SystemExit(f"ノーツ配置に失敗: {st['counts']}（期待 {len(cells)}個）\n{ed.errors()}")
         text = ed.js("window._dbg.rt.buildProjectText()")
         pj = json.loads(text)
+        drop_added(pj)
         pj["savedAt"] = "2026-01-01T00:00:00.000Z"   # 作り直しても差分が出にくいよう固定
         path.write_text(json.dumps(pj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print("ノーツ", st["counts"]["notes"], "個・エラー", ed.errors() or "なし")
@@ -187,21 +199,19 @@ def _fix_random_ids(pj):
 
 
 def make_rich(proj_path, map_dir):
+    sys.path.insert(0, str(HERE.parent.parent / "tests" / "_lib"))
+    from e2e_helpers import node_col_to   # ここで読む（e2e_helpers の側もこのファイルを読むため）
     map_dir.mkdir(exist_ok=True)
     files = rich_map_files()
     for name, obj in files.items():
         (map_dir / name).write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     with Editor(ready=True) as ed:
-        keep_three_note_lanes(ed)
+        keep_three_lanes(ed)
         # 1) 曲データの一括読込（音源・BPM・試聴区間・曲情報ノード・全難易度のNJS/譜面クリップ）。song.egg の中身は basic.wav
         ed.js(bulk_load_js("tools/fixtures/rich_map/", list(files), "tools/fixtures/basic.wav"))
         ed.wait(1.0)
         # 2) INFO画面: 読み込まれた曲情報ノード（未接続）を書き出しノードの曲情報ポートへドラッグで繋ぐ（既存の空の曲情報は外れる）
-        nle = ed.js("window._dbgApp.nleScreen(0)")
-        hx, hy = nle["left"] + nle["w"] * 0.6, nle["lanes"] + 40   # NLEの上にマウスを置いてTab=INFOへ（切替はTabのみ）
-        ed.move(hx, hy); ed.key("Tab"); ed.wait(0.6)
-        if ed.js("window._dbgApp.view()") != "info":
-            raise SystemExit("INFO画面に切り替わりません")
+        node_col_to(ed, "info"); ed.wait(0.6)   # 見出しの名前を押す（Tab は NLE → 打点 → INFO と回る＝1回では INFO にならない）
         meta_new = ed.js("Object.entries(window._dbgApp.infoGraph().nodes).filter(([k,n])=>n.t==='meta'&&n.data.name).map(([k])=>k)[0]||null")
         # 読み込んだノードは既存ノードの下に置かれる＝表示範囲の外のことがある。左上を基準にホイールで縮小して見える所へ
         ir = ed.js("(()=>{const r=document.getElementById('inspcol').getBoundingClientRect();return {x:r.left,y:r.top}})()")
@@ -213,14 +223,11 @@ def make_rich(proj_path, map_dir):
         pos = ed.js(f"""(()=>{{const c=e=>{{const r=e.getBoundingClientRect();return {{x:r.left+r.width/2,y:r.top+r.height/2}}}};
           return {{a:c(document.querySelector('[data-port="{meta_new}"]')),b:c(document.querySelector('[data-oport="o1|meta"]'))}}}})()""")
         ed.drag(pos["a"]["x"], pos["a"]["y"], pos["b"]["x"], pos["b"]["y"], steps=20); ed.wait(0.4)
-        # NLEへ戻す（入力欄にフォーカスがあるとキーが届かない＝空き地をクリックしてからTab）。書き出す難易度は中身から自動で決まる（付ける物は無い）
-        r = ed.js("(()=>{const r=document.getElementById('inspcol').getBoundingClientRect();return {x:r.left+8,y:r.bottom-8}})()")
-        ed.click(r["x"], r["y"]); ed.key("Tab"); ed.wait(0.6)
-        if ed.js("window._dbgApp.view()") != "nle":
-            raise SystemExit("NLE画面に戻りません")
+        node_col_to(ed, "nle"); ed.wait(0.6)   # 書き出す難易度は中身から自動で決まる（付ける物は無い）
         # テンポ変化（拍16で150）と、開いていない難易度（Expert）の中身は一括読込だけで入る（下で確かめる）
 
         pj = json.loads(ed.js("window._dbg.rt.buildProjectText()"))
+        drop_added(pj)
         st = ed.js("window._dbgApp.state()")
         ig = ed.js("window._dbgApp.infoGraph()")
         errs = ed.errors()

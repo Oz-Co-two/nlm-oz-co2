@@ -4,7 +4,7 @@
 入力は本物のマウス・キー（譜面チェックの拍・難易度のボタン・数字キー）。保存のファイル選択は偽物（project_helpers.install_fake_fs）"""
 import json
 
-from e2e_helpers import dirty, hover_3d, open_fixture, place_at, state, switch_diff, wait_until
+from e2e_helpers import dirty, hover_3d, node_col_to, open_fixture, place_at, state, switch_diff, wait_until
 from project_helpers import _click_el, install_fake_fs
 
 DONE = ("(()=>{const p=document.getElementById('mcPanel');return !!p&&p.style.display!=='none'"
@@ -40,10 +40,7 @@ def _clean(t, ed, label):
 
 def _open_mapcheck(ed, tab):
     """INFO 画面の「譜面チェック」を押して結果を出し、tab（'mc'＝BS Map Check / 'bl'＝NLM版 BL評価リスト）を開く"""
-    n = ed.js("window._dbgApp.nleScreen(0)")
-    ed.move(n['left'] + n['w'] * 0.6, n['lanes'] + 40)
-    ed.key('Tab')   # NLE の上で Tab＝INFO へ
-    wait_until(ed, "window._dbgApp.view()==='info'", label='INFO画面へ')
+    node_col_to(ed, 'info')   # 下の列の見出しの INFO を押す
     _click_el(ed, '#iMapCheck')
     wait_until(ed, DONE, timeout=10, label='チェック結果の表示')
     if ed.js("document.getElementById('mcPanel').classList.contains('blMode')") != (tab == 'bl'):

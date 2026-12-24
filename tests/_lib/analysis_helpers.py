@@ -5,6 +5,7 @@
 - ana_mock(ed, ...): /__analysis/* の応答を差し替える。応答は動作（upload/tempo/structure/cancel）ごと、進み具合は 'status:<job>' ごとに
   並べる（1つずつ使い、最後の1つは何度でも返す）。{"http":404,"body":…} で HTTP の状態、{"netErr":true} で通信の失敗、
   {"waitFor":"名前","then":応答} で ana_go(ed, "名前") まで応答を止める（解析中の画面・やめるの確認用）。
+  {"pass":true} は本物のサーバーへ通す（打点の寄せ直し onsetSnap は既定で通す＝分ける部品は要らない・tests/_lib/onset_helpers.py）。
 - ana_calls(ed, act): 送られた要求（動作・URL・ヘッダー・JSON の本体・本体の長さ）
 - 見本の結果 TEMPO / STRUCT（素材 basic・rich の 16 秒・BPM 120＝32 拍に合わせた物）
 - open_clips / clips_dialog / clips_pick / clips_ok: 解析からクリップを作る（帯のメニュー→確認の画面→［作る］）
@@ -50,7 +51,7 @@ def status_seq(stage, result, steps=(0.5,)):
 _MOCK_JS = r"""(()=>{ const A=window.__ana=window.__ana||{calls:[],q:{},go:{}};
   A.calls.length=0; A.q=%Q%; A.go={};
   if(!A.installed){ A.installed=true; const of=window.fetch.bind(window);
-    window.fetch=async function(url,opt){ const u=String(url), m=u.match(/^(?:\.?\/)?__analysis\/([a-z]+)/);
+    window.fetch=async function(url,opt){ const u=String(url), m=u.match(/^(?:\.?\/)?__analysis\/([A-Za-z]+)/);
       if(!m) return of(url,opt);
       const act=m[1], body=opt&&opt.body; let parsed=null, len=0;
       if(typeof body==='string'){ len=body.length; try{ parsed=JSON.parse(body); }catch(_){} }
@@ -61,6 +62,7 @@ _MOCK_JS = r"""(()=>{ const A=window.__ana=window.__ana||{calls:[],q:{},go:{}};
       let r=Array.isArray(q)?(q.length>1?q.shift():q[0]):q;
       if(r===undefined) r={http:404,body:{ok:false,error:'unknown endpoint'}};
       if(r&&r.waitFor){ const f=r.waitFor; while(!A.go[f]) await new Promise(res=>setTimeout(res,30)); r=r.then; }
+      if(r&&r.pass) return of(url,opt);
       if(r&&r.netErr) throw new TypeError('Failed to fetch');
       const status=(r&&r.http)||200, b=(r&&r.http)?r.body:r;
       return new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}}); }; }
@@ -71,7 +73,8 @@ def ana_mock(ed, tempo=TEMPO, structure=STRUCT, **over):
     """/__analysis/* の応答を差し替える。tempo/structure は解析の結果。over で動作ごとの応答を上書き
     （キー: upload / req_tempo / req_structure / cancel / status_t1 / status_s1。tempo・structure は結果の引数と名前が重なるので req_ を付ける）"""
     q = {"upload": {"ok": True, "audioId": AUDIO_ID}, "tempo": {"ok": True, "job": "t1"}, "structure": {"ok": True, "job": "s1"},
-         "cancel": {"ok": True}, "status:t1": status_seq("tempo", tempo), "status:s1": status_seq("structure", structure)}
+         "cancel": {"ok": True}, "status:t1": status_seq("tempo", tempo), "status:s1": status_seq("structure", structure),
+         "onsetSnap": {"pass": True}, "stemWave": {"ok": True, "parts": {}}}   # stemWave＝打点モードの波形（分けた音が無い）
     for k, v in over.items():
         q[k.replace("status_", "status:").replace("req_", "")] = v
     ed.js(_MOCK_JS.replace("%Q%", json.dumps(q, ensure_ascii=False)))
@@ -191,13 +194,13 @@ def wait_clips_dialog(ed):
 
 
 def clips_dialog(ed):
-    """解析からクリップを作る画面の中身（無ければ None）: 題・単位・単独編集にするレーン・難易度・リンク・注意・まとめ・ボタン"""
+    """解析からクリップを作る画面の中身（無ければ None）: 題・単位・単独編集にするレーン・難易度・リンク・注意・まとめ・入れるレーン・ボタン"""
     return ed.js("""(d=>d&&({title:d.querySelector('.lkTitle').textContent, text:d.innerText,
       units:[...d.querySelectorAll('input[name=acUnit]')].map(i=>({v:i.value,checked:i.checked,dis:i.disabled,text:i.closest('label').innerText})),
       eo:[...d.querySelectorAll('input[name=acEo]')].map(i=>({v:i.value,checked:i.checked,dis:i.disabled})),
       diffs:[...d.querySelectorAll('.acDiffChk')].map(i=>({dk:i.dataset.dk,checked:i.checked,dis:i.disabled,text:i.closest('label').innerText,tip:i.closest('label').title})),
       link:d.querySelector('#acLink').checked, warn:d.querySelector('.acWarn').style.display!=='none',
-      sum:d.querySelector('.acSum').textContent, btns:[...d.querySelectorAll('.ddBtns button')].map(b=>b.textContent)}))(document.querySelector('#dirtyDlg[data-ana=clips]'))""")
+      sum:d.querySelector('.acSum').textContent, lanes:d.querySelector('.acLanes').textContent, btns:[...d.querySelectorAll('.ddBtns button')].map(b=>b.textContent)}))(document.querySelector('#dirtyDlg[data-ana=clips]'))""")
 
 
 def clips_pick(ed, unit=None, eo=None, diffs=(), link=None):
@@ -265,9 +268,22 @@ def analysis_tour(ed, scan):
     右クリックのメニュー・ツールチップ・目盛りが変わった知らせ・
     テンポの推定結果・解析からクリップを作る（断りの知らせ・確認の画面・作った後のクリップ名と知らせ）"""
     if ed.js("window._dbgApp.view()") != "nle":   # 帯は NLE の画面（INFO では隠れる）
-        ed.move(1200, 300); ed.wait(0.2); ed.key("Tab"); ed.wait(0.6)
-    # 曲を取り込んだ時の「曲を解析しますか？」: 聞く設定にして別の名前の曲を取り込む →「次から聞かない」→［今はしない］（下の知らせ）
+        from e2e_helpers import node_col_to
+        node_col_to(ed, "nle"); ed.wait(0.6)
+    # 「打点も解析する」がオンの「曲を解析しますか？」（2026-12-13）: 部品が入っていない（状態は偽物）＝打点の箇条・インストールが要る旨・時間の目安
+    from onset_helpers import onset_on
+    from sepui_helpers import sep_mock, sep_off, sep_status
     ask_on(ed)
+    onset_on(ed)
+    sep_mock(ed, status=sep_status())
+    load_song_media(ed, "song_onset.wav")
+    wait_until(ed, f"(d=>!!d&&d.dataset.onset==='noSep')(document.querySelector('{ASK}'))", label="曲を解析しますか（打点）")
+    scan(ed, "曲の解析 曲を取り込んだ時の確認（打点も解析する・部品が無い）")
+    click_sel(ed, f"{ASK} .ddBtns button[data-v=later]")
+    wait_until(ed, f"!document.querySelector('{ASK}')", label="曲を解析しますか（打点）が閉じる")
+    onset_on(ed, False)
+    sep_off(ed)
+    # 曲を取り込んだ時の「曲を解析しますか？」: 聞く設定にして別の名前の曲を取り込む →「次から聞かない」→［今はしない］（下の知らせ）
     load_song_media(ed, "song2.wav")
     wait_until(ed, f"!!document.querySelector('{ASK}')", label="曲を解析しますか")
     scan(ed, "曲の解析 曲を取り込んだ時の確認")

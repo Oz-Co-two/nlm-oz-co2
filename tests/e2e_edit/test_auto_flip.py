@@ -9,7 +9,7 @@
 import json
 from pathlib import Path
 
-from e2e_helpers import notes_at, place_at, state, wait_until
+from e2e_helpers import notes_at, place_at, state, switch_diff, wait_until
 from edit_helpers import click_obj, hover_obj, hover_off_grid, open_ed, undo, wait_cells_on_screen, wheel
 from nlmtest import LIGHT_RENDER_JS
 
@@ -153,6 +153,83 @@ def test_auto_flip_hands(t):
     _brush_is(ed, 0, 0, 'オフでは F で手を替えても求め直さない（赤なら拍4の↑の逆＝↓になるところ）')
     _goto(ed, 4.5)
     t.eq(state(ed)['brush']['d'], 0, 'オフでは位置を動かしても求め直さない（拍4.5なら拍4の↑の逆＝↓になるところ）')
+    t.no_errors()
+
+
+def _new_project(ed):
+    """ファイル→新規（未保存の確認が出たら「保存せずに続行」）"""
+    ed.js("window._dbg.rt.newProject();true")
+    btn = "document.querySelector('#dirtyDlg .ddBtns button:nth-child(2)')"
+    wait_until(ed, f"!!{btn}||window._dbgApp.nle().clips.length===0", label='新規（または未保存の確認）')
+    ed.js(f"(b=>{{ if(b) b.click(); return true; }})({btn})")
+    wait_until(ed, "window._dbgApp.state().counts.notes===0", label='新規の空のプロジェクト')
+    ed.js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(0))))")
+
+
+def test_auto_flip_starts_down(t):
+    '''ノーツの無い所からは、どちらの手も↓から始まる（2026-12-21 利用者の決定）: 赤と青を交互に置く・前の譜面で反転した向きも手で変えた向きも新規に持ち越さない・空の難易度へ替えた時も↓'''
+    ed = open_ed(t)
+    _toggle(ed, True)
+    _goto(ed, 4)
+    place_at(ed, 0, 0)
+    _key(ed, 'f')
+    _brush_is(ed, 0, 1, '前の譜面: 青の次の向きは↑')
+    _new_project(ed)
+    _brush_is(ed, 1, None, '新規: ↓から（前の譜面の↑を持ち越さない）')
+    if state(ed)['brush']['c'] != 0:
+        _key(ed, 'f')
+    _brush_is(ed, 1, 0, '赤も↓')
+    _goto(ed, 1)
+    want, d = [], {0: 1, 1: 1}
+    for i in range(4):   # 赤→青→赤→青（半拍ずつ）
+        c, b = i % 2, 1 + i * 0.5
+        _brush_is(ed, d[c], c, f'拍{b}: {"赤青"[c]}の次の向き（{i // 2 + 1}個目）')
+        place_at(ed, 0 if c == 0 else 3, 0)
+        want.append((b, c, d[c]))
+        d[c] = 1 - d[c]   # ↓⇔↑
+        _brush_is(ed, d[c], c, '置いたら逆向き')
+        _key(ed, 'f')
+        _brush_is(ed, d[1 - c], 1 - c, f'F で{"赤青"[1 - c]}へ: その手の次の向き（無ければ↓）')
+        _goto(ed, b + 0.5)
+    t.eq([(b, n['c'], n['d']) for b, _, _ in want for n in notes_at(ed, b)], want, '赤↓・青↓・赤↑・青↑')
+    # 置いた後（赤の次は↓・青の次は↓）に赤を1つ足して次を↑にしてから、空の難易度へ
+    place_at(ed, 0, 0)
+    _brush_is(ed, 0, 0, '赤↓を置いたら↑')
+    switch_diff(ed, 'Expert')
+    _brush_is(ed, 1, 0, '空の難易度: ↓から')
+    # 手で変えた向きも新規には持ち越さない
+    _key(ed, 'b')
+    wait_until(ed, "window._dbgApp.state().brush.d!==1", label='±90° で変えた')
+    _new_project(ed)
+    _brush_is(ed, 1, None, '新規: 手で変えた向きも持ち越さず↓から')
+    t.no_errors()
+
+
+def test_auto_flip_color_panel(t):
+    '''ツールバーの色の箱→色の画面のノーツの帯（赤・青）で手を替えても、その手の次の向きになる。今の手の帯を押しただけでは、手で決めた向きを変えない'''
+    ed = open_ed(t)
+    _toggle(ed, True)
+    _goto(ed, 4)
+    place_at(ed, 0, 0)   # 赤: 拍3の↓の逆＝↑を置く→次は↓
+    _brush_is(ed, 1, 0, '赤↑を置いたら↓')
+    _goto(ed, 4.5)
+    ed.js("document.getElementById('tbColSw').click();true")
+    bar = lambda i: f"document.querySelectorAll('.cpCols[data-cols=note] .cpNoteBar')[{i}]"
+    wait_until(ed, f"!!{bar(1)}", label='色の画面のノーツの帯')
+    ed.js(f"{bar(1)}.click();true")
+    _brush_is(ed, 0, 1, '青の帯: 青の前のノーツ（拍3の↓）の逆＝↑')
+    ed.js(f"{bar(0)}.click();true")
+    _brush_is(ed, 1, 0, '赤の帯: 赤の前のノーツ（拍4の↑）の逆＝↓')
+    ed.js("document.getElementById('cpanel')?.remove();true")
+    _key(ed, 'b')   # 手で向きを変える（↓→←）
+    wait_until(ed, "window._dbgApp.state().brush.d!==1", label='±90° で変えた')
+    d = state(ed)['brush']['d']
+    ed.js("document.getElementById('tbColSw').click();true")
+    wait_until(ed, f"!!{bar(0)}", label='色の画面')
+    ed.js(f"{bar(0)}.click();true")
+    ed.js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(0))))")
+    t.eq((state(ed)['brush']['c'], state(ed)['brush']['d']), (0, d), '今の手の帯を押しただけ＝手で決めた向きのまま')
+    ed.js("document.getElementById('cpanel')?.remove();true")
     t.no_errors()
 
 

@@ -477,34 +477,43 @@ def _no_clips(pj):
 
 
 def test_save_without_clips_roundtrip(t):
-    '''クリップが1つも無くても保存できる: 新規 → 曲を取り込み・解析しただけ（ノーツ・クリップ無し）→ 新規の「保存して続行」で保存できる
-    （以前は「保存対象がありません」で止まり、新規にも進めなかった）。開き直すとクリップは無いまま（余計なクリップを作らない）・解析が戻り・
+    '''クリップが1つも無くても保存できる: 新規 → 曲を取り込み・解析し・打点の区間とパートを選んだだけ（ノーツ・クリップ無し）→ 新規の「保存して続行」で保存できる
+    （以前は「保存対象がありません」で止まり、新規にも進めなかった）。開き直すとクリップは無いまま（余計なクリップを作らない）・解析と打点（区間と選び方）が戻り・
     未保存でない。コピーを保存・Ctrl+S（開いたファイルへ上書き）も同じ中身'''
-    from analysis_helpers import TEMPO_SAME, ana_mock, click_sel, load_song_media
+    from analysis_helpers import click_sel, load_song_media
+    from onset_helpers import click_btn, click_region, ons, onset_mock, onset_on, to_nle, to_onset
     ed = _setup(t)
     file_menu(ed, 'new')
     wait_until(ed, "window._dbgApp.state().counts.notes===0&&!window._dbgApp.nle().music.audio", label='新規')
     t.eq(load_song_media(ed), True, '曲を取り込んだ')
     wait_until(ed, "window._dbgApp.analysis().startBtn", label='［曲を解析］が出る')
-    ana_mock(ed, tempo=TEMPO_SAME)   # 解析（テンポ＝今と同じ・構成）の応答は偽物
+    onset_on(ed)
+    onset_mock(ed)   # 解析（テンポ＝今と同じ・構成）に続けて打点の仕事（偽物）。寄せ直しは本物のテストのサーバー
     click_sel(ed, '#anaStartBtn')
-    wait_until(ed, "(a=>a&&a.shown&&!a.running)(window._dbgApp.analysis())", label='解析が届く')
+    wait_until(ed, "(o=>o&&o.has&&o.fresh)(window._dbgApp.onsets())&&!window._dbgApp.analysis().running", label='解析と打点が届く')
+    ed.js("(b=>{ if(b&&!document.querySelector('#nodeKeys.keysFolded')) b.click(); return 1; })(document.querySelector('#nodeKeys .mkFold'))")   # 早見表が区間の行に重なる
+    to_onset(ed)
+    click_region(ed, 2)
+    click_btn(ed, 'on', 'bass')   # 区間 1 でベースも使う
+    wait_until(ed, "window._dbgApp.onsets().regions[0].on.includes('bass')", label='パートを選ぶ')
+    to_nle(ed)
     pj = project(ed)
     t.ok(_no_clips(pj), f"クリップは1つも無い: {[(k, len(st.get('sections') or [])) for k, st in pj['difficulties'].items()]}")
     t.eq(counts(ed)['notes'], 0, 'ノーツも無い')
-    t.ok(pj.get('analysis'), '解析はある')
+    t.ok(pj.get('analysis') and pj.get('onsets'), '解析と打点はある')
     wait_until(ed, "window._dbgApp.dirty().lamp===true", label='未保存')
     # 新規 →「保存して続行」（保存先を選ぶ）
     file_menu(ed, 'new')
     wait_dialog(ed)
     dialog_click(ed, 0)
-    wait_until(ed, "__fake.writes.length===1&&!window._dbgApp.analysis().shown", label='保存してから新規')
+    wait_until(ed, "__fake.writes.length===1&&!window._dbgApp.onsets().has", label='保存してから新規')
     t.ok('保存対象' not in toast(ed), f'止めない: {toast(ed)}')
     f = fake(ed)
     t.eq((len(f['saveCalls']), f['writes'][0]['name']), (1, 'a.nlmf'), '保存先を選んで書いた')
     text = f['writes'][0]['text']
     saved = strip_saved_at(text)
     t.eq(saved, pj, '書かれた中身＝保存する前の内容')
+    t.ok('bass' in saved['onsets']['pick']['regions'][0]['on'], '選んだパートも入る')
     t.eq(saved['graph']['song']['name'], 'song2.wav', '曲')
     # 開き直す
     queue_open(ed, 'noclips.nlmf', text)
@@ -512,14 +521,15 @@ def test_save_without_clips_roundtrip(t):
     ed.key('o', ctrl=True)
     # 開き終わり（保存した時の基準を取り直した後の知らせ・ブラウザ版は exe の口を待つので数秒かかる）
     wait_until(ed, "document.getElementById('errToast').textContent.includes('noclips.nlmf')", label='開き直す')
-    wait_until(ed, "window._dbgApp.analysis().shown", label='解析の帯')
+    wait_until(ed, "window._dbgApp.analysis().shown&&(o=>o&&o.has&&o.fresh)(window._dbgApp.onsets())", label='解析の帯・打点の寄せ直し')
     wait_until(ed, "window._dbgApp.dirty().lamp===false", timeout=5, label='開いた後は未保存でない')
     pj2 = project(ed)
     t.ok(_no_clips(pj2), '開き直してもクリップは無いまま（余計なクリップを作らない）')
     t.eq(_norm(pj2), _norm(saved), '開いた後の保存内容＝保存した内容（クリップの有無に関係なく前から違う所＝_norm の3つを除く）')
     t.ok(saved['info'].items() <= pj2['info'].items(), f"曲情報は保存した値のまま（INFO の項目が足されるだけ）: {pj2['info']}")
+    t.eq(ons(ed)['regions'][0]['on'], saved['onsets']['pick']['regions'][0]['on'], '区間の選び方も戻る')
     ed.wait(0.6)
-    t.eq((dirty(ed)['lamp'], dirty(ed)['same']), (False, True), '少し待っても未保存にならない（保存した時と同じ中身）')
+    t.eq((dirty(ed)['lamp'], dirty(ed)['same']), (False, True), '少し待っても未保存にならない（打点の寄せ直しの後も・保存した時と同じ中身）')
     # コピーを保存・Ctrl+S（開いたファイルへ上書き）
     file_menu(ed, 'savecopy')
     wait_until(ed, "__fake.writes.length===2", label='コピーを保存')
@@ -535,7 +545,7 @@ def test_save_without_clips_roundtrip(t):
     hover_3d(ed)
     ed.key('o', ctrl=True)
     wait_until(ed, "document.getElementById('errToast').textContent.includes('noclips2.nlmf')", label='もう一度開く')
-    wait_until(ed, "window._dbgApp.analysis().shown&&window._dbgApp.dirty().lamp===false", label='解析の帯')
+    wait_until(ed, "(o=>o&&o.has&&o.fresh)(window._dbgApp.onsets())&&window._dbgApp.dirty().lamp===false", label='寄せ直し')
     t.eq(project(ed), pj2, 'もう一度開いた後も同じ中身')
     t.no_errors()
 

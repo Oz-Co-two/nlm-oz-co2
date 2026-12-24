@@ -15,7 +15,7 @@ export function opStoreKey(name, mode) { return 'bsnm_' + name + (mode === 'cm' 
 
 /** 一度も選んでいない（キーが無い）時の値。モードで変わる物はここだけで決める */
 const DEFAULTS = {
-  nlm: { beatLine: 'beat', zoomAt: 'mouse', autoFlip: true },
-  cm: { beatLine: 'beat', zoomAt: 'head', autoFlip: false },
+  nlm: { beatLine: 'beat', zoomAt: 'mouse', autoFlip: true, wheel2d: 'view', slide: true },
+  cm: { beatLine: 'beat', zoomAt: 'head', autoFlip: false, wheel2d: 'view', slide: true },
 };
 export function opDefault(name, mode) { return (DEFAULTS[mode] || DEFAULTS.nlm)[name]; }

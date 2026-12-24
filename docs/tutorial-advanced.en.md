@@ -3,9 +3,9 @@
 # Tutorial (advanced): faster work and maps ready to publish
 
 For those who have finished the [basic tutorial](tutorial.en.md). This tutorial explains faster ways to work,
-song analysis (tempo and structure), the checks before publishing a map, how to measure the difficulty (★), how to watch your replays, and how to respond to ranking review notes.
+song analysis (tempo, structure and onsets), the checks before publishing a map, how to measure the difficulty (★), how to watch your replays, and how to respond to ranking review notes.
 
-> The screenshots show the English UI (v2.3.0-oz). The numbers (①, ②, …) in the screenshots match the tables in the text.
+> The screenshots show the English UI (v3.0.0-oz). The numbers (①, ②, …) in the screenshots match the tables in the text.
 
 ## Contents
 
@@ -15,6 +15,7 @@ song analysis (tempo and structure), the checks before publishing a map, how to 
 4. [Making several difficulties efficiently](#4-making-several-difficulties-efficiently)
 5. [Songs with tempo changes, and fixing beat offsets](#5-songs-with-tempo-changes-and-fixing-beat-offsets)
 6. [Analyzing the song (tempo and structure)](#6-analyzing-the-song-tempo-and-structure)
+   - [Placing notes on the onsets (ONSETS)](#placing-notes-on-the-onsets-onsets)
 7. [Advanced lighting](#7-advanced-lighting)
 8. [More about the INFO nodes](#8-more-about-the-info-nodes)
 9. [Checks before publishing](#9-checks-before-publishing)
@@ -34,11 +35,31 @@ song analysis (tempo and structure), the checks before publishing a map, how to 
 
 | Action | What it does |
 |---|---|
-| **← / →**, wheel | Move forward / back by the snap (1/2 beat, etc.) |
+| **← / →**, wheel over the 3D view | Move forward / back by the snap (1/2 beat, etc.) |
+| Wheel over the NLE, Music or the spectrogram | Move forward / back by an amount that fits the visible range (see the table below). When it moves by 1 beat or more, it always stops on a beat line |
+| **Shift + wheel** over the NLE, Music or the spectrogram | Move forward / back one snap at a time |
+| **T** | Switch the snap between "Onsets" and the number you used last, such as 1/4 (when the onsets of the song have been analyzed; [chapter 6](#jumping-to-the-onsets-and-placing-notes)) |
 | **Shift + Ctrl + ← / →** | Move smoothly by 4 beats |
 | **Ctrl + ← / →** | Jump to the start / end of the song |
 | **.** (period) | Bring the view back to the playhead (the current beat) |
 | **Click or drag** the number scale or the spectrogram in the NLE | Move to that position. Dragging to the edge scrolls the view along |
+
+Over the NLE, the wider the visible range, the farther one notch of the wheel moves (about 1/20 of the visible width).
+
+| Visible range in the NLE | One notch of the wheel |
+|---|---|
+| Less than 16 beats (zoomed in) | The snap |
+| 16 beats or more | 1 beat |
+| 32 beats or more (the initial range) | 2 beats |
+| 64 beats or more | 4 beats |
+| 128 beats or more | 8 beats |
+| 256 beats or more | 16 beats |
+
+To always move by the snap, set **Wheel step in the NLE** in Preferences to "Same as the snap" ([chapter 12](#camera)).
+
+When you move with the wheel or ← / →, the 3D view briefly slides from the previous position, so you can follow whether you moved forward or back.
+You don't have to wait for the slide: the next action already works on the new beat.
+If you don't like it, turn off **Smooth scrolling** in Preferences ([chapter 12](#camera)).
 
 Moving the position on the number scale or the spectrogram during playback does not stop it (the sound pauses while you drag, then continues from where you let go).
 The same goes for jumping to the start, moving by 4 beats and jumping to markers.
@@ -46,6 +67,17 @@ The same goes for jumping to the start, moving by 4 beats and jumping to markers
 "**.**" is handy when the current beat has gone off screen while you moved the view in Camera-lock mode.
 In the 3D view it moves the view to the current beat while keeping the camera angle.
 In the NLE it scrolls so that the current beat is in the center.
+
+### Slowing the song down
+
+When it is too fast to see where the vocals or sounds fall, lower the **slider at the right end of the transport bar (playback speed)** at the bottom of the screen.
+
+- **25–100%** in steps of 5%. The **pitch does not change**. The song, note sounds, metronome, red playhead and PREVIEW all slow down together
+- You can move it while playing. Playback continues from the current position at the new speed
+- While it is not 100%, the slider's frame is orange. **Double-click** to return to 100%
+- It only changes how the song plays inside NLM. The exported song and map are not affected
+- The speed is not saved. It is always 100% when you start NLM, create a new project or open a project
+- While linked to a replay (chapter 10), time follows the replay, so the slider can't be moved
 
 ### Changing the snap quickly
 
@@ -83,7 +115,7 @@ Every time you place a note, **the next direction for that hand (color) is autom
 Just placing notes one after another gives you a natural back-and-forth flow. To use another direction, adjust from there with **Alt + wheel** (45°) or **V / B** (90°).
 
 - A direction you set by hand stays until you place the next note
-- Red and blue each look at the previous note of their own hand. When you switch colors with **F**, you get the next direction for that hand
+- Red and blue each look at the previous note of their own hand. When you switch colors with **F**, you get the next direction for that hand (if that hand has no earlier note yet, it starts with down)
 - Toggle it with the **G key**, at the bottom of the **▾** list on the note button in the toolbar, or with "Flip after placing" in Preferences
 
 ### Fine-tuning the shape of arcs and chains
@@ -94,8 +126,11 @@ With an arc or chain selected, combine the wheel with these keys to change its s
 |---|---|---|
 | Arc | **Alt + wheel** | How much the head curves |
 | Arc | **Ctrl + Alt + wheel** | How much the tail curves |
+| Arc | **Shift + Alt + wheel** | Winding (auto, clockwise, counterclockwise) |
 | Chain | **Shift + wheel** | Number of slices (links) |
 | Chain | **Ctrl + Alt + wheel** | Squish (how far the links are pulled toward the head) |
+
+While a chain is selected, **Shift + wheel** over the 3D view does not move in time (it changes the number of slices). To move in time, clear the selection with **A** first.
 
 ### Marking sections of the song with markers
 
@@ -138,7 +173,8 @@ Choose it under "**Control mode**" at the top of **Preferences → Preferences�
 - Key assignments and control settings are remembered separately for each mode. Switch back to **NLM original mode** and your previous assignments are still there.
 - Your map data does not change, so you can switch in the middle of your work.
 - The keys shown elsewhere in this tutorial are those of NLM original mode. For ChroMapper mode, see the tables below and the floating shortcut lists on the screen.
-- The mouse controls over the NLE, INFO and Music, and the NLE keys, are the same in both modes (these screens are specific to NLM).
+- The mouse controls over the NLE, INFO and Music, and the keys used only in the NLE (**L / S / M**, **E**, **C**, **K**, Ctrl + G and so on), are the same in both modes.
+  Keys that are also used on other screens follow the tables below over the NLE too, such as clearing the selection (A → **Ctrl + A**), deleting (X → **Backspace**) and placing a marker (Ctrl + E → **B**).
 
 **Placing and editing (the 3D view at the bottom)**
 
@@ -155,7 +191,7 @@ Choose it under "**Control mode**" at the top of **Preferences → Preferences�
 | Move an object | **Alt + left-drag** (inside the grid = cells, floor outside the grid = that time; turn the wheel while dragging to move in time), **Alt + right-drag** (time only), **Ctrl + arrows** (cells), **Shift + ↑ / ↓** (time) | Drag the arrows shown when it is selected (they also work in ChroMapper mode) |
 | Mirror | **M** left-right, **Shift + M** colors only, **Alt + M** in time | (right-click a clip in the NLE) |
 | Arc / chain | Select 2 or more of the same color, then **V** / **C** | Ctrl + R / Ctrl + T, C |
-| Arc curve | Over it: **Alt + wheel** (head), **Shift + wheel** (tail) | Select, then Alt / Ctrl + Alt + wheel |
+| Arc curve, winding | Over it: **Alt + wheel** (head), **Shift + wheel** (tail), **Alt + Shift + wheel** (winding) | Select, then Alt / Ctrl + Alt / Shift + Alt + wheel |
 | Chain slices / squish | Over it: **Alt + wheel**, **Shift + wheel** | Select, then Shift / Ctrl + Alt + wheel |
 | Wall length / top / bottom | Over it: **Alt** / **Shift** / **Alt + Shift + wheel** | Select, S, then drag the squares |
 | Paste | **Ctrl + V** (at the playhead, placed right away), **Ctrl + Shift + V** (deletes what is already in the pasted range first) | Ctrl + V (position with the mouse) |
@@ -165,10 +201,12 @@ Choose it under "**Control mode**" at the top of **Preferences → Preferences�
 
 | Action | ChroMapper mode | NLM original mode |
 |---|---|---|
-| One step forward / back | **.** / **,**, → / ←, wheel | → / ←, wheel |
+| One step forward / back | **.** / **,**, → / ←, wheel (3D view) | → / ←, wheel (3D view) |
+| Move by the number snap even while the snap is "Onsets" | **Shift + wheel** (3D view, not over an arc, chain or wall) | Shift + wheel (3D view, with no chain selected) |
 | Start / end of the song | **;** (Home) / **End** | Ctrl + ← / → |
+| Forward / back by 4 beats | **Ctrl + Shift + ← / →** | Ctrl + Shift + ← / → |
 | Go to a beat number / to an object's time | **G** / **Alt + Shift + left-click** on the object | Click the beat numbers |
-| Snap | **Ctrl + wheel** doubles / halves it, **Ctrl + Shift + wheel** steps through it, **X** swaps between two snaps (hold for the pie menu). Starts at 1/1 and remembers what you used | The "," pie menu |
+| Snap | **Ctrl + wheel** doubles / halves it, **Ctrl + Shift + wheel** steps through it, **X** swaps between two snaps (hold for the pie menu). Starts at 1/1 and remembers what you used. **T** switches between "Onsets" and the number | The "," pie menu, T |
 | Bookmarks (markers) | **B**, **[** / **]** | Ctrl + E, Ctrl + [ / ] |
 | Camera | **While holding the right button**: look with the mouse, move with W / A / S / D, Space = up, Ctrl = down. Turn the wheel to zoom | Middle-drag, Ctrl + wheel (middle-drag also works in ChroMapper mode) |
 | Save / recall a view | **Ctrl + F5-F8** / **F5-F8** (add Shift for four more) | — |
@@ -180,7 +218,7 @@ Choose it under "**Control mode**" at the top of **Preferences → Preferences�
 **LIGHTING**: **W** on, **A** flash, **S** off, **D** fade, **C** transition; **1 / 2 / 3** red, blue, white; hold **Z** / **X** for a value of 0 / half; **Alt + wheel** over a light changes its value (add Shift for steps of 1); **Ctrl + ← / →** moves it to the next lane of the same kind.
 Placing, selecting, deleting and inverting colors use the same mouse controls as notes. Over the 3D view in LIGHTING, X means "half value" and does not swap the snap.
 
-ChroMapper features that NLM does not have are not included (song speed, light propagation and LightID, precision placement, lane rotation, tracks, the node editor, the BPM tapper, UI modes, full screen, and so on).
+ChroMapper features that NLM does not have are not included (keys for the song speed — use the slider in the transport bar at the bottom instead — light propagation and LightID, precision placement, lane rotation, tracks, the node editor, the BPM tapper, UI modes, full screen, and so on).
 Walls are placed with NLM's three steps (width → height → depth), not ChroMapper's two clicks.
 
 <!-- chapter-nav -->
@@ -307,12 +345,13 @@ From top to bottom, these rows are shown.
 | ③ | Marker band | Move and rename markers ([chapter 1](#marking-sections-of-the-song-with-markers)) |
 | ④ | Notes lanes | Clips (colored bands) of notes, bombs, walls, arcs and chains |
 | ⑤ | Light lanes | Clips of lights |
-| ⑥ | Music | The waveform of the song, with the spectrogram below it. You can change the song volume at its left end ([chapter 5](#song-volume-volume-adjustment)). For **🎼 Analyze song** at the left of the spectrogram, see [chapter 6](#6-analyzing-the-song-tempo-and-structure) |
+| ⑥ | Music | The waveform of the song, with the spectrogram below it. You can change the song volume at its left end ([chapter 5](#song-volume-volume-adjustment)). At the left of the spectrogram: **🎼 Analyze song** ([chapter 6](#6-analyzing-the-song-tempo-and-structure)) and **✂ Trim song end** ([chapter 5](#trimming-the-end-of-the-song)) |
 
 The **L / S / M** buttons at the left end of each lane are lock, solo and mute (see "Adding lanes, lock, solo and mute" below).
 Note lanes also have an **Edit only** strip (switch) below them (see "[Edit only](#edit-only)" below).
+Just above the name of the top lane is the **lane height** slider (see "[Adding lanes, lock, solo and mute](#adding-lanes-lock-solo-and-mute)" below).
 
-A new project starts with one notes lane and three light lanes (as in the image).
+A new project starts with two notes lanes and one light lane.
 You can add lanes by right-clicking, and a lane is also added at the top automatically when you put a clip where there is no free space (see "[Adding lanes, lock, solo and mute](#adding-lanes-lock-solo-and-mute)" below).
 
 **Clips are separate for each difficulty.** When you switch difficulties, the clips of that difficulty are shown instead.
@@ -384,8 +423,8 @@ Right-click an empty spot to get **Create empty clip** (16 beats) and **Create m
 
 ### Adding lanes, lock, solo and mute
 
-A new project starts with one notes lane and three light lanes.
-You can change the number of notes lanes for new projects with "**Note lanes**" in Preferences ([chapter 12](#application)).
+A new project starts with two notes lanes and one light lane.
+You can change the number of notes lanes for new projects with "**Note lanes in new projects**" in Preferences (it takes effect with the next new project; the lanes of the current project do not change. [Chapter 12](#application)).
 
 Right-click an empty spot at the left end of the lanes to **add or remove a lane at the top**, for notes and for lights.
 
@@ -403,6 +442,16 @@ In the following cases, if the lanes where the clip would go are full, one lane 
 - When you paste clips in the NLE (the clips that will go into the added lane show "＋" before their names while you move them)
 
 If there are already 10 lanes, no lane is added and a message at the bottom of the screen tells you. An added lane is undone with Ctrl + Z together with the operation.
+
+**Lane height**
+
+The height of the lanes does not change with the number of lanes or the size of the NLE. When you make the NLE taller, the extra space becomes an area without lanes (slightly darker) below the light lanes.
+To change the height, move the **slider** at the left end of the NLE, just above the name of the top lane. It sets 75–200% for the notes and light lanes together, and the lanes change as you move it.
+
+- Double-click the slider to go back to 100%. Point at the slider to see the current value
+- The height is a setting of this PC and is not saved in the project (it stays the same the next time you start the app)
+- Click the darker area to clear the selection; you can also start dragging a selection box there
+- When you drop the lights of a map or a light asset from MEDIA there, or drag a light clip down to it, it goes to the lowest light lane (or the lane above if that is taken)
 
 **Vertical scroll bars**
 
@@ -429,7 +478,7 @@ Lane states are saved with the project.
 
 Makes only one note lane editable.
 When you build up patterns in separate lanes, it prevents you from moving notes in another lane by accident, or placing notes in a different lane than you meant.
-A new project has only one notes lane, so to use separate lanes, [add lanes](#adding-lanes-lock-solo-and-mute) first.
+A new project has two notes lanes. To use three or more, [add lanes](#adding-lanes-lock-solo-and-mute) first.
 
 ![① Edit only switch ② The Edit only lane](images/tutorial-advanced-en/03-2b-edit-only-lane.png)
 
@@ -438,7 +487,7 @@ A new project has only one notes lane, so to use separate lanes, [add lanes](#ad
 | ① | Edit only switch | The strip at the left end of a note lane, below the name and L / S / M. Click anywhere on the strip to switch it. It turns green when on; click again to turn it off |
 | ② | Edit only lane | Everything you place in the 3D view goes into this lane |
 
-The image shows a notes lane added at the top (Notes 2), set to Edit only, with notes placed around beat 4.
+The image shows the upper lane (Notes 2) set to Edit only, with notes placed around beat 4.
 Notes 1 below has the clips of the notes placed earlier.
 
 - You can also point at a note lane in the NLE and press **E** to turn it on or off (**Ctrl + E** adds a marker, which is a different action)
@@ -592,7 +641,8 @@ editing Expert+ also changes Expert. There are three ways to make such links.
 Right-click the Music row to create **clips as long as the song** (notes and lights, notes only, or lights only) in one go.
 You can also make the whole song in one clip and split it later with "Cut at markers".
 
-You can also select the Music and split it with C, or delete part of it with X / Delete (for example, to cut off the fade-out at the end).
+You can also select the Music and split it with C, or delete part of it with X / Delete.
+To cut off the end of the song, **✂ Trim song end** is easier, and it can add a fade-out ([chapter 5](#trimming-the-end-of-the-song)).
 Split Music clips can be joined again by selecting two or more and pressing Ctrl + G.
 
 ### Assets (saving patterns to reuse)
@@ -1012,6 +1062,30 @@ In this example the peak reached -1 dB, so it stopped a little short of the -9 L
 - When exporting, it is written into the audio of song.egg itself, so ffmpeg is needed for the conversion even for an ogg song ([chapter 13](#a-message-says-ffmpeg-was-not-found))
 - It is different from **Music volume** in Preferences ([chapter 12](#volume)). Music volume only changes what you hear while editing and is not included in the exported song
 
+### Trimming the end of the song
+
+When the song ends with a long silence, or with a part that has no more notes, you can cut it off.
+Press **✂ Trim song end** at the bottom left of the spectrogram to open a window with the waveform of the end of the song ("Trim the end of the song…" in the right-click menu of the Music row opens it too).
+
+Choose where to cut (the yellow line on the waveform) in one of three ways. At first, whichever of the top two makes the song shorter is selected.
+
+| Way | Where it cuts |
+|---|---|
+| **Where it gets quiet** | Where only sound quieter than the loud parts of the song by the amount you set (-20 to -50 dB) is left |
+| **After the last note** | 2 to 15 seconds after the end of the last note, bomb, wall, arc or chain in any difficulty |
+| **Set by hand** | Drag the yellow line, or type the song length (`3:05.2` or `185.2`) |
+
+- **Fade-out** (0 to 5 seconds) gradually lowers the volume up to the cut
+- **▶ Hear the end** (**Space**) plays from a few seconds before the cut to the end with the current values
+- Press **Trim** to shorten the song. One **Ctrl + Z** undoes it. Nothing is ever cut automatically
+- You can't cut earlier than 2 seconds after the last note (at least 2 seconds are always kept after the end of the map)
+- You are warned when there are lights after the cut or when the part set on the Song Preview node goes past it. The lights aren't deleted, but they aren't included in the exported map
+
+While the end is trimmed, the button turns teal and reads **✓ End trimmed**. Press it again to change the cut, or to go back with **Restore original length**.
+It works the same when you shortened the Music clip by dragging its right edge (and if you move the edge later, the fade-out follows it).
+
+The original audio file is not changed. Only the audio of song.egg is shortened when you export, so ffmpeg is needed for the conversion even for an ogg song ([chapter 13](#a-message-says-ffmpeg-was-not-found)).
+
 <!-- chapter-nav -->
 > **Go to chapter:** [1. Working faster](#1-working-faster) ｜ [2. Displays that help placement](#2-displays-that-help-placement) ｜ [3. Making the most of the NLE](#3-making-the-most-of-the-nle) ｜ [4. Making several difficulties efficiently](#4-making-several-difficulties-efficiently) ｜ [5. Songs with tempo changes, and fixing beat offsets](#5-songs-with-tempo-changes-and-fixing-beat-offsets) ｜ [6. Analyzing the song (tempo and structure)](#6-analyzing-the-song-tempo-and-structure) ｜ [7. Advanced lighting](#7-advanced-lighting) ｜ [8. More about the INFO nodes](#8-more-about-the-info-nodes) ｜ [9. Checks before publishing](#9-checks-before-publishing) ｜ [10. Watching your replays (REPLAY)](#10-watching-your-replays-replay) ｜ [11. Responding to review notes](#11-responding-to-review-notes) ｜ [12. Customizing the settings](#12-customizing-the-settings) ｜ [13. Troubleshooting](#13-troubleshooting) ｜ [▲ Contents](#contents)
 <!-- /chapter-nav -->
@@ -1023,6 +1097,7 @@ In this example the peak reached -1 dB, so it stopped a little short of the -9 L
 NLM can analyze the audio of the song and give you its **tempo** (a suggested BPM and lead-in) and its **structure** (sections such as intro, verse and chorus).
 Using it right after loading a song makes it faster to set the BPM and to plan what kind of patterns go where.
 You can also create NLE clips that follow the sections ([Creating clips from the analysis](#creating-clips-from-the-analysis)).
+It can also find where the vocals and drums sound (onsets), so that you can jump from one to the next and place notes ([Placing notes on the onsets](#placing-notes-on-the-onsets-onsets); this needs a separate component).
 
 - Analysis takes about 15 to 30 seconds per song (depending on the length of the song and your PC; the first analysis after starting the app
   takes about 5 seconds longer to get ready). You can keep editing meanwhile
@@ -1054,17 +1129,19 @@ One button takes it all the way: tempo estimate → (if it differs from the curr
 
 When you load a new song, NLM asks "**Analyze this song?**". It also tells you what the analysis can do.
 
-!["Analyze this song?" ① What the analysis can do ② Don't ask again ③ Analyze ④ Not now](images/tutorial-advanced-en/06-1b-ask-dialog.png)
+!["Analyze this song?" ① What the analysis can do ② Also analyze onsets ③ Don't ask again ④ Analyze ⑤ Not now](images/tutorial-advanced-en/06-1b-ask-dialog.png)
 
 | No. | Name | Description |
 |---|---|---|
 | ① | What the analysis can do | A suggested tempo (BPM and lead-in), the structure band, creating clips from the structure, and how long it takes |
-| ② | Don't ask again | Check it and close the dialog to stop being asked (you can turn it back on in Preferences; [chapter 12](#application)) |
-| ③ | Analyze | Start the analysis right away |
-| ④ | Not now | Close without doing anything (Esc does the same). To analyze later, use 🎼 Analyze song or the Mapping menu |
+| ② | Also analyze onsets | Check it to analyze the onsets right after the structure ([Placing notes on the onsets](#placing-notes-on-the-onsets-onsets)). On a PC without the component a ⚠ is shown, and **About the component…** opens the details |
+| ③ | Don't ask again | Check it and close the dialog to stop being asked (you can turn it back on in Preferences; [chapter 12](#application)) |
+| ④ | Analyze | Start the analysis right away |
+| ⑤ | Not now | Close without doing anything (Esc does the same). To analyze later, use 🎼 Analyze song or the Mapping menu |
 
 - You are asked when you bring in a new song: with "Load music file…" in the Mapping menu, by putting a song from MEDIA into the Music row, or with "Load song data"
 - You are not asked when the song is loaded automatically as you open a project, or when you reconnect the song. You are also not asked if that song already has analysis results
+- Your choice in ② is kept for next time. At first it is on if the component is installed and off if it is not. If you turn it on without the component, the window to install it appears after the structure analysis
 - Because this dialog pops up right after loading a song, the Enter key doesn't press any button
 
 ### Confirming the tempo
@@ -1150,6 +1227,7 @@ When the structure analysis started with [Analyze song] finishes and the band ap
 | ③ | Don't show this again | Check it and close the guide to stop showing it (you can turn it back on in Preferences; [chapter 12](#application)) |
 | ④ | Got it | Close the guide (Esc does the same). When it closes, **🧩 Create clips** at the left of the band glows for a moment to show where it is |
 
+- If the onsets were analyzed too, steps 4 and 5 explain how to use them ([Placing notes on the onsets](#placing-notes-on-the-onsets-onsets))
 - The guide never creates clips by itself. Check that the divisions match the song first, then press the button yourself
 - If the divisions don't match the song, see "[Fixing divisions that are off](#fixing-divisions-that-are-off)" below
 - It is also shown when you analyze again. It is not shown when you open saved results, stop the analysis, or get an error
@@ -1195,7 +1273,8 @@ and jump to the start of each section with **Ctrl + [ / Ctrl + ]** ([chapter 1](
 ### When you change the BPM and so on
 
 If you change the BPM, lead-in, tempo parts or Music placement (or the song itself) after the analysis, the band may no longer match the current grid.
-Then the band is dimmed and "⚠ The beat grid has changed. Please analyze again" appears.
+Then the band is dimmed and "⚠ The beat grid has changed. Please analyze again" appears
+(not when you only trimmed the end of the song, because the rest stays where it was).
 
 ![① The message when the grid has changed](images/tutorial-advanced-en/06-6-stale.png)
 
@@ -1246,24 +1325,26 @@ Press **🧩 Create clips** in the left gutter of the band (or right-click the b
 
 | No. | Name | Description |
 |---|---|---|
-| ① | Create clips for | **Sections** (the default) / **Segments** / **Both**. With Both, two lanes are created (upper = sections, lower = segments), and you choose which lane is set to Edit only (the one you map on) |
+| ① | Create clips for | **Sections** (the default) / **Segments** / **Both**. With Both, two lanes are used (upper = sections, lower = segments), and you choose which lane is set to Edit only (the one you map on) |
 | ② | Difficulties | Clips are always created in the open difficulty. Check other difficulties to create the same clips there too (the number of notes or "empty" is shown next to each difficulty name) |
 | ③ | Link | "**Link clips with the same number automatically**" (on by default). The parent is the first clip of each number (in the open difficulty). Clips created in other difficulties are linked to this parent too |
-| ④ | Summary | The number of lanes to add, clips and link groups |
+| ④ | Summary | The number of clips and link groups, and the lanes they go on (lanes that are already empty, or how many lanes are added) |
 
 Press **Create**, and the result looks like this.
 
-![The NLE after creating the clips. ① The new lane and its clips ② Edit only](images/tutorial-advanced-en/06-8-clips-made.png)
+![The NLE after creating the clips. ① The lane with the created clips ② Edit only](images/tutorial-advanced-en/06-8-clips-made.png)
 
-- One new notes lane (two with Both) is added at the top, with empty clips that follow the band (①). Existing notes and the content of existing clips are not touched
+- Empty clips that follow the band go on one empty notes lane (two with Both) (①). Existing notes and the content of existing clips are not touched
+- Of the empty lanes counted from the top, the lower ones are used (lanes that are empty in every difficulty and not locked). In a new project where nothing has been placed yet, even Both fits on the two lanes and no lane is added.
+  If there are not enough empty lanes, only the missing ones are added at the top (empty lanes below a lane that has clips are not used)
 - Clips are named "band name S number" (such as "Verse S2"; names you gave are used too) and get the band's colors. For segments, the clips are named after the groups (A, B, …)
 - From the second clip of the same number on, the clips become children of the first one (🔗 and a dashed border; [Linked clips](#linked-clips)).
   A number that appears only once is linked only when clips are also created in other difficulties (to the clips there)
-- The new lane is set to [Edit only](#edit-only) (②). Notes you place in the 3D view go into the clips of that lane
-- Because a lane is added, lane solo and mute are cleared
+- The lane with the created clips is set to [Edit only](#edit-only) (②). Notes you place in the 3D view go into the clips of that lane
+- If a lane is added, lane solo and mute are cleared. If the clips go on an empty lane that is hidden by mute or by another lane's solo, those are cleared too
 - **One Ctrl + Z** undoes everything: the lanes, clips and links (in other difficulties too). Edit only is turned off as well
 - Once you have created clips, **🧩 Create clips** at the left of the band turns dark purple (a sign that clips were created from these results).
-  Pressing it again creates another set on a new lane. Analyzing again returns it to the normal purple
+  Pressing it again creates another set on another lane. Analyzing again returns it to the normal purple
 
 > **Example: mapping section by section**
 > After analyzing the song, checking the divisions by listening to the song and renaming the sections, create section clips with **🧩 Create clips** at the left of the band.
@@ -1275,9 +1356,169 @@ Press **Create**, and the result looks like this.
 - If there are no structure analysis results, press [Analyze song] first
 - If the message "The beat grid (BPM, lead-in silence, tempo parts, Music placement) has changed since the analysis…" appears (when **🧩 Create clips** in the gutter is dimmed), the band may not match the current beats.
   Press **Analyze again** first and then create the clips ([When you change the BPM and so on](#when-you-change-the-bpm-and-so-on))
-- If the notes lanes are at the maximum (10), delete an empty lane first. "Both" can be selected only when two lanes can be added
+- If the notes lanes are at the maximum (10) and the top lane is not empty, empty the top lane first. "Both" can be selected only when two lanes can be used
 
 The created clips are normal clips that are not tied to the analysis. They stay as they are even if you analyze again or clear the analysis results (their names are in the display language at the time you created them).
+
+### Placing notes on the onsets (ONSETS)
+
+An **onset** is the moment a sound starts, such as a sung syllable or a drum hit. In other words, it is a **candidate timing for a note**.
+NLM can split the song into four **parts** (vocals, drums, bass and other) and pick up the onsets of each part.
+Choose which part to follow ("vocals in the chorus, drums in the interlude"), and the wheel and ← / → jump from onset to onset while you place notes.
+It saves you from hunting for every sound by ear with a fine snap.
+
+This is how it goes.
+
+1. [Install the component](#installing-the-component) (only once)
+2. [Analyze the onsets](#analyzing-the-onsets)
+3. [Choose the parts for each section](#choosing-the-parts-for-each-section)
+4. [Check by ear](#checking-the-onsets-by-ear)
+5. [Jump to the onsets and place notes](#jumping-to-the-onsets-and-placing-notes)
+
+- This feature is optional. Everything else in NLM works as before without the component
+- The onsets are **estimates** from the sound of the song. You decide which ones get a note, where, and in what direction (it does not place notes for you)
+- Set the BPM and lead-in first (the onsets are lined up with the current beat grid)
+
+#### Installing the component
+
+Splitting a song into parts needs a large component (PyTorch and Demucs). It is not included in NLM, so only people who want it install it.
+Choose **Preferences → Onset analysis component…** in the menu to open this window (**🧩 Install the component…** in the Onsets mode opens it too).
+
+![The window for installing the component. ① Type ② The GPU of this PC and the free space ③ Install](images/tutorial-advanced-en/06-9-onset-install.png)
+
+1. Choose the **type** (①). If you are not sure, keep the one marked "Recommended"
+2. Check that there is enough **free space** (②)
+3. Press **Install** (③). It continues in the background even if you close the window, and you are notified when it finishes
+
+| Type | For PCs with | Download | After installing | Free space needed | Time to split a song |
+|---|---|---|---|---|---|
+| **GPU version** | An NVIDIA graphics card | About 3.2 GB | About 5 GB | About 8.3 GB | About 30 seconds for a 3-minute song |
+| **CPU version** | Anything else | About 0.5 GB | About 1 GB | About 1.7 GB | About 5–10 minutes for a 4-minute song |
+
+- The sizes differ slightly depending on the graphics card. The window shows the exact values
+- If you press **Stop** or lose the connection partway, press **Resume installation** next time to continue
+- Once installed, it works without an internet connection. The song is never sent over the internet
+- The component and the trained data used to split songs are not distributed by NLM; they are downloaded from their official sources when you install. You can open the license notes from this window
+- If you use **Auto Note Plotter** (v2.1.0 or later), both apps share the component installed by whichever came first, so you don't need to install it twice
+
+**To remove it or change its type**, press **Remove** or **Change type** in the same window. The onsets already in your projects stay.
+
+#### Analyzing the onsets
+
+Once the component is installed, [🎼 Analyze song] goes on to analyze the onsets after the structure.
+In "**Analyze this song?**", which appears when you load a song, the "**Also analyze onsets**" checkbox lets you choose whether to do it ([When you load a song](#when-you-load-a-song)).
+
+If the song has already been analyzed, you can analyze just the onsets.
+
+1. Click **ONSETS** in the heading at the top left of the NLE (①; pressing **Tab** over the NLE also switches to it). This screen is called the **Onsets mode**
+2. Press **🎯 Analyze onsets** (②)
+
+![The Onsets mode without onset data. ① ONSETS ② Analyze onsets](images/tutorial-advanced-en/06-10-onset-start.png)
+
+- With the GPU version, everything from the tempo to the onsets takes about 1 minute for a 3-minute song. With the CPU version, just splitting a 4-minute song takes 5–10 minutes
+- You can keep editing while it runs. To cancel, press **Stop** in the message above the spectrogram
+- If it finishes while you are in the NLE, a message with a ✅ appears above the band. Press **Open the Onsets mode** there to go to the screen below
+- If you analyze the structure first, the song is divided into sections that follow it (without a structure analysis, there is a section every 8 bars)
+
+#### The Onsets mode
+
+![The Onsets mode. ① ONSETS ② Section row ③ Use / don't use ④ Amount ⑤ Listen to this part only ⑥ Drum pieces ⑦ Used onsets ⑧ Hear onsets](images/tutorial-advanced-en/06-11-onset-pane.png)
+
+| No. | Name | Description |
+|---|---|---|
+| ① | ONSETS | The heading of the Onsets mode. Click **NLE** to go back to the clips |
+| ② | Section row | A **section** is a short stretch of the song for which you choose the parts. Sections with the same letter (A, B, C, …) have similar content, and the number is how many onsets are used in that section. Selected sections have a white frame |
+| ③ | Use / don't use | Whether the selected sections use the onsets of this part |
+| ④ | Amount | The slider that makes the used onsets more or fewer. The farther right, the more onsets |
+| ⑤ | 🎧 | Play only the sound of this part ([explained below](#checking-the-onsets-by-ear)) |
+| ⑥ | K / S / H | The drum pieces. Use or skip the **K**ick, **S**nare and **H**i-hat separately |
+| ⑦ | Used onsets | The yellow row that combines all the onsets chosen now. The wheel and ← / → jump to these |
+| ⑧ | ♪ Hear onsets | Plays a click at each used onset during playback |
+
+The four **lines** below ② are the onsets of the **vocals, drums, bass and other**, from top to bottom. Bright ones are used, faint ones are not. The drum line has three rows: K, S and H from the bottom. The faint shape behind each line is the waveform of that part.
+
+When the pane is tall enough, the vocals are drawn as **boxes**: the height on the line is the pitch, and the length is how long the note lasts.
+When the pane is low, they are vertical lines like the other parts. Drag the border below the NLE down to make the pane taller.
+
+**Empty frames** on the vocal line are candidates that are not used yet. Move the amount slider to the right to use them.
+Above 50%, weak onsets that sound like a continuation of the previous note come in as well (for example, where the lyrics change during a held note).
+
+#### Choosing the parts for each section
+
+Right after the analysis, **just one part** is on in each section: vocals where there is singing, otherwise drums, then bass, then other.
+That is often good enough, so [listen to it first](#checking-the-onsets-by-ear) and change only the sections that don't fit.
+
+1. **Click a section** to select it
+2. Turn the parts on or off with ③ on the left (you can use two or more parts together)
+3. Set how many onsets you want with the amount slider ④. It starts in the middle (50%). Moving the slider of a part that is off turns it on
+
+| Action | What it does |
+|---|---|
+| **Click** a section | Select it |
+| **Drag**, **Shift + click** | Select several sections in a row |
+| **Ctrl + click** | Add or remove a section |
+| **Double-click** the section row | Select all sections with the same letter (such as repeated choruses) |
+| **Double-click** a line | Use / don't use that part (selected sections) |
+| Right-click → **Split the section here** (**C**) | Split the section in two at the beat under the mouse |
+| Right-click → **Join the selected sections** (**Ctrl + G**) | Make adjacent sections into one |
+| Right-click → **Apply this section's choices to the sections with the same letter** | Give repeated sections the same choices |
+| Right-click → **Reset the sections** | Put the sections and choices back to how they were right after the analysis |
+
+- All of these can be undone with **Ctrl + Z**. The notes you have placed don't change
+- In sections that use no part, you move by the number snap (such as 1/4) as usual
+
+#### Checking the onsets by ear
+
+- Turn on **♪ Hear onsets** (⑧) and play with **Space**. A click plays at the used onsets along with the song. It is heard only in the Onsets mode.
+  Change its volume with "**Onset preview volume**" in the Volume tab of Preferences
+- Press **🎧** (⑤) to play only the sound of that part. Press two or more to mix them, and press again to remove one.
+  Meanwhile a tag such as "🎧 Vocals only" is shown on the Music row and on the transport bar at the bottom. Press the tag to go back to the full song (the exported song doesn't change)
+- Using the 🎧 of the vocals together with ♪ Hear onsets makes it easy to hear whether the onsets match the singing
+- If it is too fast to follow, lower the playback speed ([Slowing the song down](#slowing-the-song-down))
+
+#### Jumping to the onsets and placing notes
+
+Set the snap on the toolbar above the 3D view to "**Onsets**". The **T** key switches between "Onsets" and the number snap you used last.
+
+![The snap list. ① Current snap ② Onsets ③ The number used with it](images/tutorial-advanced-en/06-12-onset-snap.png)
+
+"**Onsets · 1/4**" on the button (①) means "jump to the onsets (②); when moving by a number, use 1/4 (the frame at ③)".
+
+1. Turn the **wheel** over the 3D view, or press **← / →**, to jump to the next (previous) used onset
+2. Left-click to place a note. It goes exactly on the onset
+3. Repeat
+
+![The 3D view. ① Onset marks ② Onsets · 1/4](images/tutorial-advanced-en/06-13-onset-3d.png)
+
+The diamonds at the right of the 3D view (①) mark the used onsets. While the snap is "Onsets" they are bright yellow, with thin lines on the floor; with a number snap they are dark yellow. Thin yellow marks also appear on the number scale of the NLE.
+
+| Action | What it does |
+|---|---|
+| **Wheel** (over the 3D view or the Onsets mode), **← / →** | Jump to the next / previous used onset |
+| **Shift + wheel** | Leave the onsets and move one step of the number snap (such as 1/4). Use it to place a note where there is no onset (while a chain is selected, this changes its number of slices instead, so clear the selection with **A** first) |
+| **T** | "Onsets" ⇔ the number snap |
+
+- Notes also go exactly on **triplet** onsets (a beat divided into three). You don't need to change the snap to 1/3 (triplets are picked up in the drums and other parts)
+- When the NLE shows a wide range, the wheel over the NLE moves by whole beats instead of jumping to the onsets ([chapter 1](#moving-in-time)). When the NLE is zoomed in, it jumps to the onsets
+- **Ctrl + E** also works over the Onsets mode and places a marker at the beat under the mouse ([chapter 1](#marking-sections-of-the-song-with-markers))
+- Notes placed during playback go on the nearest used onset
+- You can place lights the same way, jumping from onset to onset (the marks in the 3D view are not shown in LIGHTING)
+
+> **Example: vocals in the chorus, drums in the interlude**
+> 1. Analyze the song and open **ONSETS**. Double-click a chorus section in the section row to select all the choruses, and check that only **Vocals** is on
+> 2. Turn on **♪ Hear onsets** and play. If you want notes on the finer parts of the singing too, raise the vocal amount a little
+> 3. Select the interlude section and turn on only **Drums**. To follow the hi-hat as well, turn on **H**
+> 4. Press **T** to set the snap to "Onsets", then turn the wheel over the 3D view and place notes as you go.
+>    To add a note where there is no onset, move there with **Shift + wheel**
+
+#### Saving the onsets
+
+- The onsets and your choices for each section are saved in the project (`.nlmf`). You can use them on another PC even without the component
+- The **split audio** you hear with 🎧 is not in the project. It is kept in a temporary folder on the PC and deleted automatically after 14 days without use.
+  If you press 🎧 after that, NLM asks whether to split the song again (your choices stay as they are)
+- When you change the BPM or lead-in, the onsets are lined up with the new grid automatically
+
+If something doesn't work, see [chapter 13](#trouble-with-the-onsets-onsets).
 
 <!-- chapter-nav -->
 > **Go to chapter:** [1. Working faster](#1-working-faster) ｜ [2. Displays that help placement](#2-displays-that-help-placement) ｜ [3. Making the most of the NLE](#3-making-the-most-of-the-nle) ｜ [4. Making several difficulties efficiently](#4-making-several-difficulties-efficiently) ｜ [5. Songs with tempo changes, and fixing beat offsets](#5-songs-with-tempo-changes-and-fixing-beat-offsets) ｜ [6. Analyzing the song (tempo and structure)](#6-analyzing-the-song-tempo-and-structure) ｜ [7. Advanced lighting](#7-advanced-lighting) ｜ [8. More about the INFO nodes](#8-more-about-the-info-nodes) ｜ [9. Checks before publishing](#9-checks-before-publishing) ｜ [10. Watching your replays (REPLAY)](#10-watching-your-replays-replay) ｜ [11. Responding to review notes](#11-responding-to-review-notes) ｜ [12. Customizing the settings](#12-customizing-the-settings) ｜ [13. Troubleshooting](#13-troubleshooting) ｜ [▲ Contents](#contents)
@@ -1377,11 +1618,13 @@ A confirmation shows the source difficulty, the difficulties that get the lights
 
 ![The auto light clip](images/tutorial-advanced-en/07-5-auto-light-lane.png)
 
-- One light lane is added at the top, with an "**Auto light**" clip (①) from the start to the end of the song
+- An "**Auto light**" clip (①) from the start to the end of the song goes on an empty light lane
+- Of the empty lanes counted from the top, the lowest one is used (a lane that is empty in every difficulty and not locked). If there is none, one lane is added at the top.
+  The confirmation tells you which it will be
 - The lights are made from **the difficulty with the most notes**, and the same lights go into **every difficulty** that has content (notes, bombs, walls, etc.)
 - Your existing lights are kept
 - **One Ctrl + Z** undoes it for all difficulties at once
-- It cannot be made when the light lanes are at the maximum (10). Remove an empty lane first
+- It cannot be made when the light lanes are at the maximum (10) and the top lane is not empty. Empty the top lane first
 
 #### Tips
 
@@ -1408,7 +1651,7 @@ A confirmation shows the source difficulty, the difficulties that get the lights
 
 ## 8. More about the INFO nodes
 
-On the INFO screen (Tab over the NLE), the information of the exported song is defined by combining **nodes**.
+On the INFO screen (INFO in the heading at the top left of the NLE, or Tab twice over the NLE), the information of the exported song is defined by combining **nodes**.
 
 ### Kinds of nodes
 
@@ -2143,13 +2386,13 @@ So when you load notes for such a difficulty, the confirmation window shows a ch
 In **Preferences** in the menu, you can adjust how the app feels and looks.
 The settings are divided into six tabs.
 
-![Preferences. ① Tabs ② Reset to defaults ③ Note lanes ④ Flip after placing](images/tutorial-advanced-en/12-1-settings.png)
+![Preferences. ① Tabs ② Reset to defaults ③ Note lanes in new projects ④ Flip after placing](images/tutorial-advanced-en/12-1-settings.png)
 
-The Application tab can be scrolled down. The image above shows it partway down, and the next one shows the bottom.
+The Application tab can be scrolled down. The image above shows it partway down, and the next one shows it scrolled further down.
 
 ![The lower part of the Application tab. ⑤ Song analysis ⑥ Project backups](images/tutorial-advanced-en/12-1b-settings-lower.png)
 
-> Changes to the text size and camera speed sliders take effect after restarting the app (the Preview settings take effect when you open PREVIEW; the volumes and Note lanes take effect immediately).
+> Changes to the text size and camera speed sliders take effect after restarting the app (the Preview settings take effect when you open PREVIEW, and Note lanes in new projects when you create the next new project; the volumes take effect immediately).
 
 ### Application
 
@@ -2159,13 +2402,13 @@ The Application tab can be scrolled down. The image above shows it partway down,
 | 言語 / Language | Auto (follows the Windows display language), Japanese, English, or an installed language pack. **Language packs…** lists the packs, installs one and exports a template for translators |
 | UI font size | The size of the text on screen (80–120%) |
 | Show shortcuts | Show or hide the floating shortcut windows by kind (Standard, NOTES, LIGHTING, NLE, INFO) |
-| Note lanes (③) | The number of notes lanes in the NLE (1–5; 1 at first). Applied to the current project immediately and used for new projects (it can't be reduced while the top lane has a clip). There are always three light lanes to start with ([chapter 3](#adding-lanes-lock-solo-and-mute)) |
+| Note lanes in new projects (③) | The number of notes lanes in the NLE when you create a new project (1–5; 2 at first). Takes effect with the next new project; the lanes of the current project do not change (to add or remove lanes there, right-click the left end of the lanes). There is always one light lane to start with ([chapter 3](#adding-lanes-lock-solo-and-mute)) |
 | Light color mode | How lights are colored ([chapter 7](#7-advanced-lighting)) |
 | Previous notes display | Whether to show the helper display of [chapter 2](#previous-notes-display) (also toggled with the H key) |
 | Beat lines on the floor | Choose which lines on the floor of the 3D view stand out: **Emphasize every beat** (the default; every 4th line is slightly stronger) or **Emphasize every 4 beats**. The LIGHTING floor follows the same setting. Takes effect immediately |
 | Flip after placing (④) | Whether to set the next direction for that hand to the opposite each time you place a note (on at first; also toggled with the G key. [Chapter 1](#flip-after-placing)) |
 | Same-direction warning | Whether to show the warning of [chapter 2](#same-direction-warning) |
-| Song analysis (⑤) | "**Ask whether to analyze when a song is loaded**" ([chapter 6](#when-you-load-a-song)) and "**Show the next steps when an analysis finishes**" ([chapter 6](#the-guide-after-the-analysis)). Both are on at first. If you turned them off with "Don't ask again" / "Don't show this again", turn them back on here |
+| Song analysis (⑤) | "**Ask whether to analyze when a song is loaded**" ([chapter 6](#when-you-load-a-song)) and "**Show the next steps when an analysis finishes**" ([chapter 6](#the-guide-after-the-analysis)). Both are on at first. If you turned them off with "Don't ask again" / "Don't show this again", turn them back on here. "**Also analyze onsets after the song analysis**" is on at first if the component is installed and off if it is not (after you choose it yourself, **Back to automatic** returns to this). **Onset analysis component…** opens the window to install the component ([chapter 6](#installing-the-component)) |
 | Project backups (⑥) | "**Automatic backup**": how often a backup is made while you edit (off, or every 1, 2, 5 or 10 minutes; 2 at first). With a very heavy map it can take longer than the interval you chose (up to 5 minutes). No backup is made during playback, except that one is made after 3 times the interval (15 minutes at most) if you keep editing while the song plays. Backups made when you save are kept even when this is off. "**Keep for**": how long to keep backups (1, 3 or 6 months, 1 year, never delete; 6 months at first). Also shows their total size and opens their folder. To go back (after restoring from a crash, Ctrl + S overwrites the file you had open without asking where to save), see [chapter 9](tutorial.en.md#going-back-to-an-earlier-state-backups) of the basic tutorial |
 | Update check | Whether to check for a new version at startup (connects to GitHub) |
 
@@ -2174,7 +2417,7 @@ Instead of hiding them, you can also fold each window into a single line showing
 
 ### Volume
 
-You can set the volume of master, music (the song), note hits and the metronome separately.
+You can set the volume of master, music (the song), note hits, the metronome and the onset preview ([chapter 6](#checking-the-onsets-by-ear)) separately.
 When placing notes, turning up the note hit sound makes it easier to check the timing.
 You don't have to open Preferences: the button right above the vertical slider (master volume) at the right edge of the screen lets you change the same volumes, even during playback.
 
@@ -2201,6 +2444,8 @@ Try lowering them if your PC is slow, or if the glow is so bright that notes are
 | Zoom toward | The center of zooming with **Ctrl + wheel**: **Mouse position** (the default; zooms toward the point on the floor under the mouse) or **Playhead** (the red frame stays at the same place on the screen, so you don't lose sight of the current beat; when the frame is off the screen, it zooms toward the center of the screen). Takes effect immediately |
 | Invert 3D view wheel scroll | Reverse the direction you move in time when turning the wheel in the 3D view |
 | Invert 2D view (NLE / Music) wheel scroll | Reverse the direction you move in time when turning the wheel in the NLE and Music |
+| Wheel step in the NLE | How far one notch of the wheel moves over the NLE, Music and the spectrogram: **Match the visible range** (the default; the wider the range, the farther it moves; see the table in [chapter 1](#moving-in-time)) or **Same as the snap** (one snap at a time). Takes effect immediately |
+| Smooth scrolling | When you move through time with the wheel or ← / →, the 3D view briefly slides from the previous position (on by default; off by default if "Animation effects" is turned off in Windows). When off, the view switches instantly |
 
 The wheel direction can be set separately for the 3D view and the 2D views (NLE, Music).
 
@@ -2270,7 +2515,7 @@ Some "Required" items in the export node's checklist have a ✕.
 
 ### A message says ffmpeg was not found
 
-To export songs other than ogg (mp3, wav, etc.), or to use lead-in or the volume adjustment, **ffmpeg** is needed to convert the song.
+To export songs other than ogg (mp3, wav, etc.), or to use lead-in, the volume adjustment or trimming the end of the song, **ffmpeg** is needed to convert the song.
 ffmpeg is not installed together with NLM.
 
 1. Open Windows "Terminal" (or PowerShell) and run this to install it
@@ -2300,6 +2545,24 @@ ffmpeg is also needed to analyze songs such as m4a with "Analyze song" (see the 
 If the results look wrong (the BPM doesn't fit, or the sections are in the wrong place), read the warnings in the confirmation dialog of [chapter 6](#6-analyzing-the-song-tempo-and-structure) (beat shift, tempo variation, possible off-beat) and check with the metronome.
 After fixing the BPM or lead-in, analyze the structure again with **Analyze again** in the band menu.
 
+### Trouble with the onsets (ONSETS)
+
+| Problem | What to check |
+|---|---|
+| "Onsets" in the snap list is dimmed and can't be chosen | This song has no onset data yet. Click **ONSETS** in the heading at the top left of the NLE and press **🎯 Analyze onsets** ([chapter 6](#analyzing-the-onsets)) |
+| The snap is "Onsets", but it moves by the number snap | Sections that use no part move by the number snap. Turn on a part for that section on the ONSETS screen. When the NLE shows a wide range, the wheel over the NLE doesn't jump to the onsets either (use the wheel over the 3D view, or ← / →) |
+| There is a sound but no onset | Move the amount slider of that part to the right. Try turning on another part or the hi-hat (**H**) too. If it still doesn't appear, it was not picked up: move there with **Shift + wheel** and place the note yourself |
+| There are too many onsets | Move the amount slider to the left, or use only one part |
+| All the onsets are off from the song | Match the BPM and lead-in with the metronome ([chapter 5](#5-songs-with-tempo-changes-and-fixing-beat-offsets)). The onsets are lined up with the new grid automatically |
+| Pressing 🎧 shows "The audio of this part (the song split into parts) is not on this PC" | The split audio is deleted automatically after 14 days without use. Press **Split again** (the onsets stay as they are). If you don't need 🎧, you don't have to split again |
+| The installation stops with "Could not connect to the internet" | Once connected, press **Resume installation**. What was downloaded so far is kept |
+| "Could not verify the HTTPS certificate" appears | Antivirus software or a company network is relaying the connection. Check that its certificate is installed in Windows |
+| "Not enough free space" appears | Free up space to the amount shown as needed, then press the button again. If the GPU version doesn't fit, choose the smaller CPU version |
+| The GPU version can't be chosen | The window shows why. If the NVIDIA driver is old, updating it makes the GPU version available. On a PC without an NVIDIA graphics card, use the CPU version |
+| "The component is being used by ANP (Auto Note Plotter)" appears | Wait until Auto Note Plotter finishes, then press the button again |
+
+You can open the component window any time with **Preferences → Onset analysis component…** in the menu.
+
 ### The exported song sounds wrong although you haven't changed it
 
 To make exporting faster, the song.egg conversion is skipped if the song is the same as last time.
@@ -2327,18 +2590,20 @@ The following are not part of Ctrl + Z.
 
 Save with Ctrl + S before big changes to be safe.
 
-### A new project has only one notes lane
+### The number and height of lanes in a new project differ from earlier versions
 
-Since v2.0.0-oz, a new project starts with one notes lane and three light lanes.
+A new project starts with two notes lanes and one light lane (one and three from v2.0.0-oz to v2.3.0-oz, three and three before that).
 Projects saved with an earlier version open with the number of lanes they were saved with.
+The height of the lanes no longer changes with the number of lanes or the size of the NLE. When they don't all fit, the lanes scroll vertically.
 
-- To add one, right-click an empty spot at the left end of the lanes → "**＋ Add Notes lane (at top)**" ([chapter 3](#adding-lanes-lock-solo-and-mute))
+- To add one, right-click an empty spot at the left end of the lanes → "**＋ Add Notes lane (at top)**" or "**＋ Add Light lane (at top)**" ([chapter 3](#adding-lanes-lock-solo-and-mute))
 - When you put a clip where there is no free space, a lane is added at the top automatically
-- The number for new projects can be changed with **Preferences → Application → Note lanes** ([chapter 12](#application))
+- The number of notes lanes for new projects can be changed with **Preferences → Application → Note lanes in new projects** (it takes effect with the next new project. [Chapter 12](#application))
+- To see many lanes at once, make the lanes lower with the **lane height** slider at the left end of the NLE, just above the name of the top lane, or drag the border below the NLE to make it taller
 
 ### "Analyze this song?" or the guide after the analysis doesn't appear (or you don't want it)
 
-Turn them on or off with the two checkboxes in **Preferences → Application → Song analysis** ([chapter 12](#application)).
+Turn them on or off with the first two checkboxes in **Preferences → Application → Song analysis** ([chapter 12](#application)).
 If you checked "Don't ask again" or "Don't show this again" in the dialogs, you can turn them back on here.
 
 - "Analyze this song?" appears only when you bring in a new song, and not if that song already has analysis results ([chapter 6](#when-you-load-a-song))

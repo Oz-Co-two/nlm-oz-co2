@@ -4,13 +4,13 @@ import json
 from pathlib import Path
 
 from misc_helpers import (click_in_view, close_prefs, hover_3d, ls, ls_json, open_prefs, prefs_page, prefs_tab, reload_keep, wait_mirrored, wait_until)
-from cm_helpers import op, press, set_mode
+from cm_helpers import op, open_cm, press, set_mode
 from e2e_helpers import state
 
 DLG = "#dirtyDlg[data-dlg=opMode]"
-# NLM オリジナルモードの割り当て（ChroMapper モードを入れる前と同じ＝1 つも変えない。利用者の決定）
+# NLM オリジナルモードの割り当て（ChroMapper モードを入れる前と同じ＝1 つも変えない。利用者の決定。後から足した物は snapToggle＝T・2026-12-21）
 NLM = {
-    "play": "Space", "frameNext": "→", "framePrev": "←", "jumpStart": "Ctrl + ←", "jumpEnd": "Ctrl + →", "snapPie": ",", "jumpHead": ".",
+    "play": "Space", "frameNext": "→", "framePrev": "←", "jumpStart": "Ctrl + ←", "jumpEnd": "Ctrl + →", "snapPie": ",", "snapToggle": "T", "jumpHead": ".",
     "markerAdd": "Ctrl + E", "markerPrev": "Ctrl + [", "markerNext": "Ctrl + ]", "undo": "Ctrl + Z", "redo": "Ctrl + Shift + Z", "copy": "Ctrl + C",
     "paste": "Ctrl + V", "cut": "Ctrl + X", "save": "Ctrl + S", "saveAs": "Ctrl + Shift + S", "open": "Ctrl + O", "del": "X", "deselect": "A",
     "lightMode": "Tab", "camMode": "Q", "noteFlip": "F", "noteDot": "D", "noteArc": "Ctrl + R", "noteChain": "Ctrl + T", "noteWall": "S", "notePie": "W",
@@ -189,3 +189,25 @@ def test_op_key_editor(t):
         set_mode(ed, "nlm")
         t.eq(op(ed)["binds"]["camMode"], ["Y"], "NLM で変えた物は残っている")
         t.no_errors()
+
+
+def test_sheets_fit(t):
+    '''早見表（標準操作・NOTES・LIGHTING・NLE・ONSET・INFO）は、2 つのモード・日英のどれでも、行が折り返さず、横は画面の中・文字は枠の中に収まる'''
+    ed = open_cm(t, "basic")
+    got = {}
+    for lang in ("ja", "en"):
+        ed.js(f"(()=>{{const s=document.getElementById('langSel'); s.value='{lang}'; s.onchange(); return 1}})()")
+        for mode in ("cm", "nlm"):
+            set_mode(ed, mode)
+            for view in ("nle", "onset", "info"):
+                ed.js(f"window._dbg.rt.setNodeColMode({json.dumps(view)}); window._dbg.rt.setLightMode({json.dumps(view == 'onset')}); true")
+                ed.wait(0.3)
+                r = ed.js("['modeKeys','commonKeys','nodeKeys'].map(id=>{ const e=document.getElementById(id), b=e.getBoundingClientRect(), p=e.offsetParent.getBoundingClientRect(),"
+                          " w=[...e.querySelectorAll('.mkrow')].map(x=>x.getBoundingClientRect()), h=w.map(x=>x.height);"
+                          " return {id,title:e.querySelector('.mktitle').textContent,w:Math.round(b.width),l:Math.round(b.left-p.left),r:Math.round(p.right-b.right),bot:Math.round(p.bottom-b.bottom),"
+                          " over:e.scrollWidth-e.clientWidth,wrap:Math.round(Math.max(...h)-Math.min(...h))}; })")
+                got[f"{lang} {mode} {view}"] = r
+    bad = [(k, x) for k, r in got.items() for x in r if x["l"] < 0 or x["r"] < 0 or x["over"] > 0 or x["wrap"] > 4 or x["bot"] < -4]
+    t.eq(bad, [], "はみ出し・折り返しが無い")
+    t.info("; ".join(f"{k} {x['title']}: 幅{x['w']} 下{x['bot']}" for k, r in got.items() for x in r))
+    t.no_errors()

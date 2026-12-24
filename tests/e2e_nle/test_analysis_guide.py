@@ -13,12 +13,12 @@ from nle_helpers import nle, nle_mouse, open_nle, redo, take_errors, undo
 PURPLE = "rgb(129, 96, 227)"     # --accent（作る前）
 MADE = "rgb(70, 60, 106)"        # 作った後（#463c6a・彩度を落として暗く沈めた紫）
 MADE_HOVER = "rgb(86, 74, 132)"  # 作った後の hover（#564a84）
-MADE_TIP = "この解析の結果からクリップを作成済みです。もう一度押すと、新しいレーンにもう1組作ります（帯のメニューの「クリップを作る…」と同じです）"
+MADE_TIP = "この解析の結果からクリップを作成済みです。もう一度押すと、別のレーンにもう1組作ります（帯のメニューの「クリップを作る…」と同じです）"
 
 STEPS_JA = [
     "曲を再生して、帯の区切りが曲に合っているかを耳で確かめてください。上の段＝セクション（大きい区切り。イントロ・Aメロ・サビ…）、下の段＝細かい区切り（A・B・C…）です。",
     "どちらの区切りで打つかを決めます。帯をクリックするとその位置へ移動し、セクションの名前はダブルクリックで付け直せます。",
-    "決めたら、帯の左の［🧩 クリップを作る］を押します。選んだ区切りどおりに空のクリップを新しいレーンへ作り、同じ番号のくり返しは自動でリンクします（両方を選べば両方作れます）。",
+    "決めたら、帯の左の［🧩 クリップを作る］を押します。選んだ区切りどおりに空のクリップをノーツのレーンへ作り、同じ番号のくり返しは自動でリンクします（両方を選べば両方作れます）。",
 ]
 # 1 番の下の一言（区切りがずれていた時の直し方・2026-12-17。1 番の中に入っている）
 STEPS_JA[0] += "区切りは目安で、少し早めに出ることがあります。ずれていたら、帯を右クリック →「セクションの頭にマーカーを書き出す」で、マーカーを動かして直せます（手順はヘルプの上級編チュートリアル「区切りがずれていた時の直し方」）。"
@@ -79,7 +79,7 @@ def test_clips_button_in_gutter(t):
     b = _btn(ed)
     t.eq((b["vis"], b["text"], b["bg"], b["fit"]), (True, "🧩 クリップを作る", "rgb(129, 96, 227)", True), "溝に紫の［🧩 クリップを作る］（文字は切れない）")
     t.ok(b["x0"] >= 0 and b["x1"] <= 128 and b["y0"] >= 40 and b["act"] == {"x1": 129, "y1": 66}, f"帯の溝（幅128px）を下へ 26px 延ばした所: {b}")
-    t.eq(b["title"], "帯の区切り（セクション／細かい区切り）どおりに空のクリップを新しいレーンへ作ります（同じ番号のくり返しは自動でリンク）。帯のメニューの「クリップを作る…」と同じです",
+    t.eq(b["title"], "帯の区切り（セクション／細かい区切り）どおりに空のクリップを、空いているノーツのレーン（無ければ一番上に足すレーン）へ作ります（同じ番号のくり返しは自動でリンク）。帯のメニューの「クリップを作る…」と同じです",
          "ツールチップ")
     a = ana(ed)
     t.eq((a["canvasH"], a["specH"]), (40, 54), "帯の高さ・スペクトログラムの高さは変わらない")
@@ -122,7 +122,7 @@ def _make_clips(ed):
     click_sel(ed, "#anaClipsBtn")
     wait_clips_dialog(ed)
     clips_ok(ed)
-    wait_until(ed, "window._dbgApp.nle().editOnly===0", label="作った")
+    wait_until(ed, "window._dbgApp.nle().editOnly===1", label="作った（素材 basic は Notes 1 だけに中身＝空いている Notes 2 へ入る）")
 
 
 def _reopen(ed, pj):
@@ -140,7 +140,7 @@ def test_clips_button_made(t):
     b = _btn(ed)
     t.eq((b["bg"], ana(ed)["clipsBtn"]["made"], "made" in project(ed)["analysis"]), (PURPLE, False, False), "作る前は紫（保存の中身に印は無い）")
     ana0 = project(ed)["analysis"]
-    lanes0 = nle(ed)["lanes"]["n"]
+    lanes0, n0 = nle(ed)["lanes"]["n"], len(nle(ed)["clips"])
     _make_clips(ed)
     wait_until(ed, "window._dbgApp.analysis().clipsBtn.made", label="作った後の印")
     b = _btn(ed)
@@ -158,12 +158,13 @@ def test_clips_button_made(t):
     wait_until(ed, "!document.querySelector('#dirtyDlg[data-ana=clips]')", label="確認の画面を閉じる")
     # 作る操作の Ctrl+Z で印も戻る・やり直しでまた暗く
     nle_mouse(ed); undo(ed)
-    wait_until(ed, f"window._dbgApp.nle().lanes.n==={lanes0}", label="Ctrl+Z でクリップを作る前へ")
+    wait_until(ed, f"window._dbgApp.nle().clips.length==={n0}", label="Ctrl+Z でクリップを作る前へ")
+    t.eq(nle(ed)["lanes"]["n"], lanes0, "レーンの数は変わらない")
     wait_until(ed, "!window._dbgApp.analysis().clipsBtn.made", label="印も戻る")
     t.eq((_btn(ed)["bg"], _btn(ed)["title"].startswith("帯の区切り")), (PURPLE, True), "紫に戻る")
     t.eq(project(ed)["analysis"], ana0, "保存の中身（未保存の判定に入る解析の結果）も作る前と同じ")
     nle_mouse(ed); redo(ed)
-    wait_until(ed, f"window._dbgApp.nle().lanes.n==={lanes0 + 1}&&window._dbgApp.analysis().clipsBtn.made", label="やり直しで暗く")
+    wait_until(ed, f"window._dbgApp.nle().clips.length>{n0}&&window._dbgApp.analysis().clipsBtn.made", label="やり直しで暗く")
     pj = project(ed)
     # 解析し直すと元の紫（開き直すと音源が外れるので、先に）
     ana_mock(ed, tempo=TEMPO_SAME)
@@ -329,6 +330,72 @@ def test_guide_english(t):
     t.eq(_stat(ed), "The guide won't be shown when an analysis finishes (turn it back on in Preferences > Application)", "下の知らせ")
     b = _btn(ed)
     t.eq((b["text"], b["fit"]), ("🧩 Create clips", True), "溝のボタン（切れない）")
-    t.ok(b["title"].startswith("Creates empty clips on a new lane"), f"ツールチップ: {b['title']}")
+    t.ok(b["title"].startswith("Creates empty clips that follow the band's divisions"), f"ツールチップ: {b['title']}")
     t.eq(ed.js("document.querySelector('[data-i18n=\"set.anaGuideOn\"]').textContent"), "Show the next steps when an analysis finishes", "環境設定の項目")
+    t.no_errors()
+
+
+ONSET_STEPS_JA = [
+    "打点を使う時は、NLE の左上の見出しで「ONSET」を押して打点モードへ（Tab でも NLE → ONSET → INFO と回ります）。区間ごとに、使うパート（歌・ドラム・ベース・その他）と量を選びます"
+    "（初めは区間ごとに、歌 → ドラム → ベース → その他 の順で見つかった 1 つだけがオン）。左の「使う打点」の下の［♪ 打点を鳴らす］を入れて再生すると、曲と一緒に使う打点の位置でクリックが鳴ります。",
+    "ツールバーのスナップ（分割）で「打点」を選ぶと、3D ビューのホイール・←→ が使う打点へ飛び、置くノーツの拍も打点のままになります（打点を使わない区間と Shift＋ホイールは数字の分割）。",
+]
+
+
+def test_guide_with_onsets(t):
+    '''打点のデータがある（打点も解析した）時は、3つの手順とボタンの画像の後に、4・5 番として 打点モードへの入り方（NLE の見出しの「打点」・Tab）と区間ごとのパートの選び方・［♪ 打点を鳴らす］・
+    分割「打点」を足す（2026-12-13・利用者の決定）。打点が届いてから出す・Enter では閉じない。打点の解析をオフにして解析し直しても、データがあれば足す'''
+    from onset_helpers import ons, onset_mock, onset_on
+    ed = _open(t)
+    guide_on(ed)
+    onset_on(ed)
+    onset_mock(ed)
+    click_sel(ed, "#anaStartBtn")
+    wait_guide(ed)
+    t.eq(ons(ed)["has"], True, "打点が届いてから案内")
+    d = guide_dialog(ed)
+    t.eq(d["steps"], STEPS_JA + ONSET_STEPS_JA, "3つの手順＋打点の2段")
+    t.eq(ed.js(f"(d=>[d.dataset.onset, d.querySelector('ol.agOnset').start, d.querySelector('.agFig').nextElementSibling===d.querySelector('ol.agOnset'),"
+               f" d.querySelectorAll('ol.agOnset li').length])(document.querySelector('{GUIDE}'))"),
+         ["1", 4, True, 2], "画像の後に 4・5 番として続く")
+    t.eq(d["img"]["src"], "guide/ana-clips-btn-ja.png", "ボタンの画像はそのまま")
+    ed.key("Enter"); ed.wait(0.3)
+    t.ok(_guiding(ed), "Enter では閉じない")
+    _close_guide(ed, "ok")
+    # 打点の解析をオフにして解析し直す: 打点のデータは残っている＝足す
+    onset_on(ed, False)
+    ana_mock(ed, tempo=TEMPO_SAME)
+    start_from_menu(ed)
+    wait_guide(ed)
+    t.eq(guide_dialog(ed)["steps"], STEPS_JA + ONSET_STEPS_JA, "データがあれば足す")
+    _close_guide(ed, "ok")
+    t.no_errors()
+
+
+def test_guide_with_onsets_english(t):
+    '''英語表示: 打点の2段（Onsets mode・Snap の "Onsets"）。日本語が残らない'''
+    from nlmtest import LIGHT_RENDER_JS
+    from onset_helpers import onset_mock, onset_on
+    ed = t.fresh()
+    ed.js("localStorage.setItem('bsnm_lang','en');true")
+    ed.wait(0.6)
+    ed.reload(clear_storage=False)
+    ed.js(LIGHT_RENDER_JS)
+    wait_until(ed, "!document.getElementById('bootCover')&&document.getElementById('mFileBtn').textContent.trim()==='File'", label="英語で起動")
+    ed.load_fixture("basic", settle=0.3)
+    wait_until(ed, "window._dbgApp.analysis().startBtn", label="［Analyze song］")
+    guide_on(ed)
+    onset_on(ed)
+    onset_mock(ed)
+    click_sel(ed, "#anaStartBtn")
+    wait_guide(ed)
+    d = guide_dialog(ed)
+    t.eq(d["steps"][3:], [
+        "To use the onsets, click \"Onsets\" in the heading at the top left of the NLE to switch to the Onsets mode (Tab also cycles NLE → Onsets → INFO). "
+        "For each section, choose the parts to use (vocals, drums, bass, other) and their amounts (at first, each section has one part on: the first one found in "
+        "the order vocals → drums → bass → other). Turn on [♪ Hear onsets] under \"Used onsets\" on the left and play: a click plays at the used onsets along with the song.",
+        "Choose \"Onsets\" in the Snap on the toolbar: the wheel over the 3D view and ←/→ then jump to the used onsets, and the notes you place stay on them "
+        "(sections that use no part and Shift+wheel use the number snap)."], "打点の2段")
+    t.ok(not re.search(r"[぀-ゟ゠-ヺー-ヿ㐀-䶿一-鿿]", d["text"] + d["img"]["alt"]), f"日本語が残らない: {d['text']}")
+    _close_guide(ed, "ok")
     t.no_errors()

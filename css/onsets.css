@@ -1,0 +1,36 @@
+/* Non-Linear Mapper — onsets.css
+   打点モード（「打点で置く補助」・2026-12-13・js/onsets/onset-pane.js）。下の NLE の列の #nodepane の代わりに出す箱（NLE と同じ大きさ・同じ余白＝
+   上の 78px に NLE の見出し・難易度の帯・BPM の帯が重なる。右の 16px は NLE のスクロールバーの列と同じ空き＝拍の位置が Music・スペクトログラムと揃う）。
+   中身は全部キャンバスに描く（溝の部品も）。データが無い時だけ、説明と大きなボタンの箱（#onsetEmpty）を溝の右の真ん中に重ねる */
+#onsetPane{display:none;flex:1;position:relative;background:#191919;min-width:0;min-height:0;border-radius:10px 10px 0 0;overflow:hidden;
+  padding-top:78px;padding-right:16px;}
+#onsetPane.on{display:block;}
+#oncv{display:block;width:100%;height:100%;}
+/* 打点のデータが無い時の中身（2026-12-13 利用者と決めた流れ・onset-pane.js の syncEmpty）: 溝（128px）の右・ルーラー（22px）の下に箱を、縦は真ん中・
+   横は溝の近く（右上の早見表に重ならない幅）。既定の窓（1600×980）の低い列に収まるよう小さく（説明は一言・ボタンと時間の目安は 1 行）。
+   箱の外はキャンバスへ通す（pointer-events）。それでも縦に収まらなければ箱の中を送る */
+#onsetEmpty{position:absolute;left:128px;right:16px;top:100px;bottom:0;display:flex;align-items:center;justify-content:flex-start;padding:6px 16px 6px 22px;
+  box-sizing:border-box;pointer-events:none;}
+#onsetEmpty .oeCard{pointer-events:auto;max-width:500px;max-height:100%;overflow-y:auto;box-sizing:border-box;padding:10px 14px 11px;border:1px solid #3a3a46;
+  border-radius:10px;background:rgba(30,30,36,.96);color:#d6d6de;font-size:11.5px;line-height:1.5;}
+#onsetEmpty .oeTitle{font-weight:700;font-size:12.5px;color:#f0f0f4;margin-bottom:2px;}
+#onsetEmpty .oeWhat{color:#a9adb8;margin-bottom:6px;}
+#onsetEmpty .oeState{margin-bottom:8px;}
+#onsetEmpty[data-kind=noSep] .oeState{color:#f0d79a;}
+#onsetEmpty .oeRow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;}
+#onsetEmpty .oeBtns{display:flex;gap:10px;}
+#onsetStartBtn,#onsetSepBtn{height:32px;padding:0 18px;box-sizing:border-box;display:flex;align-items:center;background:var(--accent);border:1px solid var(--accent);
+  border-radius:9px;color:#fff;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;}
+#onsetStartBtn:hover,#onsetSepBtn:hover{filter:brightness(1.15);}
+#onsetEmpty .oeSub{color:#a9adb8;font-size:11px;}
+/* 環境設定「打点も解析する」の行の下: 自動（部品があればオン）か自分で選んだ値か・［自動に戻す］（onset-pane.js の syncSetting） */
+#onsetAnaState{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:2px 0 0 23px;color:#9a9aa2;font-size:11.5px;}
+#onsetAnaAuto{height:20px;padding:0 9px;border-radius:5px;border:1px solid #55555e;background:#34343b;color:#e6e6ea;font-size:11px;cursor:pointer;}
+#onsetAnaAuto:hover{background:#40404a;}
+/* 曲をパートに分ける部品を入れる画面は css/sep-install.css */
+
+/* ツールバーの分割の一覧の最後の行＝分割「打点」（js/runtime/editor-app.js の syncSnapUI）。打点のデータが無い時は薄く（押すと知らせるだけ） */
+#snaps .snapOnsetRow{margin-top:3px;border-top:1px solid #3a3a42;border-radius:0 0 5px 5px;}
+#snaps .snapOnsetRow.snapOff{opacity:.45;}
+/* 「打点」を選んでいる間に裏で使う数字の行（Shift＋ホイール・打点を使わない区間）: 選んだ行と同じ紫の、中を塗らない枠 */
+#snaps .snapBase{box-shadow:inset 0 0 0 1px rgba(129,96,227,.7);}

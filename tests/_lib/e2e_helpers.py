@@ -6,6 +6,8 @@
 - open_fixture(t, 素材名): ページを開き直して素材を読む（t.fresh の短い待ち版）
 - wait_until(ed, js式): 状態の待ち合わせ（固定の sleep を避ける）
 - 入力の小道具: hover_3d / switch_diff / place_cell など
+- slide_on / stop_clock / go_clock: スクロールの滑りを入れて、ページの時計を止めて途中の絵を確かめる
+- lane_h / show_lane(ed, lk, track): NLE のレーンの高さと、表示窓の外のレーンを見せるスクロール
 - media_lib_load(ed, extra): MEDIA の記録したライブラリにテスト素材 tools/fixtures/media_lib を出す（画面テスト・英語表示の点検でも使う）
 """
 import json
@@ -43,8 +45,47 @@ def wait_until(ed, expr, timeout=15.0, label=""):   # 既定15秒: 全グルー�
     raise AssertionError(f"待ち合わせが {timeout} 秒で終わりません: {label or expr}（最後の値 {v!r}）")
 
 
+def node_col_to(ed, view):
+    """下の列を view（'nle'・'onset'・'info'）へ: 見出しに並んだその画面の名前を押す。2026-12-13 から見出しは NLE・打点・INFO を並べた形で、
+    Tab は NLE → 打点 → INFO と回る（NLE の上の Tab 1 回は打点）。Tab の回り方そのものを確かめるテストは Tab を直接押す"""
+    sel = f"#nodeColModeLabel .mlItem[data-mode={view}]"
+    is_view = f"window._dbgApp.view()==={json.dumps(view)}"
+    for _ in range(4):   # 読込直後は配置が動いていて押す所がずれることがある＝切り替わるまで押し直す
+        if ed.js(is_view):
+            return
+        # 見出しは書き換え（アイコンを待つ非同期）が終わってから押す
+        r = wait_until(ed, f"(e=>{{ if(!e) return null; const r=e.getBoundingClientRect(); return r.width>0?{{x:r.left+r.width/2,y:r.top+r.height/2}}:null; }})"
+                           f"(document.querySelector('{sel}'))", label=f"見出しの {view}")
+        ed.click(r["x"], r["y"])
+        try:
+            wait_until(ed, is_view, timeout=3.0)
+        except AssertionError:
+            pass
+    wait_until(ed, is_view, label=f"下の列を {view} へ")
+
+
 def state(ed):
     return ed.js("window._dbgApp.state()")
+
+
+def lane_h(s, lk):
+    """nleScreen の結果 s から、グループ lk（'n'/'l'）のレーンの高さ（laneH＝ノーツ・laneHL＝ライト）"""
+    return s["laneH"] if lk == "n" else s["laneHL"]
+
+
+def show_lane(ed, lk, tr):
+    """レーン tr がグループの表示窓に入るまで、中ボタンの縦ドラッグでそのグループをスクロールする（高さは固定なので、窓に収まらない本数だと下のレーンは隠れている。見えていれば何もしない）"""
+    for _ in range(12):
+        s = ed.js("window._dbgApp.nleScreen(30)")
+        v0, v1 = ed.js(f"window._dbgApp.nle().vp.{lk}")
+        top = (s["notes"] if lk == "n" else s["lights"])[tr]
+        lh = lane_h(s, lk)
+        if max(top + 5, v0 + 2) <= min(top + lh - 5, v1 - 3) - 4:   # 4px 以上の余裕（nle_helpers.lane_y の y が端に寄りすぎない）
+            return
+        x, y = s["x"], (v0 + v1) / 2
+        dy = -lh if top > v1 - lh / 2 else lh   # 上へ引く=下のレーンが出る
+        ed.drag(x, y, x, y + dy, steps=4, button="middle")
+    raise AssertionError(f"{lk}{tr} のレーンを表示窓に出せません")
 
 
 def counts(ed):
@@ -144,6 +185,28 @@ def place_at(ed, x, y):
     ed.click(p["x"], p["y"])
     wait_until(ed, f"window._dbgApp.state().counts.notes==={before + 1}", label=f"マス({x},{y})へのノーツ配置")
     return before
+
+
+# ---- スクロールの滑り（bsnm_slide・テストの既定はオフ） ----
+SLIDE = "window._dbgApp.slide()"
+
+
+def slide_on(ed, on=True):
+    """環境設定「スクロールを滑らかに動かす」を入れる・切る（チェックの入力と同じ道）"""
+    ed.js(f"(e=>{{ e.checked={json.dumps(on)}; e.dispatchEvent(new Event('change',{{bubbles:true}})); }})(document.getElementById('slideChk'))")
+    assert ed.js(SLIDE)["on"] is on
+
+
+def stop_clock(ed):
+    """ページの時計（performance.now）を止める＝滑りの途中の絵を、狙った時刻で確かめる。go_clock で進める（開き直すと元へ戻る）"""
+    ed.js("(()=>{ if(window.__T==null){ window.__T=performance.now(); performance.now=()=>window.__T; } })()")
+    go_clock(ed, 0)
+
+
+def go_clock(ed, ms):
+    """止めた時計を ms 進めて、その時刻の絵を描かせる → その時の滑りの様子（left＝絵のずれの拍）"""
+    ed.js(f"window.__T+={ms}; new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))")
+    return ed.js(SLIDE)
 
 
 def notes_at(ed, beat):

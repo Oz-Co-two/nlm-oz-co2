@@ -17,10 +17,21 @@
 // 帯を薄くして「目盛りが変わりました。解析し直してください」と出す。
 // サーバー・ファイル由来の文字列（名前・番号・エラーの種類）は textContent とキャンバスの fillText にだけ使う（innerHTML に入れない）。
 //
+// 打点（2026-12-13・docs/開発メモ/打点.md）: 環境設定「打点も解析する」（D.onsetAuto＝自分で選んだ値か、選んでいなければ曲をパートに分ける部品が使えるか）が
+// オンなら、構成の解析が終わった所で続けて打点の仕事（onsets）を頼む（同じ帯の知らせに 曲をパートに分ける／打点を拾う／目盛りへ寄せる の進み具合）。
+// どの入口（溝の［曲を解析］・メニュー・解析し直す・「曲を解析しますか？」）も同じ値で決める（「曲を解析しますか？」はチェックの値を渡す）。
+// 打点モードの［打点を解析］は startOnsets（音源を送って打点の仕事だけ）。結果は D.onsetsArrived（editor-app.js → onset-pane.js）、届いたら帯の上の知らせに
+// ［打点モードを開く］（打点モードにいない時だけ）。部品が無い（no-separator）は D.onsetNoSep（部品を入れる画面）。
+// 部品をインストールしている間（D.onsetBusy）は打点の仕事を始めない（短い知らせだけ）。打点の段で失敗・やめても、先に終わったテンポ・構成の結果はそのまま。
+// 部品を入れ終わった時（sepInstalled）は、曲があって打点のデータが無ければ「今の曲の打点の解析を始めますか？」（2026-12-13 利用者と決めた流れ）。
+//
 // 曲を取り込んだ時の「曲を解析しますか？」（2026-10-20）: editor-app.js が利用者の操作で新しく曲を取り込んだ時だけ songLoaded() を呼ぶ
 // （プロジェクトを開いた時の自動読込・再接続・ドラッグ中の波形の先読みでは呼ばない）。ここで聞くかを決める: 環境設定 bsnm_anaAsk='0'（キーが無い＝聞く）・
 // この起動で解析を使えないと分かった（no-api・unavailable）・解析中・この曲の結果がある（目盛りが今と同じ）なら聞かない。他の画面（未保存の確認など）が
 // 出ていれば閉じるのを待って出す。急に出る画面なので Enter では押さない（テンポの確認と同じ）。Esc＝今はしない。
+// 「打点も解析する」のチェックをその場で切り替えられる（切り替えると次からの既定にもなる・部品が無ければ「部品のインストールが要ります［部品について…］」）。
+// チェックがオンなら、打点の箇条と部品の状態に合わせた時間の目安を出す（2026-12-13・下の ASK_POINTS の後の注記）。解析の後の案内も、打点のデータが
+// あれば打点モードへの入り方と分割「打点」の段を足す（showGuide）。
 
 import { LEAD_MIN_SEC, LEAD_REC_SEC } from '../mapcheck/blcriteria.js';   // BeatLeader の「最初の当たる物まで」の最低と推奨（R1.D.1 の判定と同じ値）
 import { padLead, parseLeadSec, LEAD_OWN_MAX } from './lead-in.js';
@@ -38,6 +49,12 @@ const ASK_POINTS = [
   ['p3', '構成から空のクリップをまとめて作れます（同じくり返しは自動でリンク＝1回目のサビを打てば2回目以降にも入ります）'],
   ['p4', '1曲 15〜30秒ほど。解析中も編集できます。解析は PC の中で行い、曲をネットへ送りません'],
 ];
+// 「打点も解析する」（bsnm_onsetAna・D.onsetAuto）のチェックがオンの時は、p4（15〜30秒）の代わりに 打点の箇条・（部品が無ければ）インストールが要る旨・時間の目安・
+// 解析中も編集できる旨を出す（2026-12-13・利用者の決定）。時間の目安は曲をパートに分ける部品の状態（D.onsetPack＝入っているか・GPU で動くか）で選ぶ。
+// 状態は出す前に 1 回読む（チェックの行の「部品のインストールが要ります」にも使う）が、PACK_WAIT_MS で待つのをやめる（読めない・遅い時は GPU・CPU 両方の目安＝
+// 止まらない）。数字は実測（docs/開発メモ/打点.md「『曲を解析しますか？』の時間の目安と、解析の後の案内の打点の段」）
+const PACK_WAIT_MS = 2000;
+const DONE_MS = 90 * 1000;         // 打点が届いた時の帯の上の知らせ（［打点モードを開く］）を出しておく長さ（打点モードに入る・×・次の解析で消える）
 const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
 const GUT = 128;                   // 左の溝（NLE・Music と同じ TLGUT）
@@ -64,7 +81,13 @@ const ERR_JA = {
   'unknown-audio': "解析用に預けた音源が見つかりません（片付けられた等）。もう一度［曲を解析］を押してください",
   'unavailable': "この版では解析を使えません（解析の部品を読み込めませんでした）",
   'failed': '曲の解析に失敗しました',
+  // 打点（2026-12-13・docs/開発メモ/打点.md）
+  'no-separator': '曲をパートに分ける部品が入っていません',
+  'separate-failed': '曲をパートに分けられませんでした（分ける部品が失敗しました）',
+  'bad-onsets': '打点のデータの形が違います',
+  'bad-grid': '目盛り（BPM・無音追加・テンポパート・Music の配置）の値が解析できない形です',
 };
+const ONSET_STEPS = ['wait', 'separate', 'detect', 'snap'];   // 打点の仕事の段（サーバーの status の step・wait＝ほかのアプリが分ける部品を使い終わるのを待つ）
 
 const num = x => typeof x === 'number' && isFinite(x);
 const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
@@ -124,6 +147,15 @@ function atSec(at, sub, b, dir) {
   return null;
 }
 
+/** 解析した時の目盛り a と今の目盛り b が、帯の拍に関しては同じか。曲の終わりを縮めただけ（右端を縮めた・後ろの区間を消した＝「曲の終わりを詰める」・2026-12-21）なら、
+ *  残っている所の拍と音の対応は変わらない＝同じとみなす（伸ばした時は、解析していない所が増えるので違う） */
+export function sameGrid(a, b) {
+  const key = g => JSON.stringify({ ...g, mb: 0, ms: null });
+  if (key(a) !== key(b)) return false;
+  const segs = g => (Array.isArray(g.ms) ? g.ms.slice().sort((p, q) => p[0] - q[0]) : [[g.mb || 0, 0, Infinity]]), A = segs(a), B = segs(b), n = B.length - 1;
+  return n >= 0 && B.length <= A.length && B.every((s, i) => s[0] === A[i][0] && s[1] === A[i][1] && (i < n ? s[2] === A[i][2] : s[2] <= A[i][2] + 1e-6));
+}
+
 export function installSongAnalysis(D) {
   const { t, tf } = D;
   const spec = document.getElementById('specPane'), pane = document.getElementById('anaPane'), cv = document.getElementById('anacv');
@@ -133,9 +165,11 @@ export function installSongAnalysis(D) {
   const g = cv.getContext('2d');
   let W = 0, H = 0;
   // data=保存する結果（null=無し） / run=解析中の状態 / win=最後に描いた表示窓 / hover=マウスの下 / dlg=テンポの確認画面
-  // ask=「曲を解析しますか？」の画面 / askWait=他の画面が閉じるのを待ち始めた時刻（0=待っていない）/ apiOff=この起動で解析を使えないと分かった
+  // ask=「曲を解析しますか？」の画面 / askWait=他の画面が閉じるのを待ち始めた時刻（0=待っていない）/ askSeq=待ちの番号（部品の状態を読んでいる間に
+  // 新規・開く・別の曲を取り込んだら、読み終わっても出さない）/ apiOff=この起動で解析を使えないと分かった /
+  // done=打点が届いた知らせ（帯の上に［打点モードを開く］・{at}・null=出さない）
   const S = { data: null, run: null, win: { b0: 0, span: 32 }, hover: null, shown: null, startShown: null, msgKey: '', dlg: null, staleNow: false, tip: '',
-    ask: null, askWait: 0, askT: null, apiOff: false };
+    ask: null, askWait: 0, askT: null, askSeq: 0, apiOff: false, done: null };
 
   function resize() {
     const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
@@ -155,7 +189,7 @@ export function installSongAnalysis(D) {
   const segOrder = () => { const st = structure(); return st ? [...new Set(st.segments.map(s => s.group))] : []; };
 
   // ---- 目盛り（解析した時と今） ----
-  function isStale() { const d = S.data; if (!d || !d.grid || !d.structure) return false; return JSON.stringify(d.grid) !== JSON.stringify(D.grid()); }
+  function isStale() { const d = S.data; if (!d || !d.grid || !d.structure) return false; return !sameGrid(d.grid, D.grid()); }
 
   // ---- 通信（すべて POST・X-NLM-Request。合言葉は settings-mirror.js が自動で付ける） ----
   async function post(act, body, raw) {
@@ -192,28 +226,38 @@ export function installSongAnalysis(D) {
       const s = await post('status', { job });
       if (run.cancelled) throw CANCELLED;
       if (num(s.progress)) run.progress = Math.max(0, Math.min(1, s.progress));
+      if (typeof s.step === 'string' && ONSET_STEPS.includes(s.step)) run.step = s.step;   // 打点の仕事の今の段
       if (s.state === 'done') { run.job = null; return s.result; }
       if (s.state === 'error') { run.job = null; throw anaErr(typeof s.error === 'string' && /^[\w-]{1,40}$/.test(s.error) ? s.error : 'failed'); }
     }
   }
 
-  // ---- 曲を解析（ボタン1つ） ----
-  async function start() {
+  // ---- 曲を解析（ボタン1つ）。only＝打点だけ（打点モードの［打点を解析］） ----
+  async function uploadSong(run) {
+    const f = await D.songFile();
+    if (run.cancelled) return null;
+    if (!f) throw anaErr('no-file');
+    const buf = await f.arrayBuffer();
+    if (run.cancelled) return null;
+    let ext = (String(f.name || '').match(/\.([A-Za-z0-9]{1,8})$/) || [, 'bin'])[1].toLowerCase();
+    if (ext === 'egg') ext = 'ogg';   // song.egg は中身が OGG
+    const up = await post('upload?ext=' + encodeURIComponent(ext), buf, true);
+    if (run.cancelled) return null;
+    const audioId = String(up.audioId || '');
+    if (!/^[0-9a-zA-Z]{8,128}$/.test(audioId)) throw anaErr('failed');
+    return audioId;
+  }
+  /** only＝打点だけ。withOnsets＝構成の後に打点も解析するか（「曲を解析しますか？」のチェックの値。省けば構成が終わった時の D.onsetAuto＝環境設定の値か既定） */
+  async function start(only, withOnsets) {
     if (S.run) { D.stat(t('ana.busy', '曲を解析しています（やめる時は帯の［やめる］）')); return; }
     if (!D.hasAudio()) { D.showErr(errText(anaErr('no-audio'))); return; }
-    const run = S.run = { stage: 'upload', progress: 0, job: null, cancelled: false };
+    S.done = null;
+    const run = S.run = { stage: 'upload', progress: 0, job: null, cancelled: false, step: '', only: !!only,
+      withOnsets: typeof withOnsets === 'boolean' ? withOnsets : null };
     try {
-      const f = await D.songFile();
-      if (run.cancelled) return;
-      if (!f) throw anaErr('no-file');
-      const buf = await f.arrayBuffer();
-      if (run.cancelled) return;
-      let ext = (String(f.name || '').match(/\.([A-Za-z0-9]{1,8})$/) || [, 'bin'])[1].toLowerCase();
-      if (ext === 'egg') ext = 'ogg';   // song.egg は中身が OGG
-      const up = await post('upload?ext=' + encodeURIComponent(ext), buf, true);
-      if (run.cancelled) return;
-      const audioId = String(up.audioId || '');
-      if (!/^[0-9a-zA-Z]{8,128}$/.test(audioId)) throw anaErr('failed');
+      const audioId = await uploadSong(run);
+      if (!audioId) return;
+      if (only) { await runOnsets(run, audioId, false); return; }
       // テンポ
       run.stage = 'tempo'; run.progress = 0;
       const tempo = cleanTempo(await poll(run, await startJob(run, 'tempo', { audioId })));
@@ -235,6 +279,10 @@ export function installSongAnalysis(D) {
       S.data = { v: 1, tempo, structure: st, names: carryNames(prev, st), grid: cleanGrid(grid) };
       D.dirty();
       D.showOk(tf('ana.done', '曲の構成を解析しました（セクション {s}・細かい区切り {g}）', { s: st.sections.length, g: st.segments.length }));
+      if (withOnsetsOf(run)) {   // 打点も解析する＝続けて打点（失敗・やめても構成の結果はそのまま）
+        await runOnsets(run, audioId, true);
+        if (run.cancelled) return;
+      }
       setTimeout(guideAfterAnalysis, 0);   // 次にやることの案内（下の finally で解析中を外した後に判断する）
     } catch (e) {
       if (e && (e.anaCode === 'no-api' || e.anaCode === 'unavailable')) S.apiOff = true;   // この起動では曲を取り込んでも解析するか聞かない
@@ -243,6 +291,39 @@ export function installSongAnalysis(D) {
       if (S.run === run) S.run = null;
       if (S.dlg && S.dlg.run === run) S.dlg.close('none');
     }
+  }
+  /** 打点の仕事（分ける→拾う→寄せる）。エラーはここで知らせる（auto＝構成の続き・部品が無い時の案内を 1 回にする） */
+  async function runOnsets(run, audioId, auto) {
+    run.stage = 'onsets'; run.step = ''; run.progress = 0;
+    // 曲をパートに分ける部品をインストールしている間は始めない（短い知らせだけ・構成の結果はそのまま。js/onsets/sep-install-dialog.js）
+    if (D.onsetBusy && await D.onsetBusy()) {
+      if (!run.cancelled) D.showErr(t('sep.busyOnsets', '曲をパートに分ける部品をインストールしている間は、打点を解析できません（終わってから、もう一度）'));
+      return;
+    }
+    if (run.cancelled) return;
+    const grid = D.grid();
+    try {
+      const res = await poll(run, await startJob(run, 'onsets', { audioId, grid }));
+      if (run.cancelled) return;
+      run.step = 'snap';
+      const ok = D.onsetsArrived ? D.onsetsArrived(res, grid) : false;
+      // 届いた: 打点モードにいなければ、帯の上の知らせに［打点モードを開く］（2026-12-13 利用者と決めた流れ・syncMsg の done）
+      if (ok && !(D.onsetModeOn && D.onsetModeOn())) S.done = { at: Date.now() };
+    } catch (e) {
+      if (run.cancelled || e === CANCELLED) return;
+      const code = (e && e.anaCode) || 'failed';
+      if (code === 'no-separator') { if (D.onsetNoSep) D.onsetNoSep(auto); return; }
+      console.warn('打点の解析:', e);
+      D.showErr(ERR_JA[code] && code !== 'failed' ? errText(e) : tf('ana.err.onsets', '打点の解析に失敗しました（{code}）', { code }));
+    }
+  }
+  /** この解析で構成の後に打点も解析するか（チェックの値を渡された時はそれ・無ければ今の「打点も解析する」） */
+  const withOnsetsOf = run => (run.withOnsets != null ? run.withOnsets : !!(D.onsetAuto && D.onsetAuto()));
+  /** 打点が届いた知らせを出すか（DONE_MS を過ぎた・打点モードに入った・打点のデータが無くなった＝消す） */
+  function doneOn() {
+    const d = S.done; if (!d) return false;
+    if (Date.now() - d.at > DONE_MS || !(D.onsetHas && D.onsetHas()) || (D.onsetModeOn && D.onsetModeOn())) { S.done = null; return false; }
+    return true;
   }
   function cancel(quiet) {
     const run = S.run; if (!run) return;
@@ -466,7 +547,7 @@ export function installSongAnalysis(D) {
     const s = document.getElementById('settingsBg');
     return !!s && getComputedStyle(s).display !== 'none';
   }
-  function stopAskWait() { clearTimeout(S.askT); S.askT = null; S.askWait = 0; }
+  function stopAskWait() { clearTimeout(S.askT); S.askT = null; S.askWait = 0; S.askSeq++; }
   /** editor-app.js から: 利用者の操作で新しく曲を取り込んだ */
   function songLoaded() {
     stopAskWait();
@@ -474,7 +555,14 @@ export function installSongAnalysis(D) {
     S.askWait = Date.now();
     tryAsk();
   }
-  function tryAsk() {
+  /** 曲をパートに分ける部品の状態 {installed, gpu}（読めない・PACK_WAIT_MS を過ぎたら null＝待ち続けない） */
+  async function packState() {
+    if (!D.onsetPack) return null;
+    try { return (await Promise.race([Promise.resolve(D.onsetPack()), sleep(PACK_WAIT_MS).then(() => null)])) || null; } catch (_) { return null; }
+  }
+  /** 打点の箇条の種類: gpu＝部品が GPU で動く / cpu＝CPU で動く / noSep＝部品が使えない（インストールが要る）/ any＝状態が分からない */
+  const onsetKind = p => (!p ? 'any' : !p.installed ? 'noSep' : p.gpu ? 'gpu' : 'cpu');
+  async function tryAsk() {
     S.askT = null;
     if (!S.askWait) return;
     if (!askWanted()) { S.askWait = 0; return; }
@@ -482,17 +570,54 @@ export function installSongAnalysis(D) {
       if (Date.now() - S.askWait < ASK_WAIT_MAX) S.askT = setTimeout(tryAsk, ASK_POLL_MS); else S.askWait = 0;
       return;
     }
+    // 部品の状態で「打点も解析する」の行（インストールが要るか）と時間の目安を選ぶ（読んでいる間に待ちをやめた・条件が変わったら出さない）
+    const seq = S.askSeq;
+    const onset = onsetKind(await packState());
+    if (seq !== S.askSeq || !S.askWait) return;
+    if (!askWanted()) { S.askWait = 0; return; }
+    if (otherDialog()) { tryAsk(); return; }   // 読んでいる間に他の画面が出た＝閉じるのを待つ（上の分かれ道）
     S.askWait = 0;
-    showAsk();
+    showAsk(onset);
   }
-  function showAsk() {
+  /** onset＝打点の箇条の種類（onsetKind）。「打点も解析する」のチェック（今の D.onsetAuto）がオンなら打点の箇条と時間の目安、オフなら今までの4つの箇条。
+   *  チェックを切り替えると箇条を書き直し、次からの既定にもする（D.setOnsetAuto）。部品が使えない時はチェックの行に「部品のインストールが要ります［部品について…］」
+   *  （押すと部品を入れる画面＝この画面の上に重ねる。入れ終わると packChanged で書き直す） */
+  function showAsk(onset) {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    let kind = onset || 'any';
     const bg = el('div'); bg.id = 'dirtyDlgBg';
     const dlg = el('div', 'anaAsk'); dlg.id = 'dirtyDlg'; dlg.dataset.ana = 'ask'; bg.appendChild(dlg);
     dlg.appendChild(el('div', 'aaHead', t('ana.ask.title', '曲を解析しますか？')));
     dlg.appendChild(el('div', 'aaLead', t('ana.ask.lead', '曲を解析すると、次のことができます。')));
     const ul = el('ul', 'aaList'); dlg.appendChild(ul);
-    for (const [k, ja] of ASK_POINTS) ul.appendChild(el('li', '', t('ana.ask.' + k, ja)));
+    // 「打点も解析する」のチェック（切り替えると次からの既定にも）と、部品が使えない時の注意・［部品について…］
+    const onRow = el('div', 'aaOnRow'), onLab = el('label', 'aaOnChk'), oc = el('input'); oc.type = 'checkbox'; oc.id = 'anaAskOnset';
+    oc.checked = !!(D.onsetAuto && D.onsetAuto());
+    onLab.append(oc, el('span', '', t('ana.ask.onsetChk', '打点も解析する（切り替えると、次からもこの設定になります）')));
+    const sepRow = el('div', 'aaSep'), sepTx = el('span', 'aaSepTx'), sepBtn = el('button', 'aaSepBtn', t('ana.ask.sepBtn', '部品について…'));
+    sepBtn.type = 'button'; sepBtn.id = 'anaAskSep';
+    sepRow.append(sepTx, sepBtn);
+    sepBtn.addEventListener('click', () => { if (D.openSep) D.openSep(); });
+    onRow.append(onLab, sepRow);
+    dlg.appendChild(onRow);
+    function render() {
+      const on = oc.checked;
+      dlg.dataset.onset = kind; dlg.dataset.onsetOn = on ? '1' : '0';
+      ul.replaceChildren();
+      for (const [k, ja] of ASK_POINTS) if (!(on && k === 'p4')) ul.appendChild(el('li', '', t('ana.ask.' + k, ja)));
+      if (on) {
+        ul.appendChild(el('li', 'aaOnset', t('ana.ask.onsets', '曲を歌・ドラム・ベース・その他に分けて、パートごとに打点（ノーツを置くタイミングの候補）を拾います（打点モードで区間ごとに使うパートを選び、分割「打点」で 3D ビューのホイール・←→ が打点へ飛びます）')));
+        ul.appendChild(el('li', 'aaTime', kind === 'gpu' ? t('ana.ask.timeGpu', '時間の目安: 3分の曲で、テンポ・構成・打点まで約1分（この PC の部品は GPU で動きます。曲をパートに分けるのは30秒ほど）')
+          : kind === 'cpu' ? t('ana.ask.timeCpu', '時間の目安: テンポ・構成は 15〜30秒ほど。打点は曲をパートに分けるのに時間がかかります（この PC の部品は CPU で動くため、4分の曲で分けるだけで5〜10分ほど）')
+            : t('ana.ask.timeAny', '時間の目安: テンポ・構成は 15〜30秒ほど。打点は、部品が GPU で動けば3分の曲で全部で約1分・CPU で動く時は4分の曲を分けるだけで5〜10分ほど')));
+        ul.appendChild(el('li', '', t('ana.ask.local', '解析中も編集できます。解析は PC の中で行い、曲をネットへ送りません')));
+      }
+      // 部品が使えない時の注意（チェックの行）: オンなら解析の流れ（構成の後に部品を入れる画面）まで・オフなら要ることだけ
+      sepRow.style.display = kind === 'noSep' ? '' : 'none';
+      sepTx.textContent = on ? '⚠ ' + t('ana.ask.needSep', '打点の解析には、曲をパートに分ける部品のインストールが要ります（構成の解析の後に、部品を入れる画面が出ます。入れなくても、テンポ・構成は解析できます）')
+        : t('ana.ask.sepNeed', '⚠ 打点の解析には、曲をパートに分ける部品のインストールが要ります');
+    }
+    oc.addEventListener('change', () => { if (D.setOnsetAuto) D.setOnsetAuto(oc.checked); render(); });
     dlg.appendChild(el('div', 'aaNote', tf('ana.ask.laterMenu', '後で解析する時は、スペクトログラムの左の［{btn}］か、譜面作りのメニューの「{menu}」から。',
       { btn: t('ana.startBtn', '🎼 曲を解析'), menu: t('menu.analyze', '曲を解析（テンポ・構成）…') })));
     const lab = el('label', 'aaChk'), chk = el('input'); chk.type = 'checkbox'; chk.id = 'anaAskNever';
@@ -503,20 +628,89 @@ export function installSongAnalysis(D) {
       if (S.ask !== ctl) return;
       S.ask = null; removeEventListener('keydown', onKey, true); bg.remove();
       if (chk.checked) { setAskOn(false); D.stat(t('ana.ask.off', '曲を読み込んだ時に解析するかを聞かないようにしました（環境設定の「アプリケーション設定」で戻せます）')); }
-      if (v === 'go') start();
+      if (v === 'go') start(false, oc.checked);   // 打点まで行うかはチェックの値（切り替えた時に次からの既定にも保存済み）
     };
     const mk = (label, cls, v) => { const b = el('button', cls, label); b.type = 'button'; b.dataset.v = v; b.addEventListener('click', () => done(v)); row.appendChild(b); return b; };
     mk(t('ana.ask.go', '解析する'), 'pri', 'go');
     mk(t('ana.ask.notNow', '今はしない'), '', 'later');
-    // 曲を読み込んだ直後に急に出るので、Enter では何も押さない（テンポの確認と同じ）。Esc＝今はしない。Space は「次から聞かない」のチェックだけ
+    // 曲を読み込んだ直後に急に出るので、Enter では何も押さない（テンポの確認と同じ）。Esc＝今はしない。Space は2つのチェックだけ。
+    // 上に部品を入れる画面を重ねている間は、キーはそちらに任せる（Esc でこの画面まで閉じない）
     const onKey = e => {
+      if (D.sepOpen && D.sepOpen()) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('later'); return; }
-      if (e.key === 'Enter' || (e.key === ' ' && e.target !== chk)) e.preventDefault();
+      if (e.key === 'Enter' || (e.key === ' ' && e.target !== chk && e.target !== oc)) e.preventDefault();
       e.stopPropagation();   // 裏のショートカットを発火させない
     };
     addEventListener('keydown', onKey, true);
-    const ctl = S.ask = { close: v => done(v) };
+    // refresh＝部品の状態が変わった（［部品について…］から入れた・消した）: 行と目安を書き直し、チェックは今の「打点も解析する」に（選んでいなければ部品があればオン）
+    const ctl = S.ask = { close: v => done(v), refresh: p => { kind = onsetKind(p); oc.checked = !!(D.onsetAuto && D.onsetAuto()); render(); } };
+    render();
     document.body.appendChild(bg);
+  }
+
+  // ---- 部品を入れ終わった時の「今の曲の打点の解析を始めますか？」（2026-12-13・利用者と決めた流れ） ----
+  // 部品を入れる画面から入っていなかった部品を入れ終わった時（onset-pane.js → editor-app.js → sepInstalled）、曲があって打点のデータが無ければ聞く
+  // （解析中・「曲を解析しますか？」が出ている／出す待ちの時は聞かない＝そちらのチェックで打点まで行う）。他の画面（入れ終わった部品の画面など）が出ていれば
+  // 閉じるまで待つ。急に出るので Enter では押さない・Esc＝今はしない。［打点を解析する］＝打点の段だけ（startOnsets と同じ＝テンポ・構成はやり直さない）
+  const OA = { dlg: null, wait: 0, timer: null };
+  function oaWanted() {
+    const p = D.onsetPackNow ? D.onsetPackNow() : null;
+    return !!(p && p.installed && !p.installing) && D.hasAudio() && !(D.onsetHas && D.onsetHas()) && !S.run && !S.apiOff && !S.ask && !S.askWait && !OA.dlg;
+  }
+  function stopOaWait() { clearTimeout(OA.timer); OA.timer = null; OA.wait = 0; }
+  function sepInstalled() {
+    stopOaWait();
+    if (!oaWanted()) return;
+    OA.wait = Date.now();
+    tryOa();
+  }
+  function tryOa() {
+    OA.timer = null;
+    if (!OA.wait) return;
+    if (!oaWanted()) { OA.wait = 0; return; }
+    if (otherDialog()) {   // 閉じるのを待つ（待っている間に部品が消えた・打点が届いた等なら出さない）
+      if (Date.now() - OA.wait < ASK_WAIT_MAX) OA.timer = setTimeout(tryOa, ASK_POLL_MS); else OA.wait = 0;
+      return;
+    }
+    OA.wait = 0;
+    showOnsetAsk();
+  }
+  function showOnsetAsk() {
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const p = (D.onsetPackNow && D.onsetPackNow()) || {}, gpu = !!p.gpu;
+    const bg = el('div'); bg.id = 'dirtyDlgBg';
+    const dlg = el('div', 'anaAsk anaOnsetAsk'); dlg.id = 'dirtyDlg'; dlg.dataset.ana = 'onsetAsk'; dlg.dataset.onset = gpu ? 'gpu' : 'cpu'; bg.appendChild(dlg);
+    dlg.appendChild(el('div', 'aaHead', t('ana.oa.title', '今の曲の打点の解析を始めますか？')));
+    dlg.appendChild(el('div', 'aaLead', t('ana.oa.lead', '曲をパートに分ける部品が使えるようになりました。今の曲を歌・ドラム・ベース・その他に分けて、パートごとに打点（ノーツを置くタイミングの候補）を拾います。')));
+    const ul = el('ul', 'aaList'); dlg.appendChild(ul);
+    ul.appendChild(el('li', '', t('on.e.ready', '打点だけを解析します（テンポ・構成はやり直しません。解析中も編集できます）。')));
+    ul.appendChild(el('li', 'aaTime', gpu ? t('on.e.timeGpu', '時間の目安: 3分の曲で30秒ほど（この PC の部品は GPU で動きます）')
+      : t('on.e.timeCpu', '時間の目安: 4分の曲で5〜10分ほど（この PC の部品は CPU で動きます）')));
+    dlg.appendChild(el('div', 'aaNote', t('ana.oa.later', '後で解析する時は、打点モード（下の NLE の列の見出しの「ONSET」）の［🎯 打点を解析］から。')));
+    const row = el('div', 'ddBtns'); dlg.appendChild(row);
+    const done = v => {
+      if (OA.dlg !== ctl) return;
+      OA.dlg = null; removeEventListener('keydown', onKey, true); bg.remove();
+      if (v === 'go') start(true);
+    };
+    const mk = (label, cls, v) => { const b = el('button', cls, label); b.type = 'button'; b.dataset.v = v; b.addEventListener('click', () => done(v)); row.appendChild(b); return b; };
+    mk(t('ana.oa.go', '打点を解析する'), 'pri', 'go');
+    mk(t('ana.ask.notNow', '今はしない'), '', 'later');
+    // 部品を入れ終わった後に急に出るので、Enter・Space では何も押さない。Esc＝今はしない。裏のショートカットを発火させない
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('later'); return; }
+      if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
+      e.stopPropagation();
+    };
+    addEventListener('keydown', onKey, true);
+    const ctl = OA.dlg = { close: v => done(v) };
+    document.body.appendChild(bg);
+  }
+  /** 部品の状態が変わった（onset-pane.js の控え）: 「曲を解析しますか？」が出ていれば、チェックの行と時間の目安を書き直す。部品が使えなくなったら
+   *  「今の曲の打点の解析を始めますか？」の待ちはやめる（入れ終わった後に、閉じる前に消した等） */
+  function packChanged(p) {
+    if (S.ask && S.ask.refresh) S.ask.refresh(p);
+    if (!(p && p.installed)) stopOaWait();
   }
 
   // ---- 溝の［🧩 クリップを作る］と、解析が終わった時の「次にやること」の案内（2026-10-20・利用者の要望） ----
@@ -530,7 +724,7 @@ export function installSongAnalysis(D) {
   const GUIDE_STEPS = [
     ['s1', '曲を再生して、帯の区切りが曲に合っているかを耳で確かめてください。上の段＝セクション（大きい区切り。イントロ・Aメロ・サビ…）、下の段＝細かい区切り（A・B・C…）です。'],
     ['s2', 'どちらの区切りで打つかを決めます。帯をクリックするとその位置へ移動し、セクションの名前はダブルクリックで付け直せます。'],
-    ['s3', '決めたら、帯の左の［{btn}］を押します。選んだ区切りどおりに空のクリップを新しいレーンへ作り、同じ番号のくり返しは自動でリンクします（両方を選べば両方作れます）。'],
+    ['s3', '決めたら、帯の左の［{btn}］を押します。選んだ区切りどおりに空のクリップをノーツのレーンへ作り、同じ番号のくり返しは自動でリンクします（両方を選べば両方作れます）。'],
   ];
   const actEl = document.getElementById('anaAct'), clipsBtn = document.getElementById('anaClipsBtn'), guideChk = document.getElementById('anaGuideOn');
   // dlg=案内の画面 / wait=他の画面が閉じるのを待ち始めた時刻（0=待っていない）/ key=ボタンの表示を最後に書いた時の値 / glowT=光らせるのを止めるタイマー
@@ -541,8 +735,8 @@ export function installSongAnalysis(D) {
     if (!actEl || !clipsBtn) return;
     const on = !!structure(), stale = on && S.staleNow, made = on && !!S.data.made, label = clipsLabel();
     const tip = stale ? t('ana.clipsStaleTip', '目盛り（BPM・無音追加・テンポパート・Music の配置）が解析した時と変わったため、今はクリップを作れません。解析し直してから押してください')
-      : made ? t('ana.clipsMadeTip', 'この解析の結果からクリップを作成済みです。もう一度押すと、新しいレーンにもう1組作ります（帯のメニューの「クリップを作る…」と同じです）')
-      : t('ana.clipsTip', '帯の区切り（セクション／細かい区切り）どおりに空のクリップを新しいレーンへ作ります（同じ番号のくり返しは自動でリンク）。帯のメニューの「クリップを作る…」と同じです');
+      : made ? t('ana.clipsMadeTip', 'この解析の結果からクリップを作成済みです。もう一度押すと、別のレーンにもう1組作ります（帯のメニューの「クリップを作る…」と同じです）')
+      : t('ana.clipsTip', '帯の区切り（セクション／細かい区切り）どおりに空のクリップを、空いているノーツのレーン（無ければ一番上に足すレーン）へ作ります（同じ番号のくり返しは自動でリンク）。帯のメニューの「クリップを作る…」と同じです');
     const key = (on ? 1 : 0) + '|' + (stale ? 1 : 0) + '|' + (made ? 1 : 0) + '|' + label + '|' + tip;   // 言語を切り替えたら書き直す
     if (key === G.key) return;
     G.key = key;
@@ -602,6 +796,13 @@ export function installSongAnalysis(D) {
       img.src = src;
       fig.append(img, el('figcaption', '', tf('ana.guide.cap', '赤枠＝［{btn}］（帯の左の溝・「構成」の下）', { btn: clipsLabel() })));
       dlg.appendChild(fig);
+    }
+    // 打点のデータがある（打点も解析した）時は、続きの手順として打点モードへの入り方と分割「打点」を足す（2026-12-13・利用者の決定。無ければ今までの 3 つだけ）
+    if (D.onsetHas && D.onsetHas()) {
+      dlg.dataset.onset = '1';
+      const ol2 = el('ol', 'agList agOnset'); ol2.start = GUIDE_STEPS.length + 1; dlg.appendChild(ol2);
+      ol2.appendChild(el('li', '', t('ana.guide.onset1', '打点を使う時は、NLE の左上の見出しで「ONSET」を押して打点モードへ（Tab でも NLE → ONSET → INFO と回ります）。区間ごとに、使うパート（歌・ドラム・ベース・その他）と量を選びます（初めは区間ごとに、歌 → ドラム → ベース → その他 の順で見つかった 1 つだけがオン）。左の「使う打点」の下の［♪ 打点を鳴らす］を入れて再生すると、曲と一緒に使う打点の位置でクリックが鳴ります。')));
+      ol2.appendChild(el('li', '', t('ana.guide.onset2', 'ツールバーのスナップ（分割）で「打点」を選ぶと、3D ビューのホイール・←→ が使う打点へ飛び、置くノーツの拍も打点のままになります（打点を使わない区間と Shift＋ホイールは数字の分割）。')));
     }
     const lab = el('label', 'agChk'), chk = el('input'); chk.type = 'checkbox'; chk.id = 'anaGuideNever';
     lab.append(chk, el('span', '', t('ana.guide.never', '次から出さない（環境設定で戻せます）')));
@@ -680,7 +881,7 @@ export function installSongAnalysis(D) {
   const beatX = win => b => GUT + (b - win.b0) / win.span * (W - GUT);
   function fitText(cands, w) { for (const s of cands) if (s && g.measureText(s).width + 8 <= w) return s; return ''; }
   function syncShown() {
-    const on = !!(structure() || S.run);
+    const on = !!(structure() || S.run || doneOn());   // 打点が届いた知らせの間も（打点だけを解析して構成の結果が無い時も、知らせを出す所として）
     if (on !== S.shown) { S.shown = on; spec.classList.toggle('anaOn', on); resize(); try { D.specResize(); } catch (_) {} }
     const sb = !on && D.hasAudio();
     if (sb !== S.startShown) { S.startShown = sb; if (startBtn) startBtn.style.display = sb ? '' : 'none'; }
@@ -689,28 +890,46 @@ export function installSongAnalysis(D) {
   // 部品は種類（解析中／目盛りが変わった）と言語が変わった時だけ作り直し、文・バーの幅はその場で書き換える
   //（作り直すと縞のアニメーションが頭からになり、進み具合が届くたびに縞が跳ねるため）
   const M = { mode: '', lang: '', tx: null, bar: null };
-  function runText(stage, p) {
-    return t('ana.run', '曲を解析中:') + ' ' + (stage === 'upload' ? t('ana.st.upload', '音源を送っています…')
+  function runText(stage, p, step, only) {
+    const head = stage === 'onsets' || only ? t('ana.runOn', '打点を解析中:') : t('ana.run', '曲を解析中:');
+    return head + ' ' + (stage === 'upload' ? t('ana.st.upload', '音源を送っています…')
       : stage === 'tempo' ? tf('ana.st.tempo', 'テンポを推定 {p}%', { p })
-      : stage === 'decide' ? t('ana.st.decide', 'テンポの確認待ち') : tf('ana.st.structure', '構成を解析 {p}%', { p }));
+      : stage === 'decide' ? t('ana.st.decide', 'テンポの確認待ち')
+      : stage === 'onsets' ? (step === 'wait' ? t('ana.st.sepWait', 'ほかのアプリを待っています')
+        : step === 'separate' ? tf('ana.st.separate', '曲をパートに分けています {p}%', { p })
+        : step === 'detect' ? tf('ana.st.detect', '打点を拾っています {p}%', { p })
+        : step === 'snap' ? t('ana.st.snap', '目盛りへ寄せています') : tf('ana.st.onsets', '打点の仕事を始めています {p}%', { p }))
+      : tf('ana.st.structure', '構成を解析 {p}%', { p }));
   }
   // 解析中の文の欄は、この言語で一番長くなる文（どの段階も 100%）の幅に固定する＝数字の桁・段階が変わっても箱の長さとバーの位置が動かない
   //（利用者の要望: 1桁→2桁で箱が伸び縮みし、解析が進んだり戻ったりして見えた）
   function fixRunTextWidth() {
     M.tx.style.width = '';
     let w = 0;
-    for (const s of ['upload', 'tempo', 'decide', 'structure']) { M.tx.textContent = runText(s, 100); w = Math.max(w, M.tx.scrollWidth); }
+    for (const [s, step, only] of [['upload'], ['tempo'], ['decide'], ['structure'], ['upload', '', true], ['onsets', ''], ['onsets', 'wait'], ['onsets', 'separate'], ['onsets', 'detect'], ['onsets', 'snap']]) {
+      M.tx.textContent = runText(s, 100, step, only); w = Math.max(w, M.tx.scrollWidth); }
     M.tx.style.width = Math.ceil(w + 1) + 'px';
+  }
+  /** 打点が届いた知らせのボタン: ［打点モードを開く］（下の NLE の列を打点モードへ）・［×］（知らせを閉じる） */
+  function doneBtns() {
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'amBtn amGo'; go.textContent = t('ana.onOpen', '打点モードを開く');
+    go.addEventListener('click', e => { e.stopPropagation(); S.done = null; if (D.openOnsetMode) D.openOnsetMode(); });
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'amBtn amX'; x.textContent = '×'; x.title = t('ana.onClose', 'この知らせを閉じる');
+    x.addEventListener('click', e => { e.stopPropagation(); S.done = null; });
+    return [go, x];
   }
   function syncMsg() {
     if (!msgEl) return;
-    const run = S.run, stale = !run && S.staleNow, mode = run ? 'run' : stale ? 'stale' : '';
+    // 打点が届いた知らせ（done・2026-12-13 利用者と決めた流れ）は右寄せ・［打点モードを開く］［×］。解析中・目盛りが変わった知らせの方が先
+    const run = S.run, stale = !run && S.staleNow, done = !run && !stale && doneOn(), mode = run ? 'run' : stale ? 'stale' : done ? 'done' : '';
     let text = '', frac = 0;
     if (run) {
-      text = runText(run.stage, Math.round((run.progress || 0) * 100));
-      frac = run.stage === 'upload' ? 0.02 : run.stage === 'tempo' ? 0.05 + 0.3 * (run.progress || 0) : run.stage === 'decide' ? 0.35 : 0.35 + 0.65 * (run.progress || 0);
+      text = runText(run.stage, Math.round((run.progress || 0) * 100), run.step, run.only);
+      frac = run.stage === 'upload' ? 0.02 : run.stage === 'tempo' ? 0.05 + 0.3 * (run.progress || 0) : run.stage === 'decide' ? 0.35
+        : run.stage === 'onsets' ? (run.progress || 0) : 0.35 + 0.65 * (run.progress || 0);   // 打点の段はその仕事の進み具合（0〜1）
     } else if (stale) text = t('ana.stale', '目盛りが変わりました。解析し直してください');
-    const lang = t('ana.cancelBtn', 'やめる') + '|' + t('ana.reanalyze', '解析し直す');   // 言語を切り替えたら作り直す
+    else if (done) text = t('ana.onDone', '打点を拾いました。打点モードで、区間ごとに使うパートと量を選べます');
+    const lang = t('ana.cancelBtn', 'やめる') + '|' + t('ana.reanalyze', '解析し直す') + '|' + t('ana.onOpen', '打点モードを開く');   // 言語を切り替えたら作り直す
     const key = mode + '|' + text + '|' + frac.toFixed(3) + '|' + lang;
     if (key === S.msgKey) return;
     S.msgKey = key;
@@ -723,14 +942,17 @@ export function installSongAnalysis(D) {
       if (mode) {
         M.tx = document.createElement('span'); M.tx.className = 'amTxt'; msgEl.appendChild(M.tx);
         if (run) { const bar = document.createElement('span'); bar.className = 'amBar'; M.bar = document.createElement('i'); bar.appendChild(M.bar); msgEl.appendChild(bar); }
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'amBtn';
-        b.textContent = run ? t('ana.cancelBtn', 'やめる') : t('ana.reanalyze', '解析し直す');
-        b.addEventListener('click', e => { e.stopPropagation(); if (S.run) cancel(); else start(); });
-        msgEl.appendChild(b);
+        if (mode === 'done') msgEl.append(...doneBtns());
+        else {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'amBtn';
+          b.textContent = run ? t('ana.cancelBtn', 'やめる') : t('ana.reanalyze', '解析し直す');
+          b.addEventListener('click', e => { e.stopPropagation(); if (S.run) cancel(); else start(); });
+          msgEl.appendChild(b);
+        }
         if (run) fixRunTextWidth();
       }
     }
-    if (M.tx) M.tx.textContent = (stale ? '⚠ ' : '') + text;
+    if (M.tx) M.tx.textContent = (stale ? '⚠ ' : done ? '✅ ' : '') + text;
     if (M.bar) M.bar.style.width = (frac * 100).toFixed(1) + '%';
   }
   function draw(curV) {
@@ -827,7 +1049,14 @@ export function installSongAnalysis(D) {
   if (menuBtn) menuBtn.addEventListener('click', e => { const r = menuBtn.getBoundingClientRect(); e.stopPropagation(); D.showMenu(r.left, r.bottom + 2, menuItems(null)); });
 
   return {
-    start, cancel, draw,
+    start: () => start(false), cancel, draw,
+    /** 打点だけを解析する（打点モードの［打点を解析］。音源を送って打点の仕事を頼む） */
+    startOnsets: () => start(true),
+    /** 解析中の段階（打点モードの知らせ用）: {stage, step, progress, only, onsets＝打点まで解析するか} か null */
+    runInfo: () => (S.run ? { stage: S.run.stage, step: S.run.step || '', progress: S.run.progress || 0, only: !!S.run.only,
+      onsets: !!S.run.only || withOnsetsOf(S.run) } : null),
+    /** 曲をパートに分ける部品の状態が変わった（onset-pane.js の控え）・入っていなかった部品を入れ終わった（「今の曲の打点の解析を始めますか？」） */
+    packChanged, sepInstalled,
     /** メニュー（譜面作り）から: 解析中か・構成の結果があるか・セクションの頭にマーカーを書き出す（帯の「⋯」と同じ） */
     running: () => !!S.run,
     hasStructure: () => !!structure(),
@@ -853,7 +1082,8 @@ export function installSongAnalysis(D) {
     made() { return !!(S.data && S.data.structure && S.data.made); },
     setMade(on) { const d = S.data; if (!d || !d.structure) return; if (on) d.made = true; else delete d.made; },
     /** 新規・開く: 結果を消し、解析中ならやめる（取り込んだ曲について聞く画面・その待ちもやめる） */
-    reset() { cancel(true); S.data = null; S.hover = null; stopAskWait(); if (S.ask) S.ask.close('later'); stopGuide(); },
+    reset() { cancel(true); S.data = null; S.hover = null; S.done = null; stopAskWait(); if (S.ask) S.ask.close('later'); stopGuide();
+      stopOaWait(); if (OA.dlg) OA.dlg.close('later'); },
     /** 未保存の判定（projSig）に入れる文字列 */
     sig() { const v = this.save(); return v ? JSON.stringify(v) : undefined; },
     /** 帯のセクション（表示している名前・番号・拍・サビの候補） */
@@ -880,10 +1110,11 @@ export function installSongAnalysis(D) {
       return JSON.parse(JSON.stringify({
         shown: !!S.shown, startBtn: !!S.startShown, stale: isStale(), dialog: !!S.dlg,
         ask: !!S.ask, askWait: !!S.askWait, askOn: askOn(), apiOff: S.apiOff,
+        onsetAsk: !!OA.dlg, onsetAskWait: !!OA.wait, done: !!(msgEl && msgEl.classList.contains('done') && msgEl.style.display !== 'none'),
         guide: !!G.dlg, guideWait: !!G.wait, guideOn: guideOn(),
         clipsBtn: { shown: !!(actEl && actEl.classList.contains('on')), stale: !!(clipsBtn && clipsBtn.classList.contains('stale')), glow: !!(clipsBtn && clipsBtn.classList.contains('glow')),
           made: !!(clipsBtn && clipsBtn.classList.contains('made')) },
-        running: S.run ? { stage: S.run.stage, progress: S.run.progress } : null,
+        running: S.run ? { stage: S.run.stage, progress: S.run.progress, step: S.run.step || '', only: !!S.run.only } : null,
         msg: msgEl && msgEl.style.display !== 'none' ? msgEl.textContent : '',
         title: cv.title, data: this.save() || null,
         labels: st ? st.sections.map(s => secTexts(s)[0]) : [], groups: st ? st.segments.map(s => s.group) : [],

@@ -26,7 +26,6 @@ export class UiChrome {
     'paneOf',
     'refreshMusicHdr',
     'saveSplits',
-    'setNoteLanes',
     'showErr',
     'showOk',
     'stat',
@@ -37,7 +36,7 @@ export class UiChrome {
     'wirePv',
     'wireSpd',
     'wireStepper',
-    'wireVol'
+    'setVolume'
     ];
   }
 
@@ -53,7 +52,6 @@ export class UiChrome {
   paneOf(...args) { return this.rt.paneOf(...args); }
   refreshMusicHdr(...args) { return this.rt.refreshMusicHdr(...args); }
   saveSplits(...args) { return this.rt.saveSplits(...args); }
-  setNoteLanes(...args) { return this.rt.setNoteLanes(...args); }
   showErr(...args) { return this.rt.showErr(...args); }
   showOk(...args) { return this.rt.showOk(...args); }
   stat(...args) { return this.rt.stat(...args); }
@@ -64,7 +62,7 @@ export class UiChrome {
   wirePv(...args) { return this.rt.wirePv(...args); }
   wireSpd(...args) { return this.rt.wireSpd(...args); }
   wireStepper(...args) { return this.rt.wireStepper(...args); }
-  wireVol(...args) { return this.rt.wireVol(...args); }
+  setVolume(...args) { return this.rt.setVolume(...args); }
 }
 
 /** Register domain object on `rt.modules.chrome` and bind live impls. */

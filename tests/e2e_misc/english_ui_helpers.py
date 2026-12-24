@@ -10,8 +10,9 @@
 import json
 
 from backup_helpers import bak_mock, bak_recover, bak_unmock, place_dialog   # tests/_lib
+from tail_helpers import open_tail, press as tail_press, set_slider, type_sec
 from misc_helpers import click_sel, close_prefs, file_menu, open_prefs, prefs_tab, wait_until
-from e2e_helpers import media_lib_load, media_lib_sample_extra, media_lib_mock, SAMPLE_DETAILS
+from e2e_helpers import media_lib_load, media_lib_sample_extra, media_lib_mock, node_col_to, show_lane, SAMPLE_DETAILS
 
 # 英語表示でも日本語のまま出してよいもの（言語の選択肢そのもの）
 ALLOW = ("日本語", "言語 / Language")
@@ -134,6 +135,7 @@ def link_tour(ed):
     if not cs:
         return
     c0 = cs[0]
+    show_lane(ed, "n", c0["track"])   # 素材 basic のクリップは一番下の Notes 1＝スクロールしないと見えない（最後に戻す）
     def at(beat, tr):   # レーンの本体（表示窓の下に半分隠れたレーンでも見えている所）
         g = nle(ed, beat)
         v1 = ed.js("window._dbgApp.nle().vp.n[1]")
@@ -167,6 +169,7 @@ def link_tour(ed):
         scan(ed, "難易度間コピーの確認の画面")
         click_sel(ed, "#dirtyDlg .ddBtns button:not(.pri)", "キャンセル"); ed.wait(0.3)
     hide_menu(ed)
+    show_lane(ed, "n", 0)
 
 
 def asset_tour(ed):
@@ -186,6 +189,7 @@ def asset_tour(ed):
     cs = ed.js("window._dbgApp.nle().clips.filter(c=>c.lk==='n')")
 
     def save():   # クリップの右クリック「アセットへ保存」
+        show_lane(ed, "n", cs[0]["track"])
         g, v1 = nle(ed, cs[0]["beat"] + 1), ed.js("window._dbgApp.nle().vp.n[1]")
         ed.click(g["x"], min(g["notes"][cs[0]["track"]] + g["laneH"] * 0.7, v1 - 3), button="right"); ed.wait(0.3)
         ed.js("[...document.querySelectorAll('#ctxmenu > button')].find(b=>b.textContent.includes('Save to assets')).click(); true")
@@ -213,7 +217,7 @@ def tour(ed):
     """主な画面・メニュー・パネルを順に開いて scan する"""
     g = nle(ed)
     scan(ed, "起動直後")
-    # 左上: MEDIA → PREVIEW → REPLAY → MEDIA、右上: NLE ⇄ INFO、下: NOTES ⇄ LIGHTING
+    # 左上: MEDIA → PREVIEW → REPLAY → MEDIA、右上: NLE → 打点 → INFO（見出しの名前を押して直接）、下: NOTES ⇄ LIGHTING
     # REPLAY はここでは素材 basic（曲名が空）＝「曲名がありません」の文。一覧・再生は最後の replay_tour（応答は偽物）
     tab_over(ed, 280, 300); scan(ed, "PREVIEW"); tab_over(ed, 280, 300); scan(ed, "REPLAY"); tab_over(ed, 280, 300); scan(ed, "MEDIA")
     asset_tour(ed)
@@ -249,8 +253,8 @@ def tour(ed):
     click_sel(ed, "#libSearch", "検索欄"); ed.call("Input.insertText", text="a"); ed.wait(0.4); scan(ed, "MEDIA 検索欄（×）")
     click_sel(ed, "#libSearchX", "検索を消す"); click_sel(ed, "#libFiltClear", "解除"); ed.wait(0.3)
     click_sel(ed, "#libViewSeg button[data-view=grid]", "グリッド表示"); ed.wait(0.3)
-    tab_over(ed, g["left"] + g["w"] * 0.6, g["lanes"] + 40); scan(ed, "INFO")
-    tab_over(ed, g["left"] + g["w"] * 0.6, g["lanes"] + 40); scan(ed, "NLE")
+    node_col_to(ed, "info"); ed.wait(0.6); scan(ed, "INFO")
+    node_col_to(ed, "nle"); ed.wait(0.6); scan(ed, "NLE")
     ed.move(960, 820); ed.wait(0.2); ed.key("Tab"); ed.wait(0.8); scan(ed, "LIGHTING")
     for k, code, vk in (("w", "KeyW", 87), ("c", "KeyC", 67)):
         ed.move(960, 820); ed.wait(0.2)
@@ -271,6 +275,17 @@ def tour(ed):
     click_sel(ed, "#tbModeNote", "ノーツの向き"); ed.wait(0.4); scan(ed, "ノーツの向きの一覧"); click_sel(ed, "#tbModeNote", "ノーツの向き"); ed.wait(0.3)
     click_sel(ed, "#sqEnvBtn", "環境"); ed.wait(0.4); scan(ed, "環境（ステージ）の一覧"); click_sel(ed, "#sqEnvBtn", "環境"); ed.wait(0.3)
     click_sel(ed, "#volPanelBtn", "音量の調整"); ed.wait(0.4); scan(ed, "個別の音量"); click_sel(ed, "#volPanelBtn", "音量の調整"); ed.wait(0.2)   # 右のフェーダーの上のボタン（2026-12-17）
+    # 再生速度のスライダーの説明（遅くした時・REPLAY とつないで動かせない時。2026-12-21）
+    ed.js("(e=>{ e.value=50; e.dispatchEvent(new Event('input',{bubbles:true})); return 1; })(document.getElementById('speedSl'))"); scan(ed, "再生速度 50%")
+    ed.js("window._dbg.rt.rpSetLink({play(){},pause(){},seek(){},state(){ return {t:0,playing:false,hold:false}; }});true"); scan(ed, "再生速度: REPLAY とつないでいる間")
+    ed.js("window._dbg.rt.rpSetLink(null); (e=>{ e.value=100; e.dispatchEvent(new Event('input',{bubbles:true})); })(document.getElementById('speedSl'));true")
+    # 曲の終わりを詰める（2026-12-21）: 溝のボタン・画面（注意の文がそろう所まで）・詰めた後のボタンと、もう詰めてある時の画面
+    ed.js("""(()=>{ const rt=window._dbg.rt, L=JSON.parse(rt.dumpDomain('light')); window.__tailL=JSON.stringify(L); L.lightEvents.push({beat:25,et:1,i:5,f:1,_tr:0,raw:null},{beat:26,et:1,i:5,f:1,_tr:0,raw:null}); rt.restoreDomain('light',JSON.stringify(L)); return 1; })()""")
+    open_tail(ed); ed.wait(0.2); scan(ed, "曲の終わりを詰める 画面")
+    set_slider(ed, "stAfter", 2); set_slider(ed, "stFadeSl", 5); ed.js("document.getElementById('stAud').click();true"); ed.wait(0.2); scan(ed, "曲の終わりを詰める 画面（注意）")
+    type_sec(ed, "x", enter=False); scan(ed, "曲の終わりを詰める 画面（読めない字）"); type_sec(ed, "0:10"); tail_press(ed, "ok"); ed.wait(0.5); scan(ed, "曲の終わりを詰めた後")
+    open_tail(ed); ed.wait(0.2); scan(ed, "曲の終わりを詰める 画面（もう詰めてある時）"); tail_press(ed, "restore"); ed.wait(0.4)
+    ed.js("window._dbg.rt.restoreDomain('light',window.__tailL);true")
     # メニューバーの全部のメニュー（2026-10-29 から6つ）・「NLM について」
     for head, name in (("#mFileBtn", "ファイル"), ("#mMapBtn", "譜面作り"), ("#mCheckBtn", "確かめる"), ("#mReviewBtn", "審査"), ("#mbSettings", "環境設定"),
                        ("#mHelpBtn", "ヘルプ")):
@@ -302,16 +317,21 @@ def tour(ed):
     prefs_tab(ed, "app"); click_sel(ed, "#langPackBtn", "言語パック…")
     wait_until(ed, "(window._dbgApp.lang().dlg||{}).list", label="言語パックの窓"); scan(ed, "言語パックの窓")
     ed.key("Escape"); wait_until(ed, "!document.querySelector('#dirtyDlg[data-dlg=langpack]')", label="言語パックの窓を閉じる")
-    close_prefs(ed); bak_unmock(ed)
+    # 控えの偽物は先に外す（bak_unmock は fetch を控えの偽物を入れる前の物へ戻す＝後から入れた部品の偽物 sep_mock まで外れ、打点モードの点検が本物のサーバーへ行く）
+    bak_unmock(ed)
+    from sepui_helpers import sep_tour   # 環境設定の［打点の解析の部品…］→ 曲をパートに分ける部品を入れる画面の段（2026-12-13・状態は偽物）
+    sep_tour(ed, scan)
+    close_prefs(ed)
     # NLE の右クリック: クリップ・空き・レーンの左端・Music・テンポの帯・マーカーの帯（Ctrl+E で1つ置く）
     g = nle(ed, 4)
     ed.move(g["x"], g["notes"][0] + g["laneH"] * 0.7); ed.wait(0.2); ed.key("e", ctrl=True); ed.wait(0.4)
     clips = ed.js("window._dbgApp.nle().clips.filter(c=>c.lk==='n')")
     if clips:
-        c0 = clips[0]; gc = nle(ed, c0["beat"] + 0.5)
-        right_click(ed, gc["x"], gc["notes"][c0["track"]] + gc["laneH"] * 0.7, "クリップの右クリック")
+        c0 = clips[0]; show_lane(ed, "n", c0["track"]); gc = nle(ed, c0["beat"] + 0.5)
+        right_click(ed, gc["x"], gc["notes"][c0["track"]] + gc["laneH"] * 0.3, "クリップの右クリック")
+    show_lane(ed, "n", 0)
     g = nle(ed, 40)
-    right_click(ed, g["x"], g["notes"][-1] + g["laneH"] * 0.5, "空きの右クリック")
+    right_click(ed, g["x"], g["notes"][0] + g["laneH"] * 0.5, "空きの右クリック")
     right_click(ed, g["left"] + 20, g["notes"][0] + 6, "レーン左端の右クリック")   # 溝のレーン名の所（溝の 2〜11px は左のスクロールバー）
     right_click(ed, g["x"], g["tempo"] + 7, "テンポの帯の右クリック")
     g4 = nle(ed, 4)
@@ -357,8 +377,7 @@ def tour(ed):
     scan(ed, "難易度を測る")
     ed.js("(()=>{const b=document.querySelector('#rtPanel .rtClose, #rtPanel .mcClose'); if(b) b.click(); return 1})()"); ed.wait(0.3)
     # INFO: カバー画像の補正の確認・書き出し（出力フォルダ未設定＝足りない物の一覧が出る）
-    g = nle(ed)
-    tab_over(ed, g["left"] + g["w"] * 0.6, g["lanes"] + 40)
+    node_col_to(ed, "info"); ed.wait(0.6)
     cover_fit_tour(ed)
     ed.js("(()=>{const b=document.getElementById('iExport'); if(b) b.click(); return 1})()"); ed.wait(0.8)
     scan(ed, "INFO 書き出し")
@@ -367,6 +386,8 @@ def tour(ed):
     # 曲の解析（2026-10-19）: 解析中の帯・テンポの画面・帯・右クリック・⋯・ツールチップ・目盛りが変わった知らせ（応答は偽物）
     from analysis_helpers import analysis_tour
     analysis_tour(ed, scan)
+    from onset_helpers import onset_tour   # 打点モード（2026-12-13）: データ無し・部品が無い時の案内・ライン・ツールチップ・右クリック（応答は偽物）
+    onset_tour(ed, scan)
     from review_helpers import review_tour   # 審査の指摘（2026-10-27）: 読み込みの確認・一覧・飛んだ知らせ・書き出し・貼り付け・消すの確認
     review_tour(ed, scan)
     import_tour(ed)

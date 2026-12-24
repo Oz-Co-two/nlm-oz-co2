@@ -9,6 +9,12 @@
   構成をやり直す）で使い回す（AUDIO_KEEP_SEC 使わなければ手放す）。読み直し・計算し直しと1ビットも同じ値（2026-11-11）。
 - エラーは文言ではなく種類（AnalysisError.code）で返す。画面（JS）が訳す（CLAUDE.md「表示言語」）。
 - numpy・librosa 等は解析を始めた時に読み込む（このファイルは標準ライブラリだけで読み込める＝serve.py の起動を遅くしない）。
+- 打点（start_onsets・2026-12-13）: 分けた音（stems.py）から打点を拾い（onsets.py）、目盛りへ寄せる（onset_snap.py）。拾った打点は音源の id で
+  控え、目盛りが変わっても拾い直さない。寄せ直しだけなら snap_onsets（仕事の列を通さない・分けた音が無くてよい）。docs/開発メモ/打点.md
+- パートの音を聞く（2026-12-13）: 分けた音のあるなし（stem_parts）・1 パートのファイル（stem_file）・分けるだけの仕事（start_separate＝控えが消えた時）。
+  docs/開発メモ/打点.md「パートの音を聞く」
+- 分けた音の波形（stem_wave・2026-12-20）: 打点モードのラインの後ろに描く大きさの列（stem_wave.py・仕事の列を通さずその場で答え、控える）。
+  docs/開発メモ/打点.md「分けた音の波形」
 """
 import collections
 import glob
@@ -51,7 +57,8 @@ _ID = re.compile(r'[0-9a-f]{64}')
 
 class AnalysisError(Exception):
     """code: 画面へ返すエラーの種類（too-large・bad-audio・too-short・ffmpeg-not-found・unknown-audio・unknown-job・
-    bad-grid・bad-request・busy・cancelled・unavailable・failed）"""
+    bad-grid・bad-request・busy・cancelled・unavailable・failed。打点は no-separator（分ける部品が無い）・separate-failed・bad-onsets も・
+    パートの音は no-stems（分けた音の控えが無い）も）"""
 
     def __init__(self, code, detail=''):
         super().__init__(code)
@@ -70,6 +77,7 @@ class _Job:
         self.state, self.progress = 'queued', 0.0
         self.result = self.error = None
         self.detail = ''
+        self.step = ''   # 打点の仕事の今の段（wait＝ほかのアプリが分ける部品を使い終わるのを待つ・separate＝分ける・detect＝拾う・snap＝寄せる）
         self.cancel = threading.Event()
         self.done_at = None
 
@@ -78,6 +86,8 @@ class _Job:
                'result': self.result, 'error': self.error}
         if self.detail:
             out['detail'] = self.detail
+        if self.step:
+            out['step'] = self.step
         return out
 
 
@@ -114,6 +124,7 @@ class AnalysisService:
         self.results = collections.OrderedDict()
         self.thread = None
         self.last_clean = 0.0
+        self.wave_lock = threading.Lock()   # 分けた音の波形は同時に 1 曲だけ計算する（同じ曲を 2 回計算しない・仕事の列や状態は待たせない）
         self.audio = None   # 最後の音源 {'id', 'y', 'hp'＝(調波, 打楽器) か None, 'at'＝最後に使った時刻}。解析のスレッドだけが触る
 
     # ---- 音源 ----
@@ -219,6 +230,11 @@ class AnalysisService:
                 continue
             files.append((st.st_mtime, st.st_size, p))
         removed = 0
+        try:   # 分けた音・拾った打点の控え（サブフォルダ stems/・onsets/。下のファイルの片付けはフォルダを見ない）
+            from . import stems
+            removed += stems.clean(self.root, now, busy)
+        except OSError:
+            pass
         total = sum(s for _, s, _ in files)
         for mt, size, p in sorted(files):   # 古い順
             name = os.path.basename(p)
@@ -263,6 +279,105 @@ class AnalysisService:
             raise AnalysisError('bad-grid')
         return {'bpm': float(bpm), 'leadMs': None if lead is None else float(lead), 'sub': 4,
                 'at': [None if v is None else float(v) for v in at]}
+
+    def start_onsets(self, audio_id, grid):
+        """打点の仕事（分ける→拾う→寄せる）。分けた音・拾った打点の控えが無く、分ける部品も無ければすぐ no-separator"""
+        if not self._find(audio_id):
+            raise AnalysisError('unknown-audio')
+        try:
+            from . import onset_snap, onsets, stems
+        except ImportError as e:
+            raise AnalysisError('unavailable', str(e))
+        try:
+            g = onset_snap.check_grid(grid)
+        except onset_snap.OnsetError as e:
+            raise AnalysisError(e.code)
+        if not (os.path.isfile(stems.raw_cache(self.root, audio_id)) or stems.find(self.root, audio_id) or stems.separator()):
+            raise AnalysisError('no-separator')
+        key = ('onsets', audio_id, onsets.CALC, hashlib.sha256(json.dumps(g, sort_keys=True).encode()).hexdigest())
+        return self._submit('onsets', audio_id, g, key)
+
+    def start_separate(self, audio_id):
+        """曲をパートに分けるだけの仕事（打点モードの「パートの音を聞く」で、分けた音の控えが消えていた時）。打点は拾い直さない。
+        分けた音の控えがあればすぐ済む。分けた音も分ける部品も無ければすぐ no-separator。結果は {parts: {名前: 大きさ}}。
+        結果は覚えない（控えが片付けで消えた後に頼めば、もう一度分ける）"""
+        if not self._find(audio_id):
+            raise AnalysisError('unknown-audio')
+        try:
+            from . import stems
+        except ImportError as e:
+            raise AnalysisError('unavailable', str(e))
+        if not (stems.find(self.root, audio_id) or stems.separator()):
+            raise AnalysisError('no-separator')
+        return self._submit('separate', audio_id, {}, ('separate', audio_id))
+
+    def stem_parts(self, audio_id):
+        """音源の id の分けた音の {名前: 大きさ}（無ければ {}）。使った印も付ける（片付けの目安）。id の形が違えば bad-request"""
+        if not isinstance(audio_id, str) or not _ID.fullmatch(audio_id):
+            raise AnalysisError('bad-request')
+        from . import stems
+        got = stems.find(self.root, audio_id)
+        if not got:
+            return {}
+        stems.touch(self.root, audio_id)
+        return stems.sizes(got)
+
+    def stem_file(self, audio_id, part):
+        """1 つのパートの分けた音のファイル（場所は控えから決める＝画面からは受けない）。id・名前の形が違えば bad-request・無ければ no-stems"""
+        from . import stems
+        if not isinstance(audio_id, str) or not _ID.fullmatch(audio_id) or not isinstance(part, str) or part not in stems.STEMS:
+            raise AnalysisError('bad-request')
+        p = stems.part_file(self.root, audio_id, part)
+        if not p:
+            raise AnalysisError('no-stems')
+        stems.touch(self.root, audio_id)
+        return p
+
+    def stem_wave(self, audio_id):
+        """分けた音の波形の材料（stem_wave.py の返す形）。控えがあればそれ・無ければ分けた音から作って控える（仕事の列を通さない＝解析の間も待たない）。
+        分けた音も控えも無ければ {parts: {}}。id の形が違えば bad-request"""
+        if not isinstance(audio_id, str) or not _ID.fullmatch(audio_id):
+            raise AnalysisError('bad-request')
+        try:
+            from . import stem_wave, stems
+        except ImportError as e:
+            raise AnalysisError('unavailable', str(e))
+        cpath = stems.wave_cache(self.root, audio_id)
+        found = stems.find(self.root, audio_id)
+        got = stem_wave.load(cpath, found)
+        if got is None and found:
+            stems.touch(self.root, audio_id)   # 使った印（読んでいる間に片付けない）
+            with self.wave_lock:
+                got = stem_wave.load(cpath, found)   # 待っている間に同じ曲を作った物があればそれ
+                if got is None:
+                    cur = stems.src(found)
+                    try:
+                        got, bad = stem_wave.make(found, workers=max(1, min(4, (os.cpu_count() or 2) // 2)))
+                    except ImportError as e:
+                        raise AnalysisError('unavailable', str(e))
+                    except MemoryError:
+                        raise AnalysisError('failed', 'MemoryError')
+                    if got['parts'] and not bad and stems.src(found) == cur:   # 全部読めた・読む間に変わっていない物だけ控える
+                        stem_wave.save(cpath, got, cur)
+        if not got or not got['parts']:
+            return {'parts': {}}
+        self._touch(cpath)
+        stems.touch(self.root, audio_id)
+        return got
+
+    @staticmethod
+    def snap_onsets(ons, grid):
+        """打点の形（.nlmf に入れた物）を目盛りへ寄せ直す（仕事の列を通さずすぐ・numpy だけ・分けた音は要らない）→ 寄せた結果"""
+        try:
+            from . import onset_snap
+        except ImportError as e:
+            raise AnalysisError('unavailable', str(e))
+        try:
+            return _plain(onset_snap.snap(onset_snap.check_onsets(ons), onset_snap.check_grid(grid)))
+        except onset_snap.OnsetError as e:
+            raise AnalysisError(e.code)
+        except MemoryError:
+            raise AnalysisError('failed', 'MemoryError')
 
     def _submit(self, kind, audio_id, params, key):
         with self.cv:
@@ -335,7 +450,8 @@ class AnalysisService:
                 res = _plain(self._run(job))
                 with self.lock:
                     job.state, job.result, job.progress = 'done', res, 1.0
-                    self.results[job.key] = res
+                    if job.kind != 'separate':   # 分けるだけの仕事は覚えない（控えが消えたら、次は分け直す）
+                        self.results[job.key] = res
                     while len(self.results) > RESULT_CACHE:
                         self.results.popitem(last=False)
             except _Cancelled:
@@ -371,6 +487,10 @@ class AnalysisService:
         if not path:
             raise AnalysisError('unknown-audio')
         self._touch(path)
+        if job.kind == 'onsets':
+            return self._run_onsets(job, path)
+        if job.kind == 'separate':
+            return self._run_separate(job, path)
         try:
             from . import structure, tempo   # numpy・scipy・scikit-learn もここで読み込まれる
         except ImportError as e:
@@ -413,6 +533,115 @@ class AnalysisService:
                     limit.restore_original_limits()
                 except Exception:
                     pass
+
+    def _run_onsets(self, job, path):
+        """打点の仕事: 拾った打点（控え・無ければ分けた音から拾う・分けた音が無ければ分ける）を目盛りへ寄せる → {onsets, snap}"""
+        try:
+            from . import onset_snap, onsets, stems
+        except ImportError as e:
+            raise AnalysisError('unavailable', str(e))
+        ons = self._onsets_raw(job, path, onsets, onset_snap, stems)
+        job.step = 'snap'
+        self._tick(job, 0.98, 0.98)(1)
+        return {'onsets': ons, 'snap': onset_snap.snap(ons, job.params)}
+
+    def _onsets_raw(self, job, path, onsets, onset_snap, stems):
+        """音源の id の拾った打点（打点の形）。控え（onsets/<id>.json）が今の拾い方の版・今の分けた音の物ならそれを使う"""
+        aid = job.audio_id
+        cpath = stems.raw_cache(self.root, aid)
+        found = stems.find(self.root, aid)
+        cur = stems.src(found) if found else None
+        try:
+            with open(cpath, encoding='utf-8') as f:
+                c = json.load(f)
+            if c.get('calc') == onsets.CALC and (cur is None or stems.src_ok(c.get('src'), cur)):
+                ons = onset_snap.check_onsets(c.get('onsets'))
+                self._touch(cpath)
+                stems.touch(self.root, aid)
+                return ons
+        except (OSError, ValueError, AttributeError, onset_snap.OnsetError):
+            pass
+        lo = 0.05
+        if not found:
+            sep = stems.separator()
+            if sep is None:
+                raise AnalysisError('no-separator')
+            job.step = 'separate'
+            found = self._separate(job, sep, self._sep_input(path), stems)
+            cur, lo = stems.src(found), 0.75
+        stems.touch(self.root, aid)
+        job.step = 'detect'
+        self._tick(job, lo, lo)(1)
+        dur = onsets.stem_seconds(found['vocals'])
+        if dur < MIN_SEC:
+            raise AnalysisError('too-short')
+        raw = onsets.detect(found, progress=self._tick(job, lo, 0.97), workers=max(1, min(4, (os.cpu_count() or 2) // 2)))
+        ons = onset_snap.check_onsets(onset_snap.pack(raw, dur, audio=aid, calc=onsets.CALC, sep=stems.label(found)))
+        try:   # 控える（一時ファイルから置き換え＝書きかけを読ませない）。書けなくても答えは返す
+            os.makedirs(os.path.dirname(cpath), exist_ok=True)
+            tmp = '%s.%s.tmp' % (cpath[:-5], secrets.token_hex(4))
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump({'calc': onsets.CALC, 'src': cur, 'onsets': ons}, f, separators=(',', ':'))
+            os.replace(tmp, cpath)
+        except OSError:
+            pass
+        return ons
+
+    def _run_separate(self, job, path):
+        """分けるだけの仕事: 分けた音の控えが無ければ分けて控える（打点の仕事と同じ道・進み具合は 0.02〜0.98）→ {parts: {名前: 大きさ}}"""
+        try:
+            from . import stems
+        except ImportError as e:
+            raise AnalysisError('unavailable', str(e))
+        aid = job.audio_id
+        found = stems.find(self.root, aid)
+        if not found:
+            sep = stems.separator()
+            if sep is None:
+                raise AnalysisError('no-separator')
+            job.step = 'separate'
+            found = self._separate(job, sep, self._sep_input(path), stems, hi=0.98)
+        stems.touch(self.root, aid)
+        return {'parts': stems.sizes(found)}
+
+    def _sep_input(self, path):
+        """分ける部品に渡す音源（libsndfile で読めない形式は ffmpeg で WAV にした物）"""
+        if path.rsplit('.', 1)[-1].lower() in SF_EXTS:
+            return path
+        ffmpeg = shutil.which('ffmpeg')
+        if not ffmpeg:
+            raise AnalysisError('ffmpeg-not-found')
+        return self._decode(ffmpeg, path)
+
+    def _separate(self, job, sep, src, stems, hi=0.75):
+        """分けて控えのフォルダ（stems/<id>/）に置く（書きかけのフォルダに書いてから名前を変える）→ 分けた音 {名前: ファイル}。
+        進み具合は 0.02〜hi（打点の仕事は 0.75・分けるだけの仕事は 0.98）"""
+        out = stems.stems_dir(self.root, job.audio_id)
+        tmp = '%s.part-%s' % (out, secrets.token_hex(4))
+        os.makedirs(tmp, exist_ok=True)
+        try:
+            tick = self._tick(job, 0.02, hi)
+
+            def step(name):   # 分ける部品の段（wait＝ほかのアプリが部品を使い終わるのを待っている・separate）
+                if name in ('wait', 'separate'):
+                    job.step = name
+            tick.step = step
+            try:
+                sep(src, tmp, tick)
+            except stems.SeparateError as e:
+                raise AnalysisError('no-separator' if e.gone else 'separate-failed', e.detail)
+            if not stems.find_in(tmp):
+                raise AnalysisError('separate-failed', 'no stems')
+            if os.path.isdir(out):
+                shutil.rmtree(out, ignore_errors=True)
+            os.replace(tmp, out)
+        finally:
+            if os.path.isdir(tmp):
+                shutil.rmtree(tmp, ignore_errors=True)
+        got = stems.find_in(out)
+        if not got:
+            raise AnalysisError('separate-failed', 'no stems')
+        return got
 
     def _audio_of(self, aid, path):
         """音源の音（同じ音源を最後に読んでいれば読み直さない）。戻り値は self.audio（'hp' は _hpss が埋める）。

@@ -25,7 +25,10 @@ The English tutorials show the English UI; the Japanese tutorials ([basic](docs/
   Markers, tempo parts (BPM changes), the waveform and a spectrogram are shown on the same timeline.
 - **Song analysis**: suggests the BPM and the lead-in silence (with warnings for off-beats, beat shifts and wandering tempo), and shows the song's structure
   on the NLE — sections with tentative names (Intro, Verse, Chorus, ...) and numbers, where the same number means the same content. You can rename them per number,
-  export them as markers, and create empty clips from them (linked by number, on a new Edit only lane).
+  export them as markers, and create empty clips from them (linked by number, using empty lanes first).
+- **Placing notes on the onsets (ONSETS)**: splits the song into vocals, drums, bass and other and picks up where they sound (onsets). Choose the parts for each section,
+  then jump from onset to onset with the wheel or ← / → and place notes. The component that splits songs (about 1 GB for the CPU version, about 5 GB for the GPU version)
+  is installed separately, only by those who want it ([how to use it](docs/tutorial-advanced.en.md#placing-notes-on-the-onsets-onsets)). The analysis runs on your PC
 - **Edit only**: limit 3D editing to one note lane; notes on other lanes can't be changed by accident.
 - **Linked clips**: link clips with the same content (such as every chorus, even across difficulties) so that editing the parent updates all of them.
 - **3D placement view** and a **game-like 3D preview** with the environment and lights (ported from [ArcViewer](https://github.com/AllPoland/ArcViewer/))
@@ -50,7 +53,7 @@ The English tutorials show the English UI; the Japanese tutorials ([basic](docs/
 - **MEDIA library**: remembers your song folders (e.g. CustomLevels) and lists them as a grid or as a table with one row per difficulty
   (★, NJS, NPS, length, upload date, download date, play count, ...). Sort by any column and filter by ★, length, NJS, NPS, difficulty, mode and more.
   ★ for unranked maps can be estimated with nlm-rating (shown as "NLM est.", not official).
-- **Auto lighting**: generates basic vanilla lights from your notes on a new lane, so your own lights are kept
+- **Auto lighting**: generates basic vanilla lights from your notes on an empty lane (or a new one), so your own lights are kept
 - **Cover image fix**: makes the cover square / at least 256×256 / png when exporting, without changing the original file
 - **song.egg export**: converts non-OGG audio with ffmpeg and writes the lead-in silence, the Music clip placement and the song volume adjustment into the audio
 - **Assets**: save patterns and lights you use often as clips and reuse them elsewhere or in other songs. The MEDIA list shows a small picture of the contents, the number of objects and the length
@@ -68,7 +71,7 @@ See [CHANGELOG.en.md](CHANGELOG.en.md) for the changes in each version.
 2. Extract it to a place you can write to (Desktop, Documents, etc.)
 3. Run `NonLinearMapper.exe` (it needs the `_internal` folder next to it)
 
-From v2.0.0-oz the app includes the components for song analysis (tempo & structure), so the zip is about 122 MB (about 295 MB after extracting; as of v2.3.0-oz).
+From v2.0.0-oz the app includes the components for song analysis (tempo & structure), so the zip is about 123 MB (about 296 MB after extracting; as of v3.0.0-oz).
 
 The exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" on the first launch.
 In that case, click "More info" → "Run anyway".
@@ -92,7 +95,7 @@ see [CONTRIBUTING.md](CONTRIBUTING.md#english); the people who helped translate 
 
 ### ffmpeg (needed to write song.egg and to analyze some audio formats)
 
-To export song.egg from audio that is not OGG (and to write the lead-in silence or the song volume adjustment into the audio), `ffmpeg` must be on the PATH.
+To export song.egg from audio that is not OGG (and to write the lead-in silence, the song volume adjustment or a trimmed song end into the audio), `ffmpeg` must be on the PATH.
 "Analyze song" also uses it to read formats such as m4a (other than wav, mp3, ogg and flac).
 **It is not installed automatically**, so install it beforehand:
 
@@ -138,7 +141,7 @@ To update manually (or from v1.2.0-oz or earlier):
    - `config/` … preferences, shortcut assignments, etc.
    - `asset/` … clips saved with right-click → "Save to assets" in the NLE (not needed if you never saved any)
    - `lang/` … only if you installed a language pack or edited translations yourself
-   - `plugins/` … installed plugins (Estimate difficulty, AutoModder; if you don't copy it, install them again when you use them)
+   - `plugins/` … installed plugins (Estimate difficulty, AutoModder) and the component that splits songs into parts (for the onset analysis, about 1–5 GB). If you don't copy it, install them again when you use them
    - `replays/` … copies of exported maps used by REPLAY (from v2.2.0-oz; if you don't copy it, earlier replays may show "Can't play")
    - `backup/` … backups of your projects (if you don't copy it, earlier backups are not listed in "Open from backup…")
 5. Start the new `NonLinearMapper.exe` and check that the version in the window title and at the top right of the screen is the new one
@@ -168,6 +171,8 @@ The full license texts of bundled third-party components (three.js, pywebview, e
 The release zip also contains LICENSE and THIRD_PARTY_NOTICES.txt, next to the exe.
 For "Analyze song", the exe version bundles librosa, NumPy, SciPy, scikit-learn, Numba and others
 (including the LGPL libraries libsndfile and libsoxr; where to get their source code is in the same file).
+The component that splits songs for "Placing notes on the onsets" (PyTorch, Demucs and trained data) is not included in NLM; the PC of each person who wants it downloads it from the official sources.
+Only the scripts that install and run it (`separator/`) are MIT (see Part 4 of THIRD_PARTY_NOTICES.txt).
 The map check (BeatLeader criteria) is a port of [BS Map Check](https://github.com/KivalEvan/BeatSaber-MapCheck) (MIT) by Kival Evan.
 
 The add-on plugin [nlm-rating](https://github.com/Oz-Co-two/nlm-rating) used by "Estimate difficulty" is a separate program (MIT) that is not included in NLM.

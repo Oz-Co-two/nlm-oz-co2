@@ -1,6 +1,7 @@
 ---
 paths:
   - "js/nle/**"
+  - "js/three/view-slide.js"
   - "js/notes/notes-editor.js"
   - "js/notes/place-over.js"
   - "css/nle.css"
@@ -12,7 +13,10 @@ paths:
   - "tests/e2e_nle/test_split_merge.py"
   - "tests/e2e_nle/test_nle_details.py"
   - "tests/e2e_nle/test_timeline.py"
+  - "tests/e2e_nle/test_wheel_step.py"
   - "tests/unit_js/test_timeline_scale.py"
+  - "tests/unit_js/test_view_slide.py"
+  - "tests/e2e_edit/test_view_slide.py"
   - "tests/e2e_nle/nle_helpers.py"
   - "tests/e2e_edit/test_arc_chain.py"
   - "tests/e2e_edit/test_place_over.py"
@@ -28,6 +32,8 @@ paths:
 
 - `js/nle/clip-link.js`・`test_clip_link*.py`・`test_diff_copy_kinds.py`・`test_split_merge.py` → 見出し「リンクしたクリップ（2026-10-19）」
 - `js/nle/timeline-scale.js`・`test_timeline.py`・`test_timeline_scale.py` → 「タイムラインの目盛り（数字と縦の線の間引き・2026-12-17）」
+- `test_wheel_step.py`・editor-app.js の `tlWheel`・`tlScrub`・`wheel2d` → 「NLE の上のホイールの量（2026-12-21）」
+- `js/three/view-slide.js`・`test_view_slide.py`・editor-app.js の `stepTo`・`worldBeat`・`slide…` → 「スクロールの滑り（2026-12-21）」
 - editor-app.js の再生位置を動かす所（`headJump`・`headGrab`・`seekEase`・`tlSettle`）→ 「再生位置の動かし方（再生中も続ける・つかむ・2026-12-17）」
 - `test_edit_only.py` → 「単独編集（英語 Edit only・2026-10-19）」
 - `js/nle/nle-panel.js`・`css/nle.css`・`test_lane*.py`・`nle_helpers.py` → 「NLE のレーンの数（既定・新規作成・開く時・2026-10-20）」と「レーンの縦のスクロールバー（左右・2026-10-20）」

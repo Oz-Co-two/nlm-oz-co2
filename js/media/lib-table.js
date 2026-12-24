@@ -491,6 +491,8 @@ export function installLibTable(api) {
     if (sizeGrp) { sizeGrp.classList.toggle('det', det); sizeGrp.title = slider.title; }
   }
   if (slider) slider.addEventListener('input', () => { if (mode === 'detail') setFont(slider.value); else setGridSize(slider.value); });
+  // 離したらフォーカスを外す（付いたままだと Space・←→・数字などのショートカットが「入力中」として止まる。volume-panel.js・レーンの高さのスライダーと同じ）
+  if (slider) slider.addEventListener('pointerdown', () => addEventListener('pointerup', () => slider.blur(), { once: true, capture: true }));
   // 詳細表示の上での Ctrl＋ホイール＝文字の大きさ（ページの拡大にしない）。タッチパッドの細かい量はためて 1 段ずつ
   let wheelAcc = 0;
   tbl.addEventListener('wheel', e => {
